@@ -678,4 +678,4 @@ def test_pages_pr_preview_keeps_the_deploy_guard():
     assert "if-no-files-found: error" in preview
     assert "if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'" in workflow
     assert "tests/test_dashboard_cube.py tests/test_dashboard_export.py" in workflow
-    assert "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" in workflow
+    assert "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce" in workflow
