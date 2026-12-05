@@ -26,6 +26,7 @@ jobs:
       ruff: ${{ steps.filter.outputs.ruff }}
       ruff_format: ${{ steps.filter.outputs.ruff_format }}
       basedpyright: ${{ steps.filter.outputs.basedpyright }}
+      pytest_docs: ${{ steps.filter.outputs.pytest_docs }}
       pytest_extract: ${{ steps.filter.outputs.pytest_extract }}
       pytest_dashboard: ${{ steps.filter.outputs.pytest_dashboard }}
       pytest_game_import: ${{ steps.filter.outputs.pytest_game_import }}
@@ -162,6 +163,10 @@ jobs:
         name: Basedpyright
         if: ${{ needs.changes.result != 'success' || steps.record_selection.outputs.fallback != 'false' || needs.changes.outputs.basedpyright == 'true' }}
         run: uv run --locked --offline --no-editable --no-sync basedpyright
+      - id: pytest_docs
+        name: Pytest docs
+        if: ${{ needs.changes.result != 'success' || steps.record_selection.outputs.fallback != 'false' || needs.changes.outputs.pytest_docs == 'true' }}
+        run: uv run --locked --offline --no-editable --no-sync pytest -q tests/test_docs_invariants.py
       - id: pytest_extract
         name: Pytest extract
         if: ${{ needs.changes.result != 'success' || steps.record_selection.outputs.fallback != 'false' || needs.changes.outputs.pytest_extract == 'true' }}

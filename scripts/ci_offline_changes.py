@@ -16,7 +16,8 @@ setup selection in ``offline`` stays unchanged.
 
 The categories are docs, site, dashboard, public, local_dashboard, python,
 dbt, analyst, and lint. ``docs``
-selects no extra step. Run ``python3 scripts/ci_offline_changes.py --audit``
+selects ``pytest_docs`` (``tests/test_docs_invariants.py``). Run
+``python3 scripts/ci_offline_changes.py --audit``
 after adding a path or a workflow step.
 """
 
@@ -357,14 +358,17 @@ def _tracked_problems(tracked: list[str]) -> list[str]:
     for step in CHECKS:
         step_categories.update(step.categories)
     if rule_categories - step_categories != CATEGORIES_WITHOUT_CHECKS:
-        problems.append("a path category is missing its steps, or docs gained a step")
+        problems.append("path categories without checks drifted from CATEGORIES_WITHOUT_CHECKS")
     unknown_step_categories = step_categories - rule_categories
     if unknown_step_categories:
         problems.append(f"steps name unknown categories: {sorted(unknown_step_categories)}")
     for path in tracked:
         if categories_for(path) or is_force_all(path) or is_fail_open(path):
             continue
-        problems.append(f"unmapped tracked path: {path}")
+        problems.append(
+            f"unmapped tracked path: {path} "
+            "(add it to RULES or FAIL_OPEN_PATHS in scripts/ci_offline_catalog.py)"
+        )
     return problems
 
 
