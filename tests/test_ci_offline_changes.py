@@ -217,6 +217,7 @@ def test_docs_skip_the_long_steps(changes):
     ):
         flags = changes.outputs_for("pull_request", [path])
         assert flags["run_all"] == "false"
+        assert flags["pytest_docs"] == flags["setup_uv"] == flags["sync"] == "true"
         assert flags["pytest"] == "false"
         assert flags["pytest_dbt"] == "false"
         assert flags["analyst_gate"] == "false"
@@ -225,7 +226,7 @@ def test_docs_skip_the_long_steps(changes):
         assert flags["core_setup_node"] == "false"
         assert flags["core_sync"] == "false"
         assert flags["pytest_ml"] == "false"
-        assert _skipped(flags, OFFLINE_STEPS) == 520.0
+        assert _skipped(flags, OFFLINE_STEPS) == 514.0
 
 
 @pytest.mark.parametrize(
@@ -240,18 +241,23 @@ def test_docs_python_runs_lint_without_pytest(changes, path):
     flags = changes.outputs_for("pull_request", [path])
     assert flags["run_all"] == "false"
     assert flags["ruff"] == flags["ruff_format"] == "true"
-    assert flags["sync"] == flags["setup_uv"] == "true"
+    assert flags["pytest_docs"] == flags["sync"] == flags["setup_uv"] == "true"
     assert all(
-        flags[step.step_id] == "false" for step in changes.CHECKS if "pytest" in step.step_id
+        flags[step.step_id] == "false"
+        for step in changes.CHECKS
+        if "pytest" in step.step_id and step.step_id != "pytest_docs"
     )
 
 
 def test_markdown_only_skips_lint_and_pytest(changes):
     flags = changes.outputs_for("pull_request", ["README.md", "docs/review/findings.md"])
     assert flags["run_all"] == "false"
-    assert flags["ruff"] == flags["ruff_format"] == flags["sync"] == "false"
+    assert flags["ruff"] == flags["ruff_format"] == "false"
+    assert flags["pytest_docs"] == flags["sync"] == flags["setup_uv"] == "true"
     assert all(
-        flags[step.step_id] == "false" for step in changes.CHECKS if "pytest" in step.step_id
+        flags[step.step_id] == "false"
+        for step in changes.CHECKS
+        if "pytest" in step.step_id and step.step_id != "pytest_docs"
     )
 
 
@@ -316,6 +322,7 @@ def test_metrics_contract_keeps_the_analyst_guards(changes):
     assert flags["analyst_gate"] == "true"
     assert flags["pytest"] == "true"
     assert flags["pytest_dbt"] == "true"
+    assert flags["pytest_docs"] == "false"
 
 
 def test_python_runs_the_full_pytest_and_not_the_narrow_files(changes):
@@ -324,6 +331,7 @@ def test_python_runs_the_full_pytest_and_not_the_narrow_files(changes):
     assert flags["pytest_dbt"] == "true"
     assert flags["pytest_mcp"] == "true"
     assert flags["pytest_ml"] == "true"
+    assert flags["pytest_docs"] == "false"
     assert flags["pytest_extract"] == "false"
     assert flags["pytest_game_import"] == "false"
     assert flags["ruff"] == "true"
@@ -606,7 +614,14 @@ def test_valid_selection_keeps_skips_and_narrow_suppression(
     assert output.read_text() == "fallback=false\n"
     assert flags["pytest_extract"] == flags["pytest_game_import"] == "false"
     if event == "pull_request" and path == "README.md":
-        assert all(flags[step.step_id] == "false" for step in (*changes.CHECKS, *changes.SUPPORT))
+        enabled = {
+            step.step_id
+            for step in (*changes.CHECKS, *changes.SUPPORT)
+            if flags[step.step_id] == "true"
+        }
+        assert enabled == {"setup_uv", "sync", "pytest_docs"}
+    else:
+        assert flags["pytest_docs"] == "false"
 
 
 @pytest.mark.parametrize(
@@ -651,3 +666,22 @@ def test_dashboard_command_and_order_are_catalogued(changes):
     assert "tests/test_dashboard_cube.py" in steps["pytest_dashboard"].exact
     assert "tests/test_dashboard_export.py" in steps["pytest_dashboard"].exact
     assert "setup_node" in steps["pytest_dashboard"].requires
+
+
+def test_docs_invariants_step_and_unmapped_audit_message(changes):
+    step = next(step for step in changes.CHECKS if step.step_id == "pytest_docs")
+    assert step.categories == ("docs",)
+    assert step.extras == ()
+    assert step.exact.endswith("pytest -q tests/test_docs_invariants.py")
+    assert {"sync", "setup_uv"} <= set(step.requires) and "setup_node" not in step.requires
+    text = WORKFLOW.read_text(encoding="utf-8")
+    drifted = text.replace("tests/test_docs_invariants.py", "tests/test_other.py", 1)
+    assert any("pytest_docs command drifted" in p for p in changes.audit_text(drifted, []))
+    unmapped = changes.audit_text(text, [*changes.tracked_files(ROOT), "unmapped/new_file.txt"])
+    assert any(
+        "unmapped tracked path: unmapped/new_file.txt" in p
+        and "scripts/ci_offline_catalog.py" in p
+        and "RULES" in p
+        and "FAIL_OPEN_PATHS" in p
+        for p in unmapped
+    )

@@ -245,6 +245,17 @@ STEPS = (
     ),
     Step(
         "offline",
+        "pytest_docs",
+        "check",
+        categories=("docs",),
+        exact=(
+            "uv run --locked --offline --no-editable --no-sync pytest -q "
+            "tests/test_docs_invariants.py"
+        ),
+        requires=("sync", "record_selection", "setup_uv"),
+    ),
+    Step(
+        "offline",
         "pytest_extract",
         "check",
         categories=("public",),
@@ -546,10 +557,11 @@ ALWAYS_STEPS = tuple(step for step in STEPS if step.kind == "always")
 ORDER = tuple((step.job, earlier, step.step_id) for step in STEPS for earlier in step.requires)
 SUPPRESS_WHEN = {
     "pytest_dashboard": "pytest",
+    "pytest_docs": "pytest",
     "pytest_extract": "pytest",
     "pytest_game_import": "pytest",
 }
-CATEGORIES_WITHOUT_CHECKS = frozenset({"docs"})
+CATEGORIES_WITHOUT_CHECKS = frozenset()
 
 
 def github_output_names() -> list[str]:
