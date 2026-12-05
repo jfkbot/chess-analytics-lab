@@ -53,6 +53,5 @@ records replacement, deployed acceptance, retirement and rollback. Those ADRs
 preserve historical URLs and deployment settings. This guide retains its
 filename so existing repository links continue to resolve.
 
-PR 3 removes the hosted repository app. Repository deletion does not remove
-the Community Cloud deployment: John will delete it after merge, following
-the official instructions linked in ADR 0120. That manual step is pending.
+PR 3 removed the hosted repository app. John has deleted the Community Cloud
+deployment. Rollback steps remain in ADR 0120.

@@ -7,8 +7,8 @@ one-time dependency download; the demo and tests make no network request after
 installation. `UV_CACHE_DIR=.uv-cache` is useful when the default cache is
 inaccessible. Reinstall the wheel after source edits with `uv sync --locked
 --offline --no-editable --extra dbt --extra dashboard --reinstall-package
-chess-analytics-lab`. Install local checks with `pre-commit install` and
-`pre-commit install --hook-type commit-msg` so commit messages follow
+chess-analytics-lab`. Install local checks from the README
+[development checks](../README.md#development-checks). Commit messages follow
 [Conventional Commits](../CONTRIBUTING.md#commits).
 
 For the complete credential-free path, run `chesslab demo --scope all`, then
@@ -41,8 +41,9 @@ For optional dbt, run `python -m chess_analytics.marts transform --dataset tiny`
 tiny ingest/build and use `report-mart`, `ops-report`, or `rollback-mart` as
 needed. Backfill accepts `--snapshot-id`; validate a known mart before
 rollback. [M2.md](M2.md) contains exact examples. [ORCHESTRATION.md](ORCHESTRATION.md)
-shows the thin Dagster and Prefect alternatives, neither of which schedules
-unattended runs here.
+is the historical Dagster and Prefect comparison.
+[ADR 0119](adr/0119-deduplicate-workflows-and-prune-stale-extras.md) retired
+those adapters. They did not schedule unattended runs.
 
 ### dbt unit tests, lineage, and docs
 

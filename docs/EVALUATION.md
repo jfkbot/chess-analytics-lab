@@ -4,9 +4,8 @@ The analyst turns a typed or model-proposed plan into at most four allowlisted,
 read-only metric actions. Each result is computed by checked tools against one
 analytical snapshot; evidence IDs bind dataset, action arguments and result.
 The evaluator is separate from the planner. It compares answers to frozen
-references and checks tool/filter and access boundaries. `src/chess_analytics/analyst/core.py`,
-`tools.py`, `provider.py`, `evaluation.py`, and `experiment.py` are the current
-implementation files. Restricted free-form SQL is disabled.
+references and checks tool/filter and access boundaries. Restricted free-form
+SQL is disabled.
 
 | Evidence kind | Meaning | Current measured result |
 |---|---|---|

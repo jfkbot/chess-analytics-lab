@@ -1,5 +1,8 @@
 # Chess Analytics Lab — Project Specification and Codex Handoff
 
+Historical handoff, prepared 2026-10-03. The application has been built; milestones M0–M8 are done. Read this when a change touches scope, claims, or live calls. Current state is [STATUS.md](STATUS.md).
+The body below is the original plan, kept unchanged, including proposed paths and commands that were not built (`chesslab eval` does not exist).
+
 Version: 1.0 · Prepared: 2026-10-03 · Status: implementation plan; no application has been built or benchmark run.
 
 This document is self-contained. Place it at `docs/PROJECT_SPEC.md` in a new repository and use the kickoff prompt in section 19 to start implementation. All paths in this document are proposed paths relative to that future repository. The working title and repository name `chess-analytics-lab` are defaults, not an existing repository.
