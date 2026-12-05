@@ -229,6 +229,16 @@ def test_docs_skip_the_long_steps(changes):
         assert _skipped(flags, OFFLINE_STEPS) == 514.0
 
 
+def test_tracked_markdown_runs_docs_invariants(changes):
+    uncovered = []
+    for path in changes.tracked_files(ROOT):
+        if path.endswith(".md"):
+            flags = changes.outputs_for("pull_request", [path])
+            if "true" not in (flags["pytest_docs"], flags["pytest"]):
+                uncovered.append(path)
+    assert uncovered == []
+
+
 @pytest.mark.parametrize(
     "path",
     [

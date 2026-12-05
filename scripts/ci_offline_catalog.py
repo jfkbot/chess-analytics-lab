@@ -45,7 +45,14 @@ def default_if(step_id: str, job: str) -> str:
 RULES = (
     Rule(
         "docs",
-        ("docs/**", "*.md", "LICENSE", "auxiliary-examples/**"),
+        (
+            "docs/**",
+            "*.md",
+            "LICENSE",
+            "auxiliary-examples/**",
+            "data/README.md",
+            "tests/fixtures/imports/README.md",
+        ),
     ),
     Rule(
         "dashboard",
