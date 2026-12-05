@@ -4,6 +4,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    assignees:
+      - jfkbot
     groups:
       uv-dependencies:
         patterns:
@@ -17,6 +19,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    assignees:
+      - jfkbot
     groups:
       github-actions:
         patterns:
