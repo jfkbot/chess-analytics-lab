@@ -3,14 +3,64 @@ from pathlib import Path
 
 import pytest
 
+_OFFLINE_ERROR = (
+    "network is forbidden in offline tests "
+    "(AGENTS.md: tests and demo must work offline after installation; "
+    "no downloads on imports or test collection)"
+)
+_ORIGINAL_SOCKET: tuple[object, object, object] | None = None
+
+
+def _blocked_network(*_args, **_kwargs):
+    raise AssertionError(_OFFLINE_ERROR)
+
+
+def _install_network_guard() -> None:
+    global _ORIGINAL_SOCKET
+    if _ORIGINAL_SOCKET is not None:
+        return
+    _ORIGINAL_SOCKET = (
+        socket.create_connection,
+        socket.socket.connect,
+        socket.socket.connect_ex,
+    )
+    socket.create_connection = _blocked_network
+    socket.socket.connect = _blocked_network
+    socket.socket.connect_ex = _blocked_network
+
+
+def _restore_network_guard() -> None:
+    global _ORIGINAL_SOCKET
+    if _ORIGINAL_SOCKET is None:
+        return
+    create_connection, connect, connect_ex = _ORIGINAL_SOCKET
+    socket.create_connection = create_connection
+    socket.socket.connect = connect
+    socket.socket.connect_ex = connect_ex
+    _ORIGINAL_SOCKET = None
+
+
+def pytest_configure(config):
+    _install_network_guard()
+
+
+def pytest_sessionstart(session):
+    _install_network_guard()
+
+
+def pytest_sessionfinish(session, exitstatus):
+    _restore_network_guard()
+
+
+def pytest_unconfigure(config):
+    _restore_network_guard()
+
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
-    def blocked(*args, **kwargs):
-        raise AssertionError("network is forbidden in offline tests")
-
-    monkeypatch.setattr(socket, "create_connection", blocked)
-    monkeypatch.setattr(socket.socket, "connect", blocked)
+    monkeypatch.setattr(socket, "create_connection", _blocked_network)
+    monkeypatch.setattr(socket.socket, "connect", _blocked_network)
+    monkeypatch.setattr(socket.socket, "connect_ex", _blocked_network)
 
 
 @pytest.fixture
