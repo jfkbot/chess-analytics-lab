@@ -35,7 +35,7 @@ dbt = [
 # pillow<13, and 1.67.0 accepts pillow<14. Certifi 2026.10.19 removes the
 # compromised emSign intermediates (GHSA-6q48-6c7w-9gw2).
 dashboard = [
-    "streamlit==1.67.0",
+    "streamlit==1.68.0",
     "pillow==13.0.0",
     "certifi==2026.11.20",
 ]
