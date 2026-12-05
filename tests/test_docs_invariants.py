@@ -14,7 +14,7 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_TRACKED_BYTES = 1_048_576
-STATUS_MAX_WORDS = 2572
+STATUS_MAX_WORDS = 696
 
 _ADR_FILE = re.compile(r"^(\d{4})-[a-z0-9-]+\.md$")
 _ADR_ROW = re.compile(

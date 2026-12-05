@@ -1,176 +1,76 @@
-# Status — 2026-10-10
+# Status — 2026-11-23
 
-**M0–M7 accepted locally; M8 routing and end-to-end Jev comparisons measured, with no production promotion. Portfolio hardening verified locally and in a fresh export; GPL-3.0-or-later selected for original project code.** Projects 1–3 remain together. The public repository is
-https://github.com/jfkbot/chess-analytics-lab.
-Decision records are indexed in [DECISIONS.md](DECISIONS.md). Milestone counts and retained failures are in the [evidence index](EVIDENCE_INDEX.md). The previous long verification log in this file remains in Git history.
+**M0–M7 are accepted locally. M8 routing, end-to-end Jev comparisons, and the optional
+Decisions classifier are measured, with no production promotion. Portfolio hardening is
+verified locally and in a fresh export. Original project code is GPL-3.0-or-later.**
+Projects 1–3 remain in https://github.com/jfkbot/chess-analytics-lab. Decisions are
+indexed in [DECISIONS.md](DECISIONS.md). Counts and retained failures are in the [evidence index](EVIDENCE_INDEX.md). Measurement logs live in
+the linked ADRs, in `reports/`, and in Git history. This summary was refreshed on
+2026-12-05 from those records.
 
-## Checkout structure — 2026-10-10
+## Checkout structure
 
-Milestone packages live under `src/chess_analytics/` as `marts`, `corpus`, `dashboard`, and `analyst`. Plan recovery, pricing, and frozen preflight sit beside the Responses adapter. `provider` and `experiment` still re-export the functions tests and scripts import. The twelve copied month and holdout builders are one `chesslab m7 --campaign` command. Historical preflight JSON still names the old scripts. Offline CI runs on pushes to `main` and on pull requests. A pull request runs the steps its diff selects; `main`, a manual run, and a merge queue run the full suite ([ADR 0100](adr/0100-change-aware-offline-integrity.md)). The required check names stay `offline` and `portfolio`. The no-dbt pytest step runs in parallel as `offline-core` ([ADR 0112](adr/0112-split-offline-pytest-job.md)). The dbt-extra pytest step selects the 13 `dbt`-marked tests, with a collection guard for skipped coverage ([ADR 0113](adr/0113-select-dbt-pytest.md)). Ruff format checking, basedpyright on `src/`, and Actions pinned to commit SHAs stay in that suite.
+Milestone packages live under `src/chess_analytics/` as `marts`, `corpus`, `dashboard`,
+and `analyst`. Plan recovery, pricing, and frozen preflight sit beside the Responses
+adapter. `provider` and `experiment` still re-export the functions tests and scripts
+import. The twelve copied month and holdout builders are one `chesslab m7 --campaign`
+command. Historical preflight JSON still names the old scripts.
 
-With the dashboard and docs extras installed, the locked offline suite passed **121 tests** and skipped 15. Ruff check, Ruff format, and basedpyright passed. The tiny source hash stayed `130df65e85d18e78bbafd89daf6696c2596e03abf939adf47f2dcbdc4d33e75b` and the draw rate stayed 0.2. The snapshot id is `bcdba5157163d9fd032a50fa` because the implementation hash includes the moved modules. No live calls.
+Required check names stay `offline` and `portfolio`. CI step selection, the
+`offline-core` split, the 13 dbt-marked tests, timeouts, and uncancelled `main` runs are
+ADRs 0100, 0112, 0113, and 0122. On 2026-10-10 the dashboard and docs suite passed 121
+tests and skipped 15. Tiny snapshot `bcdba5157163d9fd032a50fa` kept source hash
+`130df65e85d18e78bbafd89daf6696c2596e03abf939adf47f2dcbdc4d33e75b`. On Node 24, `node
+--test tests/js` failed with `MODULE_NOT_FOUND`; the catalogued explicit-file command
+passed.
 
-101 report files that nothing in the checkout names were removed. They remain on tag `archive/reports-before-main-prune-2026-10-10` at `2fa1fbb`. December Sol runs, the M6 v2 run and audit triples, and every eval case file stay.
-
-## Current state
-
-CI jobs have explicit timeouts, and offline/Pages runs on `main` keep running
-when a newer push arrives ([ADR 0122](adr/0122-ci-hardening-and-dbt-test-distribution.md)).
-
-PR 1 of [ADR 0119](adr/0119-deduplicate-workflows-and-prune-stale-extras.md)
-uses a generated offline step catalog and one selected-extra sync, and removes
-the duplicate Pages lint check, unused orchestration adapters, and auxiliary
-examples. Offline checks: 679 passed, 18 skipped; 63 classifier tests passed.
-Frozen evidence and dated measurements stay unchanged. PR 2 is accepted;
-PR 3 retires hosted Streamlit repository code. PR 4 implements scoped snapshot
-hashes and stale-publication checks locally ([ADR 0121](adr/0121-scoped-implementation-hash.md)).
-Its 2026-11-23 amendment refuses a stale or missing stored ingest
-implementation hash in `current_snapshot()` before checked tools or quoting,
-and includes `common.py` in `analytics_hash()`.
-The PR 4 cold-review follow-up verified POSIX digest compatibility on identical
-input files and checked stale pointers without a mart rebuild.
-
-PR 2 of [ADR 0120](adr/0120-replace-hosted-streamlit-with-static-dashboard.md)
-adds the [Pages dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html)
-from the committed public cube, with browser filters/drills, KPI comparisons,
-capped clock samples, separately scoped cube/extract provenance and a downloadable
-PR preview. The JSON view contains 35,100 rows in 14 grains. The site build makes
-no live requests. Pages now keeps games/results/openings/periods in `rated_public`
-(770,626 Games; nine period bars totaling 802,260), with August clock data
-separate. Pages rate bars start at 90% of the displayed minimum and end at the
-highest displayed rate, with both bounds in the caption.
-Cohort, rate-axis and perspective regressions are covered by the Node and focused
-Python suites. The local six-view Streamlit app remains available.
-2026-11-23: preview-artifact visual review at 1280px and 390px done on 7f25296.
-John accepted the deployed page on 2026-11-23 at 18:49 CT (America/Chicago),
-source `214a20b`, [Pages run 45264591067](https://github.com/jfkbot/chess-analytics-lab/actions/runs/45264591067).
-[ADR 0120 evidence](adr/0120-replace-hosted-streamlit-with-static-dashboard.md#pr-2-acceptance-and-pr-3-implementation-evidence)
-records acceptance of the #105 main deploy and the actual rollout sequence.
-John has deleted the Community Cloud app. ADR 0122 PR B was rejected; #106
-closed unmerged (median 60s vs 65s, below the 10s keep gate).
-
-PR 3 offline checks: 712 passed, 17 skipped; Ruff lint/format, basedpyright,
-workflow generation/audit, actionlint and 23 Node tests passed. `uv.lock`
-dropped only the hosted pandas/narwhals extra pins; those versions remain
-transitive. See ADR 0120 evidence.
-
-Local PR 2 review on 2026-11-23: the focused docs-site, dashboard-cube and
-dashboard-export tests passed without xdist. Ruff lint/format and the
-offline workflow generator check passed; the site build checked local links
-with zero live requests. On Node 24, `node --test tests/js` failed
-with `MODULE_NOT_FOUND`; the catalogued explicit-file command passed.
-The full pytest suite was left for an environment that permits sockets.
-
-The portfolio page presents root `PORTFOLIO.md` with an intro strip,
-live-link pills, topic cards, wrapping source chips and a source-derived
-architecture stage list. Desktop and mobile are separate layouts (2-column
-cards / 4-up architecture vs single-column timeline). Dark palette is scoped
-to this page. Offline docs suite: 24 passed; ten-page build has no live
-requests. Headless Chrome at 1280 and 390 (light/dark) showed no horizontal
-overflow. See [ADR 0118](adr/0118-portfolio-page-presentation.md).
-
-ADR 0116's first slice adds an offline mistake-training frame and a seeded
-baseline trainer with a separate game-grouped calibration fold. Synthetic
-fixture holdout Brier ≈ 0.0159 (seed 20261031), remeasured after replacing
-game-header opening features with pre-move UCI prefixes. Focused offline CI
-installs the `ml` extra to exercise training. No corpus model result or
-product view is delivered yet. See the [baseline card](MISTAKE_CLASSIFIER.md)
-and [ADR 0116](adr/0116-mistake-classifier.md).
-
-The documentation site is [public](https://jfkbot.github.io/chess-analytics-lab/).
-Guides and the dashboard use Inter Medium; see [the visual guide](DESIGN.md)
-and [the website runbook](SITE.md). Opening rankings, transposition views, the
-site review, and local PGN import are recorded in ADRs 0068–0072 and their
-receipts under `reports/`. Generated opening rankings are restored by the pinned
-publication hash rather than stored on the branch tip. Default offline checks
-validate the pin; the documentation gate restores and verifies the publication
-bytes separately (ADR 0074).
-The shared header shows five primary guides and a visible Lab strip, with no
-Menu or dropdowns (ADR 0076). Checked tools can also be served read-only over
-stdio to an external MCP client (`chesslab mcp`, optional `mcp` extra); see
-[MCP](MCP.md) and [ADR 0077](adr/0077-stdio-mcp-checked-tools.md). Guarantees
-are per call. On-demand local engine checks and opening-continuation lookups
-are checked tools ([ADR 0078](adr/0078-engine-grounded-checked-tools.md));
-engine_v1 measures those tools on fixed cases ([ADR 0079](adr/0079-engine-tool-evaluation.md))
-as harness and tool behavior, not model accuracy, and corpus-wide Stockfish
-enrichment remains a follow-up. A recorded session on the real August prefix
-is in [the worked example](MCP_EXAMPLE.md) ([ADR 0080](adr/0080-mcp-worked-example.md)).
-`predict_human_moves` estimates a rating-conditioned legal-move distribution
-from a local Maia-3 checkpoint
-([ADR 0081](adr/0081-human-move-prediction-maia3.md)). The weights are not in
-the repository. `maia_v1` checks four displayed probabilities with tolerance
-1e-4 on the measured platform
-([ADR 0082](adr/0082-maia-calibration-and-d4-repertoire.md)).
-The measurement plan for the local November 2025 elite file and one pinned
-public prefix is [ADR 0083](adr/0083-maia-corpus-calibration-plan.md).
-Measured scores from the two runs are in
-[ADR 0084](adr/0084-maia-corpus-calibration-results.md).
-`python -m chess_analytics.analyst.maia_corpus` scores one of those
-populations at a time and writes one gitignored JSON file and one gitignored
-Markdown file.
-
-Holdout periods and game counts are the opening-corpus training index in
-[opening-corpus.json](../reports/opening-corpus.json). No played-move log-loss
-has been computed from those games.
-
-Core draw-rate, opening-usage, and opening-score metrics read a matching published mart and otherwise keep the reviewed SQL ([ADR 0085](adr/0085-governed-semantic-layer-metricflow.md)). The first [ADR 0115](adr/0115-metrics-layer.md) slice adds sampled move evaluations and a directly queryable mean-centipawn-loss metric; surface wiring remains pending. The move mart now enforces all 14 column types and source-key non-null tests; offline fixture checks cover the 1000 cp boundary and mate-only null means.
-Unit tests, enforced mart contracts, exposures, a committed lineage diagram, and slim state selection are in [ADR 0086](adr/0086-dbt-engineering-depth.md).
-An incremental `player_games` was measured on synthetic scale and not adopted; publication stays a from-scratch rebuild ([ADR 0087](adr/0087-incremental-player-games.md)).
-An offline gate replays the deterministic analyst stack and fails when the scorecard differs from the committed baseline; it does not measure LLM quality ([ADR 0088](adr/0088-offline-analyst-eval-regression-gate.md)).
-The live-eval plan, fixture, and 48-case set have an offline scorer, runner, and statistics, and a manual `workflow_dispatch` job ([ADR 0089](adr/0089-llm-quality-evaluation.md), [ADR 0090](adr/0090-live-eval-scorer-runner-stats.md), [ADR 0091](adr/0091-manual-live-eval-workflow.md)). The first two artifact receipts are committed under `reports/` ([ADR 0093](adr/0093-first-live-eval-receipts.md)). The documentation site renders those receipts, and any later `reports/live-eval-receipt-*.json`, as the Lab page [live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) ([ADR 0096](adr/0096-published-live-eval-report.md)). `grok-4.7` is a third choice on that job. Low at 5 repeats is the headline. The comparable group is the 1-repeat trio of low, medium, and high that share the instruction hash ([ADR 0095](adr/0095-grok-4-7-live-eval.md)). The grok per-run cap is $10. A $10 monthly limit on the xAI key is provider-side and is not enforced here. The first grok-4.7 low x5 dispatch stopped on HTTP 400 before a scored row; the receipt said the body was unavailable ([ADR 0097](adr/0097-grok-http-error-detail.md)). A later low x5 run, GitHub Actions 39541049632, is committed as `reports/live-eval-receipt-grok-4.7-low-r5-39541049632.json`: 233/240, `hard_fail` false, known gross cost $1.003306 ([ADR 0099](adr/0099-grok-live-eval-receipt.md)). The comparable effort trio is one repeat each of low, medium, and high on the same instruction hash. Low x1 (run 39588587088, 47/48, $0.22253, fails `coverage_2` as an unsupported over-abstention), medium x1 (run 39583448999, 45/48, $0.322454), and high x1 (run 39583461520, 47/48, $0.408746) are committed from 15aaeb3 and share that hash. All three clear the gate. The 5-repeat low run stays the headline and is not strictly comparable with them: `instructions_sha256` is the literal instructions text in `live_runner._quote`, and that text differs by the dataset snapshot id, because `eval_report.py` and `public_extract.py` changed `implementation_hash` between e396cf4 and 15aaeb3, and those receipts do not record `dataset_id`. Luna versus Sol stays comparable. Grok's frozen planner files differ, so those pairs are not. The Actions run title shows the resolved effort, so a `model-default` grok dispatch is labelled `low`. This checkout does not call a model. Push and pull-request CI do not run the live job, and there is no schedule.
-The public dashboard now uses the Pages cube export and separate extract
-provenance. The committed cube remains 593,637 bytes and 35,100 rows, with the
-10-game aggregate floor and capped public clock-game samples. Live-eval charts
-remain on their separate Pages report and keep their original receipt bytes.
-The extract remains 259,711 bytes. On 2026-10-20 it was rebuilt with MetricFlow from mart `9d3ca923a6f1cd06d82a8645`: `game_draw_rate`, `opening_usage`, and `opening_player_score` are `metricflow`, and the four clock buckets are `reviewed_sql`.
-
-This file stays a short summary: checkout structure, phase tracker, dataset
-versions, and limits. New decisions go only into [docs/adr](adr/). Do not append
-measurement logs here. Earlier verification logs remain in Git history.
+The site is https://jfkbot.github.io/chess-analytics-lab/. John has deleted the
+Community Cloud app. Local six-view Streamlit remains. The 2026-11-23 preview review at
+1280px and 390px is commit `7f25296`. Acceptance and rollback are in [ADR 0120](adr/0120-replace-hosted-streamlit-with-static-dashboard.md) and [the site record](SITE.md#dashboard-acceptance-before-pr-3).
+Scoped hashes are [ADR 0121](adr/0121-scoped-implementation-hash.md). Opening rankings stay off the branch tip ([ADR 0074](adr/0074-offline-checks-and-hidden-controls.md)). Dagster and
+Prefect adapters are retired ([ADR 0119](adr/0119-deduplicate-workflows-and-prune-stale-extras.md)).
 
 ## Phase tracker
 
-| Phase | State | Next gate |
+| Phase | State | Record |
 |---|---|---|
-| M0 bootstrap | Done | Accepted offline environment and fixtures |
-| M1 vertical slice | Done | Accepted bounded foundation ingestion and reference metric |
-| M2 reliable platform | Done | Accepted dbt/recovery/operational checks locally |
-| M3 analytical corpus and metrics | Done | Accepted bounded prefix, observed coverage, independent checks, 12 draft dev cases |
-| M4 analytics product | Done | Accepted local six-view dashboard and two reproducible memos |
-| M5 analyst/eval harness | Done | Accepted checked typed tools, fixture replay and 50-case harness; no model result |
-| M6 measured release | Done; typed-analyst release gates met | Three complete frozen v2 repetitions, 118/120 scored passes, all evidence audits and offline checks passed. See [release checkpoint](M6-RELEASE.md). |
-| M7 depth | Done; December Sol v12 gate accepted | Three complete frozen repetitions scored 50/50 each with 150/150 evidence audits, no repairs/retries, and $0.35392836 cumulative accounted gross under the approved $6 cap. Earlier failed/stopped gates remain retained. See [December checkpoint](M7-DECEMBER.md). |
-| M8 Jev | Routing and paired final-answer comparisons measured; no production promotion | [Route checkpoint](../reports/M8-routing-checkpoint.json): rules 35/40; Jev passes 39/40 and 37/40; existing analyst 33/40. [End-to-end checkpoint](../reports/M8-e2e-checkpoint.json): both arms 31/32 after versioned offline rescore; Jev costs slightly more. Eight new boundary labels received owner review. See [end-to-end lab](JEV_END_TO_END.md). Compatible DuckDB extension remains an optional isolated exercise. |
-| M8 Decisions extension | Measured optional classifier; no production promotion | Owner-reviewed 24-case language holdout: 23/24 on each of three repetitions; rules 8/24. Development-selected 0.70 threshold accepts 17/24 with zero observed errors. Historical retained-answer replay stays 31/32 and costs more. Six live Decisions runs / 184 requests cost $0.0068145 gross under $0.05. [Runbook](DECISIONS_ROUTING_RUNBOOK.md), [checkpoint](../reports/decisions-checkpoint.json). Fresh paired Jev/analyst evaluation remains a separate optional gate requiring new estimates and caps. |
-| Portfolio readiness | Integrity, offline demo, docs, clean export and license verified locally; hosted CI passed; repository public | [Implementation evidence](EVIDENCE_INDEX.md), [final review](FINAL_RELEASE_REVIEW.md) and [handoff record](PORTFOLIO_HANDOFF.md). |
-| Documentation website | Published; deployment and integrity CI passed | Homepage + four guides; original report preserved; [runbook](SITE.md), [checkpoint](../reports/docs-site-checkpoint.json). |
+| M0 bootstrap | Done | Offline environment and fixtures |
+| M1 vertical slice | Done | Bounded foundation ingestion and reference metric |
+| M2 reliable platform | Done | dbt, recovery, and operational checks |
+| M3 analytical corpus and metrics | Done | Bounded prefix, coverage, and independent checks |
+| M4 analytics product | Done | Local six-view dashboard and two memos |
+| M5 analyst/eval harness | Done | Checked tools and 50-case replay; no model result |
+| M6 measured release | Done | [Release checkpoint](M6-RELEASE.md). Failed attempts retained |
+| M7 depth | Done | [December checkpoint](M7-DECEMBER.md). Earlier failures retained |
+| M8 Jev | Measured; no production promotion | [Route](../reports/M8-routing-checkpoint.json), [end-to-end](../reports/M8-e2e-checkpoint.json), [lab](JEV_END_TO_END.md) |
+| M8 Decisions extension | Measured optional classifier; no production promotion | [Checkpoint](../reports/decisions-checkpoint.json), [runbook](DECISIONS_ROUTING_RUNBOOK.md) |
+| Portfolio readiness | Verified locally; repository public | [Evidence](EVIDENCE_INDEX.md), [review](FINAL_RELEASE_REVIEW.md), [handoff](PORTFOLIO_HANDOFF.md) |
+| Documentation website | Published | [Runbook](SITE.md), [checkpoint](../reports/docs-site-checkpoint.json) |
 | Personalized recommender | Backlog | Outside first-release scope |
 
 ## Current dataset versions
 
-- Current tiny demo on this checkout: snapshot `f2541bd7776d980764465e4b`, source SHA-256 `130df65e85d18e78bbafd89daf6696c2596e03abf939adf47f2dcbdc4d33e75b`, draw rate 0.2. `chesslab demo` on 2026-10-18 printed this id. The source checksum is unchanged. Snapshot ids include the implementation hash, and `gate.py` is part of that hash.
-- Foundation source: complete `lichess_db_standard_rated_2013-01.pgn.zst`, 17,761,302 compressed bytes; 92,811,021 decompressed bytes scanned.
-- Source SHA256: `aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635`.
-- Foundation snapshot: `b57f51ff70cc3c1637e641c7` in ignored `data/published/`.
-- Earlier recorded tiny snapshot: `0fdc4ce15185898c10b4f155`. Fabricated fixtures, never population data.
-- M2 marts over those checked snapshots: foundation `3b34836ba025a78a54e96c46`, tiny `52810ff8c95a2c7f9b0acacd`. IDs also bind the dbt files and uv lock; a clean rebuild after a dependency or source change may use a new ID with the same counts.
-- M3 partial source snapshot: `6cf51473f8da6ae6b12ea5c2`; analytical move snapshot: `84a38a404815ed2729917d76`. M3 data are ignored locally; manifests, contracts, references and cases are tracked. The source prefix and extracted PGNs must be reacquired to reproduce these data snapshots elsewhere.
-- M4 figures and M5 cases use analytical ID `84a38a404815ed2729917d76`. M5 case-set SHA256 is in [the manifest](../evals/cases/m5_manifest.json).
-- Observed foundation UTC dates: **2012-12-31 through 2013-01-31**, counted from the games rather than the archive label. 218 participant ratings are missing and remain null.
-- M1 metric/table contract version: 1.0.0; M3 metric contracts are versioned separately. The original M1 implementation commit was `a617582b7df05193485d07721c6f21cccda72df0`. Full code/lock hashes are in current manifests.
+- Tiny demo: snapshot `f2541bd7776d980764465e4b`, source SHA-256 `130df65e85d18e78bbafd89daf6696c2596e03abf939adf47f2dcbdc4d33e75b`, draw rate 0.2. Snapshot ids include the implementation hash.
+- Foundation source `lichess_db_standard_rated_2013-01.pgn.zst`, SHA-256 `aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635`, snapshot `b57f51ff70cc3c1637e641c7` in ignored `data/published/`. Dates, 218 missing ratings, and byte counts are in [reports/foundation-manifest.json](../reports/foundation-manifest.json).
+- Earlier tiny snapshot `0fdc4ce15185898c10b4f155`. M2 marts: foundation `3b34836ba025a78a54e96c46`, tiny `52810ff8c95a2c7f9b0acacd`, in the M2 regression receipts under `reports/`.
+- M3 source snapshot `6cf51473f8da6ae6b12ea5c2`. Analytical snapshot `84a38a404815ed2729917d76` is also the M4 figure and M5 case id. M3 rows are ignored locally; manifests, contracts, references, and cases are tracked. The M5 case-set SHA-256 is in [the manifest](../evals/cases/m5_manifest.json).
+- M1 metric/table contract version 1.0.0. Original M1 implementation commit `a617582b7df05193485d07721c6f21cccda72df0`.
 
 ## Limits
 
-Live model calls stay disabled until personal configuration and an explicit spending cap exist for that run. The manual live-eval workflow reads `CHESSLAB_OPENAI_API_KEY` or `CHESSLAB_XAI_API_KEY` from the `live-eval` environment, and only the secret for the selected provider. Doppler workplace `personal`, project `chess-analytics-lab`, config `prd`
-syncs those stable names one-way into that environment, mirroring deletes
-and adding `DOPPLER_*` metadata without name transforms. There are no
-repository-level secrets (ADR 0091 shadowing risk cleared). Local runs use
-`doppler setup` once, then `doppler run -- uv run ...` (env vars take precedence); root `doppler.yaml`
-selects `dev` with `CHESSLAB_OPENAI_API_KEY` for the Mac. `prd` holds both
-provider keys. Non-frozen loaders use only the process environment; frozen eval
-modules retain a dormant `--env-file` fallback until the next frozen-set bump; see
-[ADR 0114](adr/0114-doppler-secrets-source-of-truth.md). This repository does not contain either key. The M7 December Sol gate closed at **$0.35392836** cumulative accounted gross under the approved $6 cap. Earlier failed gates stay in the reports. The M6 caps are closed. Model and pricing defaults were last checked against the official model page on 2026-10-20. The recorded Luna and Sol rates matched that page. `gpt-6.1-sol` does not accept `reasoning.effort` of `none`, so the live-eval id stays `gpt-6-sol`.
+Live model calls stay disabled until personal configuration and an explicit spending cap
+exist for that run. The manual workflow reads `CHESSLAB_OPENAI_API_KEY` or
+`CHESSLAB_XAI_API_KEY` from the `live-eval` environment, and only the secret for the
+selected provider. Doppler holds those names ([ADR 0114](adr/0114-doppler-secrets-source-of-truth.md)). This repository does not contain
+either key. The live-eval id stays `gpt-6-sol` ([ADR 0091](adr/0091-manual-live-eval-workflow.md)).
 
-Install with a non-editable wheel. The environment pin and the macOS editable-path failure are in [ADR 0002](adr/0002-environment.md). Offline reproduction uses installed or cached dependencies.
+M1 and M2 cover fixed complete Lichess exports and one local writer. The 2013 archive is
+ingestion evidence. Later month sources are ordered archive prefixes. Opening labels
+come from provider tags. Clock and evaluation coverage is sparse; the >=200-centipawn
+deterioration measure is exploratory. M4 intervals describe focal-player resampling
+inside the observed prefix. Free-form SQL stays disabled. Inspected holdouts stay
+retired for any future untouched model claim. Stockfish enrichment, OpenRouter,
+restricted SQL, and the recommender stay follow-ups. No new live study is authorized by
+this checkout.
 
-M1 and M2 cover fixed complete Lichess exports and one local writer. The 2013 archive is ingestion evidence. M3 and the later month sources are ordered archive prefixes. Opening labels come from provider tags. Clock and evaluation coverage is sparse; the >=200-centipawn deterioration measure is exploratory. M4 intervals describe focal-player resampling inside the observed prefix. M5 free-form SQL stays disabled. Inspected holdouts stay retired for any future untouched model claim. Optional Dagster and Prefect adapters are local demonstrations. Stockfish enrichment, OpenRouter, restricted SQL, and the recommender stay follow-ups. No new live study is authorized by this checkout.
+Do not append measurement logs here.

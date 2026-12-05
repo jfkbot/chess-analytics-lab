@@ -281,10 +281,10 @@ The live `site-build.json` reports source `214a20b`
 [Pages run 45264591067](https://github.com/jfkbot/chess-analytics-lab/actions/runs/45264591067).
 This was the #105 main deploy after #103's publication at `bb65063`, not a PR
 preview. The site root is https://jfkbot.github.io/chess-analytics-lab/.
-PR 2's acceptance gate is complete. PR 3 retires the hosted repository code;
-local six-view Streamlit remains. John will delete the Cloud app after merge;
+PR 2's acceptance gate is complete. PR 3 retired the hosted repository code;
+local six-view Streamlit remains. John has deleted the Community Cloud app.
 [ADR 0120 evidence](adr/0120-replace-hosted-streamlit-with-static-dashboard.md#pr-2-acceptance-and-pr-3-implementation-evidence)
-records the rollout, pending manual deletion and rollback procedure.
+records the rollout and the rollback procedure.
 
 The Pages build exports only the two committed public inputs. It opens an
 in-memory DuckDB connection over the Parquet file, with no warehouse, MetricFlow,
@@ -364,5 +364,5 @@ For subsequent dashboard changes, recheck the public page at **1280px and
    `site-build.json`; confirm extract metadata is never labelled cube lineage.
 
 The deployed-page acceptance is recorded above and in ADR 0120. A PR artifact
-or local fixture check alone cannot establish deployed acceptance. Cloud deletion
-is a separate manual operation pending after PR 3 merges.
+or local fixture check alone cannot establish deployed acceptance. The Community
+Cloud app has been deleted.
