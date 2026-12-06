@@ -18,7 +18,6 @@ from chess_analytics.routing_study import cases as historical_cases
 MODEL = "gpt-6-luna"
 ENDPOINT = "https://api.openai.com/v1/decisions"
 RATE = 0.10
-VERSION = "decisions-routing-1.0"
 FRESH_FILE = Path("evals/cases/decisions_routing_v1.json")
 FRESH_MANIFEST = Path("evals/cases/decisions_routing_v1_manifest.json")
 THRESHOLDS = (0.0, 0.5, 0.7, 0.85, 0.95, 1.0)

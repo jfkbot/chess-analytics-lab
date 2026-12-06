@@ -4,7 +4,6 @@ CODE_REPO = "https://github.com/CSSLab/maia3"
 CODE_COMMIT = "1e13597c42d4858b7cfd7cfdae01e297263364b2"
 RATING_SCALE = "lichess-blitz"
 ALIASES = ("5M", "23M", "79M")
-DEFAULT_ALIAS = "23M"
 
 # Published Hugging Face blobs checked on 2026-10-17. The fetch script refuses
 # any other bytes. The checked tool still hashes the local file named in config.
