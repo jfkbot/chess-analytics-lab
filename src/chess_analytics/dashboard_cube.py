@@ -31,13 +31,6 @@ _SITE_HEADER = re.compile(r"https?://lichess\.org/([A-Za-z0-9]{8})")
 _TIME_CONTROL = re.compile(r"(\d+)\+(\d+)")
 _FINISHED = {"1-0", "0-1", "1/2-1/2"}
 _COLOR_LABEL = {"white": "White", "black": "Black"}
-_RATING_LABEL = {
-    "under_1200": "Under 1200",
-    "1200_1599": "1200–1599",
-    "1400_1599": "1400–1599",
-    "1600_1999": "1600–1999",
-    "2000_plus": "2000+",
-}
 EXPLORER_COHORTS = ("rated_public", "elite_reference")
 MIN_CELL = 10
 WAREHOUSE_GRAINS = ("game_cell", "result_cell", "result_line", "clock_cell")
@@ -2025,10 +2018,6 @@ def _span_label(start: date, end: date) -> str:
     if start == end:
         return start.isoformat()
     return f"{start.isoformat()}/{end.isoformat()}"
-
-
-def _or_all(value: str | None) -> str:
-    return "All" if value is None else value
 
 
 def _percent(value: float) -> str:
