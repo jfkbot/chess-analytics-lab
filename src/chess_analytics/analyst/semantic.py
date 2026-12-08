@@ -17,7 +17,6 @@ from typing import Any, Protocol, cast
 import duckdb
 
 from chess_analytics.common import digest, read_json
-from chess_analytics.corpus.metrics import opening_family_expr
 from chess_analytics.corpus.publish import validate_analytical
 from chess_analytics.marts.pipeline import checked_id, model_hash, validate_mart
 
@@ -44,11 +43,6 @@ class _SnapshotTools(Protocol):
     project: Path
     snapshot: Path
     dataset_id: str
-
-
-def opening_family_sql(column: str = "source_opening") -> str:
-    """The family expression shared with the reviewed SQL."""
-    return opening_family_expr(column)
 
 
 def _governed_call(metric_id: str, filters: dict, group_by: list[str]) -> bool:

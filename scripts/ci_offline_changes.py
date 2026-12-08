@@ -48,7 +48,6 @@ from ci_offline_catalog import (
 from ci_offline_generate import check_generated
 
 SELECTIVE_EVENTS = frozenset({"pull_request"})
-FULL_EVENTS = frozenset({"push", "merge_group", "workflow_dispatch", "schedule"})
 
 _PATTERN_CACHE: dict[str, re.Pattern[str]] = {}
 

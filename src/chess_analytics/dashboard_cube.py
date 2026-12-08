@@ -14,13 +14,12 @@ import os
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 CUBE_FILENAME = "dashboard_cube.parquet"
 SIZE_BUDGET_BYTES = 10_000_000
 AUGUST_DAY = date(2026, 8, 1)
-RATING_BANDS = ("under_1200", "1200_1599", "1600_1999", "2000_plus")
 RATING_SUBSET = {"1200_1599": "1400_1599"}
 CLOCK_BANDS = ("under_10", "10_to_29", "30_to_59", "60_plus")
 CLOCK_GAME_GRAIN = "clock_game"
@@ -32,13 +31,6 @@ _SITE_HEADER = re.compile(r"https?://lichess\.org/([A-Za-z0-9]{8})")
 _TIME_CONTROL = re.compile(r"(\d+)\+(\d+)")
 _FINISHED = {"1-0", "0-1", "1/2-1/2"}
 _COLOR_LABEL = {"white": "White", "black": "Black"}
-_RATING_LABEL = {
-    "under_1200": "Under 1200",
-    "1200_1599": "1200–1599",
-    "1400_1599": "1400–1599",
-    "1600_1999": "1600–1999",
-    "2000_plus": "2000+",
-}
 EXPLORER_COHORTS = ("rated_public", "elite_reference")
 MIN_CELL = 10
 WAREHOUSE_GRAINS = ("game_cell", "result_cell", "result_line", "clock_cell")
@@ -496,13 +488,6 @@ def clock_slice_rows(figures: Mapping[str, object], august: date) -> list[dict[s
     return rows
 
 
-def bounds(connection) -> tuple[date, date]:
-    row = connection.execute('select min("period_start"), max("period_end") from "cube"').fetchone()
-    if row is None or row[0] is None or row[1] is None:
-        raise ValueError("dashboard cube has no dates")
-    return row[0], row[1]
-
-
 def dimension_values(connection, column: str) -> list[str]:
     """Sidebar values. Clock-game rows do not add filters of their own."""
     if column not in {"time_control", "rating_band", "opening_family", "clock_band"}:
@@ -512,23 +497,6 @@ def dimension_values(connection, column: str) -> list[str]:
         f'where "{column}" is not null and "grain" <> ? order by "{column}"'
     )
     return [str(item[0]) for item in connection.execute(sql, [CLOCK_GAME_GRAIN]).fetchall()]
-
-
-def active_filter_text(filters: Filters) -> str:
-    """One line of the current global filter state."""
-    color = None if filters.color is None else _COLOR_LABEL.get(filters.color, filters.color)
-    rating = (
-        None
-        if filters.rating_band is None
-        else _RATING_LABEL.get(filters.rating_band, filters.rating_band)
-    )
-    return (
-        f"Date {filters.start.isoformat()}–{filters.end.isoformat()}"
-        f" · Time {_or_all(filters.time_control)}"
-        f" · Color {_or_all(color)}"
-        f" · Rating {_or_all(rating)}"
-        f" · Opening {_or_all(filters.opening_family)}"
-    )
 
 
 def previous_periods(periods: Sequence[str], selected: Sequence[str]) -> list[str] | None:
@@ -614,25 +582,6 @@ def opening_lines(
     return sorted(grouped.values(), key=lambda item: _num(item["games"]), reverse=True)
 
 
-def opening_position(
-    connection, filters: Filters, cohort: str, family: str, fen: str, *, dates: bool = True
-) -> dict[str, object] | None:
-    rows = [
-        row
-        for row in _inside(
-            connection,
-            "opening_position",
-            _with_family(filters, family),
-            dimensional=True,
-            cohort=cohort,
-            adaptive=True,
-            dates=dates,
-        )
-        if row["fen"] == fen
-    ]
-    return rows[0] if rows else None
-
-
 def continuations(
     connection, filters: Filters, cohort: str, family: str, fen: str, *, dates: bool = True
 ) -> list[dict[str, object]]:
@@ -680,11 +629,6 @@ def position_cohort(connection, filters: Filters) -> tuple[str | None, bool]:
         if cohort in catalog:
             return cohort, False
     return None, False
-
-
-def clock_bands(connection, filters: Filters) -> list[dict[str, object]]:
-    rows, _ignored, _named = _clock_source_rows(connection, filters)
-    return _band_rows(rows)
 
 
 def clock_display(connection, filters: Filters) -> tuple[list[dict[str, object]], str | None, str]:
@@ -769,29 +713,6 @@ def clock_games(
         total,
         _clock_game_caption(shown, total, cohorts=cohorts, empty=empty),
     )
-
-
-def month_display(connection, filters: Filters) -> tuple[list[dict[str, object]], str | None]:
-    """Period bars, plus one caption when a filter cannot split them."""
-    rows = month_bars(connection, filters)
-    notes: list[str] = []
-    if not rows:
-        rows = month_bars(connection, Filters(_WIDE[0], _WIDE[1]))
-        if rows:
-            notes.append("No published period sits fully inside this date range.")
-    ignored = [
-        label
-        for value, label in (
-            (filters.color, "color"),
-            (filters.time_control, "time control"),
-            (filters.rating_band, "rating"),
-            (filters.opening_family, "opening"),
-        )
-        if value
-    ]
-    if ignored:
-        notes.append("Period totals are not split by " + _join_or(ignored) + ".")
-    return rows, " ".join(notes) if notes else None
 
 
 def transpositions(
@@ -2099,10 +2020,6 @@ def _span_label(start: date, end: date) -> str:
     return f"{start.isoformat()}/{end.isoformat()}"
 
 
-def _or_all(value: str | None) -> str:
-    return "All" if value is None else value
-
-
 def _percent(value: float) -> str:
     from decimal import ROUND_HALF_UP, Decimal
 
@@ -2918,10 +2835,3 @@ def _clock_cells(connection) -> list[dict[str, object]]:
             )
         )
     return rows
-
-
-def shift_back(start: date, end: date) -> tuple[date, date]:
-    """Previous window of the same number of days. Used by period tests."""
-    width = (end - start).days + 1
-    previous_end = start - timedelta(days=1)
-    return previous_end - timedelta(days=width - 1), previous_end
