@@ -141,3 +141,4 @@ unmerged after its timing improvement missed the keep gate.
 | 0121 | 2026-11-22 | [Scope implementation_hash to pipeline and contract modules](adr/0121-scoped-implementation-hash.md) |
 | 0122 | 2026-11-22 | [Harden CI workflows and trial module-scoped dbt test distribution](adr/0122-ci-hardening-and-dbt-test-distribution.md) |
 | 0123 | 2026-12-04 | [Replace agent-facing prose with enforcement](adr/0123-replace-agent-facing-prose-with-enforcement.md) |
+| 0124 | 2026-12-07 | [Retire unreferenced milestone scripts](adr/0124-retire-unreferenced-milestone-scripts.md) |
