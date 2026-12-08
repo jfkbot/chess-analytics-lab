@@ -22,8 +22,8 @@ because they require the local data tree. The 2026-12-07 offline probe found:
 - `scripts/m7_depth_feasibility.py` writes `reports/M7-depth-feasibility.json`.
   It reads the ignored local data tree under `data/analytical/` and
   `data/published/`. Six measured fields match values in the committed M3
-  manifests, but three disk-size fields and `stockfish_on_path` are filesystem
-  measurements that Git does not hold.
+  manifests, but the three disk-size fields depend on the local filesystem and
+  `stockfish_on_path` depends on the local PATH, so Git cannot reproduce them.
 
 Neither script was byte-identically reproduced before retirement.
 
