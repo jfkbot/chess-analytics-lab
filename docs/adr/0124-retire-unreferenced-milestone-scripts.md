@@ -6,8 +6,8 @@
 ## Context
 
 The 2026-12-06 dead-weight review found 12 milestone scripts with no references
-from tests, CI, docs, receipts, or frozen hash maps in the current tree or in
-history. A 2026-12-07 offline probe checked which scripts could reproduce their
+from tests, CI, docs, receipts, or frozen hash maps in the current tree. History
+holds only a removed ruff per-file setting that named `scripts/build_m5_cases.py`. A 2026-12-07 offline probe checked which scripts could reproduce their
 committed outputs.
 
 - Byte-identical reproduction came from `scripts/check_m4_figures.py`
@@ -47,5 +47,5 @@ script with `git show d966a5b:scripts/<name>.py`.
 The retirement excludes files listed in `live_runner.FROZEN_FILES`,
 `scripts/dev_m7_sol.py`, the opening-positions checkpoint scripts
 (`scripts/build_opening_positions.py`, `scripts/summarize_opening_positions.py`,
-and `scripts/materialize_opening_positions.py`), `scripts/build_m6_holdout.py`,
+and `scripts/check_opening_insights.py`), `scripts/build_m6_holdout.py`,
 and `scripts/reference_m6_holdout.py`.
