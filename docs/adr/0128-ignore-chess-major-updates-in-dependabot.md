@@ -6,8 +6,8 @@
 ## Context
 
 Dependabot proposed updating `chess` from 1.11.2 to 2.0.0 and `zstandard` from
-0.25.0 to 0.26.0 together in the `uv-dependencies` group.
-[Pull request #127](https://github.com/jfkbot/chess-analytics-lab/pull/127)
+0.25.0 to 0.26.0 together in the `uv-dependencies` group of
+[pull request #127](https://github.com/jfkbot/chess-analytics-lab/pull/127).
 
 The `offline-core` CI job on #127 reported 2 failed, 699 passed, and 37 skipped.
 Both failures raised `AttributeError: 'ChildNode' object has no attribute
