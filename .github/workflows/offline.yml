@@ -113,7 +113,7 @@ jobs:
       - id: setup_uv
         name: Setup uv
         if: ${{ needs.changes.result != 'success' || steps.record_selection.outputs.fallback != 'false' || needs.changes.outputs.setup_uv == 'true' }}
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           version: "0.12.18"
           enable-cache: true
@@ -277,7 +277,7 @@ jobs:
       - id: core_setup_uv
         name: Core setup uv
         if: ${{ needs.changes.result != 'success' || steps.core_selection.outputs.fallback != 'false' || needs.changes.outputs.core_setup_uv == 'true' }}
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           version: "0.12.18"
           enable-cache: true
@@ -316,7 +316,7 @@ jobs:
       - id: portfolio_setup_uv
         name: Portfolio setup uv
         if: ${{ needs.changes.result != 'success' || steps.portfolio_record.outputs.fallback != 'false' || needs.changes.outputs.portfolio_setup_uv == 'true' }}
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           version: "0.12.18"
           enable-cache: true
