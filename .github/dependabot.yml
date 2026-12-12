@@ -15,6 +15,10 @@ updates:
       - dependency-name: "protobuf"
         update-types:
           - "version-update:semver-major"
+      # ADR 0128. chess 2.0 renamed ChildNode.comment; the frozen engine_v1 reference path is not migrated yet.
+      - dependency-name: "chess"
+        update-types:
+          - "version-update:semver-major"
   - package-ecosystem: github-actions
     directory: /
     schedule:
