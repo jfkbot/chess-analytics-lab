@@ -441,16 +441,12 @@ def architecture():
 def opening_corpus(repo):
     report = json.loads((repo / "reports/opening-corpus.json").read_text())
     counts = report["counts"]
+    sources = report["training_sources"]
     if sum(report["rating_bands"].values()) != counts["training_games"]:
         raise ValueError("opening corpus rating bands do not reconcile")
-    if sum(source["games"] for source in report["training_sources"]) != counts["training_games"]:
+    if sum(source["games"] for source in sources) != counts["training_games"]:
         raise ValueError("opening corpus source summaries do not reconcile")
-    data = {
-        "counts": counts,
-        "sources": report["training_sources"],
-        "snapshot_id": report["snapshot_id"],
-    }
-    payload = json.dumps(data).replace("<", "\\u003c")
+    public = sum(source["games"] for source in sources if source["cohort"] == "rated_public")
     stats = (
         ("Unique retained games", f"{counts['unique_retained_games']:,}", "Fixtures excluded"),
         (
@@ -464,7 +460,9 @@ def opening_corpus(repo):
         "opening_corpus.html.j2",
         stats=stats,
         elite_games=f"{counts['elite_training_games']:,}",
-        payload=payload,
+        public_games=f"{public:,}",
+        all_games=f"{counts['training_games']:,}",
+        sources=sources,
     )
 
 
@@ -664,6 +662,7 @@ def opening_positions(repo, output):
         repo_url=REPO_URL,
         preview=preview,
         denominator_games=f"{denominator:,}",
+        public_games=f"{data['cohorts']['rated_public']['denominator_games']:,}",
         coverage_games=f"{coverage:,}",
         coverage_share=f"{coverage / denominator:.1%}",
         first_id=first["id"],
@@ -1350,16 +1349,21 @@ def build(repo, output):
     for name, (title, intro, body) in bodies.items():
         (output / name).write_text(shell(title, name, intro, body, commit))
     (output / "reports").mkdir()
-    shutil.copy2(
-        repo / "reports/decisions-routing-comparison.html",
-        output / "reports/decisions-routing-comparison.html",
+    report = Path("reports/decisions-routing-comparison.html")
+    # Preserve the standalone report verbatim except for its bare tables.
+    published = re.sub(
+        r'(?<!<div class="scroll">)<table>.*?</table>',
+        lambda match: render("scroll_table.html.j2", table=match.group()),
+        (repo / report).read_bytes().decode(),
+        flags=re.DOTALL,
     )
+    (output / report).write_bytes(published.encode())
     source_files = {
         repo / "PORTFOLIO.md",
         repo / "scripts/build_docs_site.py",
         repo / "pyproject.toml",
         repo / "uv.lock",
-        repo / "reports/decisions-routing-comparison.html",
+        repo / report,
         repo / "evals/cases/jev_routing_v1.tsv",
         repo / "evals/cases/jev_routing_v1_manifest.json",
         repo / "evals/cases/decisions_routing_v1.json",

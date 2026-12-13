@@ -22,7 +22,9 @@ class NavigationParser(HTMLParser):
         super().__init__()
         self.in_header = False
         self.nav_depth = 0
+        self.landmarks = []
         self.links = []
+        self.names = []
 
     def handle_starttag(self, tag, attrs):
         attributes = dict(attrs)
@@ -30,8 +32,13 @@ class NavigationParser(HTMLParser):
             self.in_header = True
         if self.in_header and tag == "nav":
             self.nav_depth += 1
+            self.landmarks.append((attributes.get("aria-label"), len(self.links)))
         if self.nav_depth and tag == "a":
             self.links.append(attributes)
+
+    def handle_data(self, data):
+        if self.nav_depth and data.strip():
+            self.names.append(data.strip())
 
     def handle_endtag(self, tag):
         if tag == "nav" and self.nav_depth:
@@ -51,26 +58,28 @@ def _media_block(css: str, header: str) -> str:
     return css[match.end() : index - 1]
 
 
-def test_header_layouts_fit_without_a_horizontal_scroller():
-    """390, 768 and 1280 stay in CSS: no JS breakpoint and no overflow scroller."""
+def test_header_uses_desktop_rows_tablet_grids_and_swipeable_phone_rows():
     css = (ROOT / "site/assets/site.css").read_text()
     script = (ROOT / "site/assets/site.js").read_text()
     assert "matchMedia" not in script
-    assert ".nav-compact {\n  display: none;" in css
+    assert "position: sticky" in css and ".topbar nav {\n  display: flex;" in css
     wide = _media_block(css, r"@media\s*\(\s*max-width:\s*960px\s*\)\s*\{")
     phone = _media_block(css, r"@media\s*\(\s*max-width:\s*600px\s*\)\s*\{")
     tablet = _media_block(
         css, r"@media\s*\(\s*min-width:\s*601px\s*\)\s*and\s*\(\s*max-width:\s*960px\s*\)\s*\{"
     )
     assert "position: static" in wide and "overflow-x: clip" in wide
-    assert ".nav-primary" in wide and "display: none" in wide
+    assert "display: none" not in wide
+    assert ".topbar nav" in phone and "mask-image: linear-gradient" in phone
+    assert "a:focus-visible" in phone and "outline-offset: -3px" in phone
     assert "overflow-x: auto" in phone
     assert "scroll-snap-type: x proximity" in phone
     assert "min-height: 44px" in phone
     assert "scrollbar-width: none" in phone
     assert "flex-wrap: nowrap" in phone
-    assert "repeat(5, minmax(0, 1fr))" in tablet
-    assert "repeat(8, minmax(0, 1fr))" in tablet
+    assert "display: grid" in tablet and "border: 1px solid var(--line)" in tablet
+    assert re.search(r"\.nav-primary\s*{[^}]*repeat\(5, minmax\(0, 1fr\)\)", tablet)
+    assert re.search(r"\.nav-lab nav\s*{[^}]*repeat\(8, minmax\(0, 1fr\)\)", tablet)
     assert ".cards.preview-cards" in css
     assert "grid-template-columns: minmax(0, 1fr);" in css
     assert "Analyze games" in (ROOT / "scripts/build_docs_site.py").read_text()
@@ -181,6 +190,40 @@ def test_materialized_positions_match_the_publication_checkpoint():
     )
 
 
+class TableParser(HTMLParser):
+    void = (
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    )
+
+    def __init__(self, page):
+        super().__init__()
+        self.page = page
+        self.parents = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            assert self.parents and "scroll" in self.parents[-1], (self.page, self.getpos())
+        if tag not in self.void:
+            self.parents.append(dict(attrs).get("class", "").split())
+
+    def handle_endtag(self, tag):
+        if tag not in self.void:
+            self.parents.pop()
+
+
 def test_site_publishes_guides_without_mutating_evidence(tmp_path):
     before = (ROOT / "reports/decisions-routing-comparison.html").read_bytes()
     result = site.build(ROOT, tmp_path / "output")
@@ -209,8 +252,15 @@ def test_site_publishes_guides_without_mutating_evidence(tmp_path):
     assert result["local_links_checked"] > 50
     assert result["live_requests"] == result["data_downloads"] == 0
     output = tmp_path / "output"
-    assert (output / "reports/decisions-routing-comparison.html").read_bytes() == before
+    published = (output / "reports/decisions-routing-comparison.html").read_bytes()
     assert (ROOT / "reports/decisions-routing-comparison.html").read_bytes() == before
+    wrapped = rb'<div class="scroll">(<table>.*?</table>)</div>'
+    assert published != before
+    assert re.sub(wrapped, rb"\1", published, flags=re.S) == re.sub(
+        wrapped, rb"\1", before, flags=re.S
+    )
+    for page in output.rglob("*.html"):
+        TableParser(page).feed(page.read_text())
     assert set(p.name for p in (output / "reports").iterdir()) == {
         "decisions-routing-comparison.html"
     }
@@ -252,7 +302,9 @@ def test_site_publishes_guides_without_mutating_evidence(tmp_path):
         navigation.feed(text)
         destinations = [link["href"] for link in navigation.links]
         expected = [path for _, path in site.PRIMARY_NAV + site.LAB_NAV]
-        assert destinations == expected + expected
+        assert navigation.landmarks == [("Primary", 0), ("Lab", len(site.PRIMARY_NAV))]
+        assert navigation.names == [label for label, _ in site.PRIMARY_NAV + site.LAB_NAV]
+        assert destinations == expected
         assert set(destinations) == set(result["pages"])
         current = [link["href"] for link in navigation.links if link.get("aria-current") == "page"]
         assert current == [href for href in destinations if href == name]
@@ -270,7 +322,7 @@ def test_site_publishes_guides_without_mutating_evidence(tmp_path):
         descriptions.add(description)
     assert len(descriptions) == len(result["pages"])
     css = (output / "assets/site.css").read_text()
-    assert ".nav-compact" in css and "nav-toggle" not in css and "html.js" not in css
+    assert ".nav-compact" not in css and "nav-toggle" not in css and "html.js" not in css
     assert not (output / "assets/js-class.js").exists()
     assert (output / "favicon.ico").read_bytes() == (ROOT / "site/assets/favicon.ico").read_bytes()
     assert (output / "assets/opening-positions.json").read_bytes() == (
@@ -286,6 +338,9 @@ def test_site_publishes_guides_without_mutating_evidence(tmp_path):
     assert {p.stem for p in (output / "assets/opening-positions").glob("*.svg")} == identifiers
     assert 'id="position-explorer"' in (output / "transpositions.html").read_text()
     analytics = (output / "transpositions.html").read_text()
+    for cohort, label in (("elite_reference", "Elite"), ("rated_public", "Public 1000+")):
+        games = positions["cohorts"][cohort]["denominator_games"]
+        assert f'<option value="{cohort}">{label} · {games:,} games</option>' in analytics
     learning = (output / "opening-learning.html").read_text()
     assert 'id="position-coverage-chart"' in analytics
     assert 'id="position-depth-chart"' in analytics
@@ -539,8 +594,26 @@ def test_homepage_preview_reads_checked_reports():
 def test_opening_corpus_panel_matches_the_checked_report():
     report = json.loads((ROOT / "reports/opening-corpus.json").read_text())
     html = site.opening_corpus(ROOT)
-    assert f"{report['counts']['elite_training_games']:,}" in html
-    assert 'id="opening-corpus-data"' in html
+    assert "opening-corpus-data" not in html
+    sources = report["training_sources"]
+    rows = re.findall(r'<tr data-cohort="(\w+)"( hidden)?>(.*?)</tr>', html, re.S)
+    assert len(rows) == len(sources) == 10
+    for (cohort, hidden, row), source in zip(rows, sources, strict=True):
+        assert cohort == source["cohort"]
+        assert bool(hidden) == (cohort != "elite_reference")
+        assert re.findall(r"<td[^>]*>(.*?)</td>", row) == [
+            source["period"],
+            "Elite reference" if cohort == "elite_reference" else "Public 1000+",
+            f"{source['games']:,}",
+            f"{source['first_date']} to {source['last_date']}",
+            f"{source['minimum_rating']:,}",
+        ]
+    for cohort in ("elite_reference", "rated_public", "all"):
+        games = sum(s["games"] for s in sources if cohort == "all" or s["cohort"] == cohort)
+        assert f'<option value="{cohort}" data-count="{games:,}">' in html
+    elite = report["counts"]["elite_training_games"]
+    assert f'id="opening-cohort-count">{elite:,}</strong>' in html
+    assert f"<noscript>The default Elite cohort contains {elite:,} games." in html
 
 
 def test_opening_corpus_rejects_inconsistent_bands(tmp_path):
