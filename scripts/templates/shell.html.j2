@@ -32,11 +32,7 @@
 <nav aria-label="Lab">{% for name, path in lab_nav %}
 <a href="{{ path }}"{% if path == active %} aria-current="page"{% endif %}>{{ name | e }}</a>{% endfor %}
 </nav></div></div>
-<nav class="nav-compact" aria-label="Sections"><div class="nav-stack">{% for name, path in primary_nav %}
-<a href="{{ path }}"{% if path == active %} aria-current="page"{% endif %}>{{ name | e }}</a>{% endfor %}
-</div><div class="nav-lab-line"><span class="nav-lab-label">Lab</span><div class="nav-lab-links">{% for name, path in lab_nav %}
-<a href="{{ path }}"{% if path == active %} aria-current="page"{% endif %}>{{ name | e }}</a>{% endfor %}
-</div></div></nav></header><main id="main">
+</header><main id="main">
 <div class="hero"><div class="eyebrow">Data • Analytics • Evaluated AI</div>
 <h1>{{ heading }}</h1>
 {% if active != "portfolio.html" %}<p class="lead">{{ intro }}</p>{% if active == "live-eval.html" %}<p class="source-note">Generated from committed live-eval receipts during the static site build. No model calls. <a href="{{ repo_url }}docs/adr/0096-published-live-eval-report.md">ADR 0096</a> <a href="{{ repo_url }}docs/EVALUATION.md">Evaluation guide</a></p>{% elif active != "index.html" %}<p class="source-note">Generated from maintained Markdown, contracts and recorded evidence. <a href="{{ repo_url }}docs/README.md">Repository guides</a></p>{% endif %}{% endif %}</div>{{ body }}</main>
