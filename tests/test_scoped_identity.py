@@ -6,6 +6,7 @@ import os
 import runpy
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import duckdb
 import pytest
@@ -15,8 +16,10 @@ from chess_analytics.analyst.provider import quote_request
 from chess_analytics.analyst.semantic import published_mart
 from chess_analytics.analyst.tools import CheckedTools
 from chess_analytics.common import digest, read_json, write_json, writer_lock
+from chess_analytics.corpus import metrics
 from chess_analytics.corpus.publish import analytics_hash, build_analytical, snapshot_identity
 from chess_analytics.corpus.source import extracted_path
+from chess_analytics.dashboard import analysis
 from chess_analytics.dashboard.analysis import current_snapshot
 from chess_analytics.ingest.pipeline import implementation_hash, ingest
 from chess_analytics.marts.pipeline import build_mart, mart_id, model_hash, validate_mart
@@ -73,6 +76,93 @@ def _mutate(project, path, before, after):
     source = path.read_text()
     assert before in source
     path.write_text(source.replace(before, after, 1))
+
+
+def test_dashboard_shares_validation_within_one_operation(staged, monkeypatch):
+    validate = Mock(wraps=analysis.validate_analytical)
+    monkeypatch.setattr(analysis, "validate_analytical", validate)
+    monkeypatch.setattr(metrics, "validate_analytical", validate)
+
+    snapshot, manifest = analysis.current_snapshot_with_manifest(staged)
+    analysis.coverage(staged, snapshot, manifest=manifest)
+    analysis.opening_catalog(staged, snapshot, manifest=manifest)
+    analysis.clock_analysis(staged, snapshot, manifest=manifest)
+    validate.assert_called_once_with(snapshot)
+
+    validate.reset_mock()
+    analysis.opening_comparison(staged, snapshot, manifest=manifest)
+    validate.assert_not_called()
+
+    for standalone in (
+        analysis.coverage,
+        analysis.opening_catalog,
+        analysis.clock_analysis,
+        analysis.opening_comparison,
+    ):
+        validate.reset_mock()
+        standalone(staged, snapshot)
+        validate.assert_called_once_with(snapshot)
+
+    validate.reset_mock()
+    metrics.clock_pressure(staged, snapshot, "under_10")
+    validate.assert_called_once_with(snapshot)
+    validate.reset_mock()
+    metrics.opening_player_score(
+        staged,
+        snapshot,
+        family="French Defense",
+        color="black",
+        rating_min=1400,
+        rating_max_exclusive=1600,
+        base_seconds=60,
+        increment_seconds=0,
+    )
+    validate.assert_called_once_with(snapshot)
+
+
+def test_opening_comparison_repeats_with_or_without_manifest(staged):
+    snapshot, manifest = analysis.current_snapshot_with_manifest(staged)
+    expected = analysis.opening_comparison(staged, snapshot)
+    for family in expected["families"].values():
+        assert family["adjusted_95pct_cluster_bootstrap_interval"] is not None
+        assert family["bootstrap_valid_repetitions"] == 400
+    assert analysis.opening_comparison(staged, snapshot, manifest=manifest) == expected
+    assert analysis.opening_comparison(staged, snapshot) == expected
+
+
+def test_dashboard_comparison_cache_tracks_filters_and_publication(staged, monkeypatch):
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("CHESSLAB_PROJECT", str(staged))
+    validate = Mock(wraps=analysis.validate_analytical)
+    compare = Mock(wraps=analysis.opening_comparison)
+    clocks = Mock(wraps=analysis.clock_analysis)
+    monkeypatch.setattr(analysis, "validate_analytical", validate)
+    monkeypatch.setattr(analysis, "opening_comparison", compare)
+    monkeypatch.setattr(analysis, "clock_analysis", clocks)
+    app = AppTest.from_file(str(staged / PACKAGE / "dashboard/dashboard.py"), default_timeout=30)
+    app.run()
+    compare.assert_not_called()
+    app.sidebar.radio[0].set_value("Opening comparisons").run()
+    app.run()
+    assert not app.exception and not app.error
+    assert validate.call_count == 3
+    compare.assert_called_once()
+    clocks.assert_not_called()
+
+    with (staged / PACKAGE / "dashboard/analysis.py").open("a") as file:
+        file.write("\n")
+    app.run()
+    assert "analytical implementation differs" in app.error[0].value
+    rebuilt = _publish_moves(staged)
+    app.run()
+    assert not app.exception and not app.error
+    assert rebuilt.name in app.caption[0].value
+    assert compare.call_count == 2
+
+    app.selectbox[0].set_value("white").run()
+    assert compare.call_count == 3
 
 
 @pytest.mark.parametrize(
