@@ -146,3 +146,4 @@ unmerged after its timing improvement missed the keep gate.
 | 0126 | 2026-12-08 | [Record unverified reproducibility for retired M6 dependent scripts](adr/0126-record-unverified-reproducibility-for-retired-m6-dependent-scripts.md) |
 | 0127 | 2026-12-08 | [Record unverified reproducibility for retired M6 live report script](adr/0127-record-unverified-reproducibility-for-retired-m6-live-report-script.md) |
 | 0128 | 2026-12-12 | [Ignore chess major updates in Dependabot](adr/0128-ignore-chess-major-updates-in-dependabot.md) |
+| 0129 | 2026-12-13 | [Plan fixes from the simplification audit](adr/0129-plan-audit-simplification-fixes.md) |
