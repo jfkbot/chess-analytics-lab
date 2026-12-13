@@ -73,9 +73,12 @@ test('clock rates stay within the August cohort', () => {
 test('drills retain clock state and breadcrumbs; single-position back skips position', () => {
   const family = selectFamily({ clock_band: 'under_10' }, 'Sicilian');
   const line = selectLine(family, { label: 'e4 c5', fens: ['fen'] });
+  assert.equal(line.fen, 'fen');
   assert.deepEqual(breadcrumb(line), ['Openings', 'Sicilian', 'e4 c5', 'Position']);
-  assert.equal(climb(line).line, null);
-  assert.equal(climb(line, 2).line, 'e4 c5');
+  assert.deepEqual(climb(line), family);
+  const multi = selectLine(family, { label: 'e4 c5', fens: ['fen-a', 'fen-b'] });
+  assert.equal(multi.fen, null);
+  assert.deepEqual(climb({ ...multi, fen: 'fen-b' }, 2), multi);
   assert.equal(selectFamily(line, null).clock_band, 'under_10');
 });
 test('period empty date cut never widens and unsupported filters have captions', () => {
