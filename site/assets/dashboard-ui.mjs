@@ -1,9 +1,24 @@
-import { barDomain, breadcrumb, Cube, climb, selectFamily, selectLine } from './dashboard-core.mjs';
+import {
+  barDomain,
+  breadcrumb,
+  Cube,
+  climb,
+  dimensions,
+  selectFamily,
+  selectLine,
+} from './dashboard-core.mjs';
 
 const root = document.querySelector('#dashboard');
 const form = root.querySelector('form');
 const status = root.querySelector('#dashboard-status');
 const view = root.querySelector('#dashboard-view');
+const kpis = document.createElement('div');
+kpis.className = 'dash-grid dash-kpis';
+const openings = document.createElement('section');
+const transpositions = document.createElement('section');
+const clockSection = document.createElement('section');
+const periodsSection = document.createElement('section');
+const rendered = new Map();
 const names = {
   under_10: 'Under 10s',
   '10_to_29': '10–29s',
@@ -61,7 +76,8 @@ function bars(rows, { action = '', sanLabels = false, field = 'games', count = t
       const mark = `<span class="dash-bar-track"><span class="dash-bar" style="width:${Math.max(0, ((r[field] - low) / (high - low)) * 100)}%"></span></span><strong>${count ? num(r[field]) : `${(r[field] * 100).toFixed(1)}%`}</strong>`;
       const label =
         sanLabels && r.label !== 'Other orders' ? san(r.label) : esc(names[r.label] || r.label);
-      return `<div class="dash-bar-row">${action ? `<button type="button" data-action="${action}" data-index="${i}">${label}</button>` : `<span>${label}</span>`}${mark}</div>`;
+      const band = action === 'clock' ? ` data-band="${esc(r.label)}"` : '';
+      return `<div class="dash-bar-row">${action ? `<button type="button" data-action="${action}" data-index="${i}"${band}>${label}</button>` : `<span>${label}</span>`}${mark}</div>`;
     })
     .join('')}</div>`;
 }
@@ -69,32 +85,64 @@ let cube;
 let drill = {};
 let openingRows = [];
 function filters() {
-  const data = Object.fromEntries(new FormData(form));
-  return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value || null]));
+  // FormData omits the disabled fieldset during the first render.
+  return Object.fromEntries(
+    ['start', 'end', ...dimensions].map((key) => [key, form.elements[key].value || null]),
+  );
 }
-function render() {
-  const f = filters();
+function update(section, html) {
+  if (rendered.get(section) === html) return;
+  const active = document.activeElement;
+  const focused = section.contains(active) ? active.dataset : null;
+  section.innerHTML = html;
+  rendered.set(section, html);
+  if (focused?.action) {
+    const index = focused.index == null ? '' : `[data-index="${focused.index}"]`;
+    section.querySelector(`[data-action="${focused.action}"]${index}`)?.focus();
+  }
+}
+function render(f = filters(), only) {
   if (!f.start || !f.end || f.start > f.end) {
     status.textContent = 'Choose a valid date range: From must be on or before Through.';
     view.replaceChildren();
     return;
   }
+  if (only === openings) return update(openings, openingMarkup(f));
+  const clock = cube.clock(f);
+  if (only === clockSection) return update(clockSection, clockMarkup(f, clock));
+
   status.textContent = `Date ${f.start}–${f.end} · Time ${f.time_control || 'All'} · Color ${f.color || 'All'} · Rating ${names[f.rating_band] || f.rating_band || 'All'} · Opening ${f.opening_family || 'All'}`;
-  const cards = cube.kpis(f);
+  update(kpis, kpiMarkup(f, clock));
+  update(openings, openingMarkup(f));
+  update(transpositions, transpositionMarkup(f));
+  update(clockSection, clockMarkup(f, clock));
+  update(periodsSection, periodMarkup(f));
+  if (!view.hasChildNodes()) {
+    view.append(kpis, openings, transpositions, clockSection, periodsSection);
+  }
+}
+function kpiMarkup(f, clock) {
+  return cube
+    .kpis(f, clock)
+    .map(
+      (c) =>
+        `<article class="dash-card"><h2>${esc(c.label)}</h2><p class="dash-value">${esc(c.value)}</p><p>${esc(c.detail)}</p></article>`,
+    )
+    .join('');
+}
+function openingMarkup(f) {
   const opening = cube.openings(f, drill);
   openingRows = opening.rows.slice(0, 12);
-  const trans = cube.transpositions(f, 8);
-  const clock = cube.clock(f);
-  const periods = cube.periods(f);
   const crumbs = breadcrumb(drill);
-  const clockSample = drill.clock_band ? cube.clockGames(f, drill.clock_band) : null;
-  view.innerHTML = `<div class="dash-grid dash-kpis">${cards.map((c) => `<article class="dash-card"><h2>${esc(c.label)}</h2><p class="dash-value">${esc(c.value)}</p><p>${esc(c.detail)}</p></article>`).join('')}</div>
-<section><h2>Openings</h2><nav class="dash-crumb" aria-label="Opening breadcrumbs">${crumbs.map((c, i) => `<button type="button" data-action="crumb" data-index="${i}">${i === 2 ? san(c) : esc(c)}</button>`).join('<span aria-hidden="true"> / </span>')}</nav>
+  return `<h2>Openings</h2><nav class="dash-crumb" aria-label="Opening breadcrumbs">${crumbs.map((c, i) => `<button type="button" data-action="crumb" data-index="${i}">${i === 2 ? san(c) : esc(c)}</button>`).join('<span aria-hidden="true"> / </span>')}</nav>
 ${drill.family ? '<button type="button" data-action="back">Back</button>' : ''}
 ${drill.fen ? board(drill.fen) : ''}
 ${bars(openingRows, { action: drill.fen ? '' : drill.line ? 'position' : drill.family ? 'line' : 'family', sanLabels: !!drill.family && !drill.line })}
-<p class="source-note">${esc(opening.caption)} ${drill.fen ? 'Continuation moves from this published position.' : 'Select a bar label to drill into published lines and positions. Showing up to 12 rows.'}</p></section>
-<section><h2>Most common transpositions</h2><div class="dash-grid">${trans.rows
+<p class="source-note">${esc(opening.caption)} ${drill.fen ? 'Continuation moves from this published position.' : 'Select a bar label to drill into published lines and positions. Showing up to 12 rows.'}</p>`;
+}
+function transpositionMarkup(f) {
+  const trans = cube.transpositions(f, 8);
+  return `<h2>Most common transpositions</h2><div class="dash-grid">${trans.rows
     .map((r) => {
       const other = r.games - r.routes.reduce((s, route) => s + route[1], 0);
       const routes = r.routes.map(([label, games]) => ({ label, games }));
@@ -103,65 +151,72 @@ ${bars(openingRows, { action: drill.fen ? '' : drill.line ? 'position' : drill.f
     })
     .join(
       '',
-    )}</div>${!trans.rows.length ? '<p class="dash-empty">No cells for this cut.</p>' : ''}<p class="source-note">${esc(trans.caption)}</p></section>
-<section><h2>Clock</h2><p>Time remaining before the move. Bar length counts evaluable moves; eligible moves include moves without an evaluable error proxy.</p>${bars(clock.rows, { action: 'clock' })}
+    )}</div>${!trans.rows.length ? '<p class="dash-empty">No cells for this cut.</p>' : ''}<p class="source-note">${esc(trans.caption)}</p>`;
+}
+function clockMarkup(f, clock) {
+  const clockSample = drill.clock_band
+    ? cube.clockGames(f, drill.clock_band, undefined, clock)
+    : null;
+  return `<h2>Clock</h2><p>Time remaining before the move. Bar length counts evaluable moves; eligible moves include moves without an evaluable error proxy.</p>${bars(clock.rows, { action: 'clock' })}
 <p class="source-note">${esc(clock.caption || '')}</p><div class="dash-grid">${clock.rows.map((r) => `<article class="dash-card"><h3>${esc(names[r.label])}</h3><p>${num(r.moves)} eligible moves<br>${num(r.evaluable_moves)} evaluable moves<br>${num(r.proxy_errors)} proxy errors</p></article>`).join('')}</div>
 ${bars(
   clock.rows.filter((r) => r.error_proxy_rate != null),
   { field: 'error_proxy_rate', count: false },
 )}
-${clockSample ? `<h3>${esc(names[drill.clock_band])}: game sample</h3><button type="button" data-action="all-bands">All bands</button><div class="dash-grid">${clockSample.rows.map((r) => `<article class="dash-card"><h4><a href="https://lichess.org/${r.lichess_id}" target="_blank" rel="noopener noreferrer">${esc(r.lichess_id)}</a></h4><p>${esc(r.opening_line)}<br>${esc(r.played_on)} · ${esc(r.time_control)} · ${esc(r.result)}<br>White ${num(r.white_rating)} · Black ${num(r.black_rating)}<br>Clock mover: ${esc(r.side)}</p></article>`).join('')}</div><p class="source-note">${esc(clockSample.caption)}</p>` : ''}</section>
-<section><h2>Periods</h2>${bars(periods.rows)}<p class="source-note">${esc(periods.caption)}</p></section>`;
+${clockSample ? `<h3>${esc(names[drill.clock_band])}: game sample</h3><button type="button" data-action="all-bands">All bands</button><div class="dash-grid">${clockSample.rows.map((r) => `<article class="dash-card"><h4><a href="https://lichess.org/${r.lichess_id}" target="_blank" rel="noopener noreferrer">${esc(r.lichess_id)}</a></h4><p>${esc(r.opening_line)}<br>${esc(r.played_on)} · ${esc(r.time_control)} · ${esc(r.result)}<br>White ${num(r.white_rating)} · Black ${num(r.black_rating)}<br>Clock mover: ${esc(r.side)}</p></article>`).join('')}</div><p class="source-note">${esc(clockSample.caption)}</p>` : ''}`;
+}
+function periodMarkup(f) {
+  const periods = cube.periods(f);
+  return `<h2>Periods</h2>${bars(periods.rows)}<p class="source-note">${esc(periods.caption)}</p>`;
 }
 form.addEventListener('submit', (event) => event.preventDefault());
 form.addEventListener('change', () => {
-  drill = selectFamily(drill, filters().opening_family);
-  render();
+  if (!cube) return;
+  const f = filters();
+  drill = selectFamily(drill, f.opening_family);
+  render(f);
 });
 form.addEventListener('reset', () => {
+  if (!cube) return;
   queueMicrotask(() => {
     drill = {};
     render();
   });
 });
 view.addEventListener('click', (event) => {
+  if (!cube) return;
   const button = event.target.closest('button[data-action]');
   if (!button) return;
+  const f = filters();
   const i = +button.dataset.index;
   const row = openingRows[i];
   switch (button.dataset.action) {
     case 'family':
       drill = selectFamily(drill, row.label);
-      form.elements.opening_family.value = row.label;
       break;
     case 'line':
-      drill = selectLine(drill, row);
+      drill = { ...selectLine(drill, row), positionCount: row.fens.length };
       break;
     case 'position':
       drill = { ...drill, fen: row.fen };
       break;
     case 'back':
-      drill = climb(
-        drill,
-        cube.openings(filters(), { family: drill.family }).rows.find((r) => r.label === drill.line)
-          ?.fens.length || 1,
-      );
-      form.elements.opening_family.value = drill.family || '';
+      drill = climb(drill, drill.positionCount);
       break;
     case 'crumb':
-      if (i === 0) {
-        drill = selectFamily(drill, null);
-        form.elements.opening_family.value = '';
-      } else if (i === 1) drill = { ...drill, line: null, fen: null };
+      if (i === 0) drill = selectFamily(drill, null);
+      else if (i === 1) drill = { ...drill, line: null, fen: null };
       else if (i === 2) drill = { ...drill, fen: null };
       break;
     case 'clock':
-      drill.clock_band = cube.clock(filters()).rows[i].label;
-      break;
+      drill.clock_band = button.dataset.band;
+      return render(f, clockSection);
     case 'all-bands':
       drill.clock_band = null;
-      break;
+      return render(f, clockSection);
   }
+  if (drill.family && drill.family === f.opening_family) return render(f, openings);
+  form.elements.opening_family.value = drill.family || '';
   render();
 });
 try {
@@ -188,6 +243,8 @@ try {
       `<option value="">All</option>${values.map((v) => `<option value="${esc(v)}">${esc(names[v] || v)}</option>`).join('')}`;
   }
   render();
+  form.querySelector('fieldset').disabled = false;
 } catch (error) {
+  cube = undefined;
   status.textContent = `Dashboard unavailable: ${error.message}. Serve the preview over local HTTP; see the build runbook.`;
 }

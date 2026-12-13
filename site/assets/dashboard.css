@@ -3,12 +3,18 @@
   margin-inline: auto;
 }
 .dash-filters {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
   padding: 20px;
   background: var(--paper);
   border: 1px solid var(--line);
+}
+.dash-filters fieldset {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
 }
 .dash-filters label {
   display: flex;
@@ -153,7 +159,7 @@
 }
 @media (max-width: 600px) {
   .dash-grid,
-  .dash-filters {
+  .dash-filters fieldset {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }

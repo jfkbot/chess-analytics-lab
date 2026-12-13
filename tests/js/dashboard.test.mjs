@@ -107,8 +107,7 @@ test('invalid exported JSON fails visibly', () => {
   assert.throws(() => new Cube({ version: 2, grains: {} }));
 });
 
-
-test('UI renders the shared query results, drills, reset, empty cut and invalid dates offline', async () => {
+function dashboard(t, fetch) {
   const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -';
   const data = payload([
     cell, { ...cell, grain: 'game_cell' },
@@ -116,51 +115,159 @@ test('UI renders the shared query results, drills, reset, empty cut and invalid 
     { ...cell, grain: 'opening_line', cohort: 'rated_public', opening_line: '1.e4 c5 2.Nf3', fen, color: null, rating_band: null, time_control: null },
     { ...cell, grain: 'opening_position', cohort: 'rated_public', fen },
     { ...cell, grain: 'opening_continuation', cohort: 'rated_public', fen, continuation: 'Nf3' },
+    { ...cell, grain: 'transposition', fen, ply: 1 },
+    { ...cell, grain: 'transposition_route', fen, ply: 2, opening_line: '1.e4 c5' },
     { ...cell, grain: 'clock_slice', cohort: 'm3_august_prefix', clock_band: 'under_10', moves: 200, evaluable_moves: 100, proxy_errors: 10 },
     { ...cell, grain: 'clock_game', cohort: 'm3_august_prefix', lichess_id: 'abcdefgh', clock_band: 'under_10', white_rating: 1500, black_rating: 1550, opening_line: 'Sicilian' },
     { ...cell, grain: 'corpus_month' },
   ]);
   data.clock_ranks = { abcdefgh: '1' };
   const handlers = {};
-  const viewHandlers = {};
-  const elements = Object.fromEntries(['start', 'end', 'time_control', 'color', 'rating_band', 'opening_family'].map((name) => [name, { value: '', set defaultValue(value) { this.value = value; } }]));
-  const form = { elements, addEventListener: (name, handler) => { handlers[name] = handler; } };
+  const fieldset = { disabled: true };
+  const elements = Object.fromEntries(
+    ['start', 'end', 'time_control', 'color', 'rating_band', 'opening_family'].map((name) => [
+      name,
+      { value: '', set defaultValue(value) { this.value = value; } },
+    ]),
+  );
+  const listen = (name, handler) => { handlers[name] = handler; };
+  const form = { elements, addEventListener: listen, querySelector: () => fieldset };
   const status = {};
-  const view = { addEventListener: (name, handler) => { viewHandlers[name] = handler; }, replaceChildren() { this.innerHTML = ''; } };
+  const view = {
+    children: [],
+    addEventListener: listen,
+    hasChildNodes() { return this.children.length > 0; },
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren() { this.children = []; },
+  };
   const root = { querySelector: (selector) => ({ form, '#dashboard-status': status, '#dashboard-view': view })[selector] };
-  const saved = { document: globalThis.document, fetch: globalThis.fetch, FormData: globalThis.FormData };
-  globalThis.document = { querySelector: () => root };
-  globalThis.fetch = async () => ({ ok: true, json: async () => data });
-  globalThis.FormData = class { constructor() { return Object.entries(elements).map(([key, e]) => [key, e.value]); } };
-  const click = (action, index = 0) => viewHandlers.click({ target: { closest: () => ({ dataset: { action, index } }) } });
-  try {
-    await import('../../site/assets/dashboard-ui.mjs?ui-test');
-    assert.match(view.innerHTML, /dash-kpis/);
-    assert.match(view.innerHTML, /Rate axis: 9.0%–10.0%/);
-    assert.match(view.innerHTML, /White perspective/);
-    assert.match(view.innerHTML, /200 eligible moves/);
-    assert.match(view.innerHTML, /100 evaluable moves/);
-    assert.match(view.innerHTML, /<h2>Games<\/h2>/);
-    click('family');
-    assert.equal(elements.opening_family.value, 'Sicilian');
-    assert.match(view.innerHTML, /dash-move">1. e4 c5<\/span>/);
-    assert.doesNotMatch(view.innerHTML, /1. 1.e4/);
-    click('line');
-    assert.match(view.innerHTML, /dash-board/);
-    assert.match(view.innerHTML, /Continuation moves/);
-    click('crumb', 0);
-    assert.equal(elements.opening_family.value, '');
-    click('clock');
-    assert.match(view.innerHTML, /game sample/);
-    assert.match(view.innerHTML, /lichess.org\/abcdefgh/);
-    assert.match(view.innerHTML, /six most common openings/);
-    elements.time_control.value = 'absent'; handlers.change();
-    assert.match(view.innerHTML, /No cells for this cut/);
-    assert.doesNotMatch(view.innerHTML, /lichess.org\/abcdefgh/);
-    elements.start.value = '2100-01-01'; handlers.change();
-    assert.match(status.textContent, /valid date range/);
-    elements.start.value = '2026-08-01'; elements.time_control.value = '';
-    handlers.reset(); await Promise.resolve();
-    assert.match(view.innerHTML, /dash-kpis/);
-  } finally { Object.assign(globalThis, saved); }
+  const saved = { document: globalThis.document, fetch: globalThis.fetch };
+  t.after(() => Object.assign(globalThis, saved));
+  globalThis.document = {
+    querySelector: () => root,
+    createElement: () => ({
+      contains(active) { return active?.parentNode === this; },
+      set innerHTML(html) { this.firstChild = { html }; },
+      get innerHTML() { return this.firstChild.html; },
+    }),
+  };
+  const response = { ok: true, json: async () => data };
+  globalThis.fetch = fetch ?? (async () => response);
+  const ready = import(`../../site/assets/dashboard-ui.mjs?${t.name}`);
+  const click = (action, index = 0, band) => handlers.click({
+    target: { closest: () => ({ dataset: { action, index, band } }) },
+  });
+  return { ready, response, fieldset, elements, handlers, view, status, click };
+}
+
+test('filters stay disabled and events are harmless until the cube loads', async (t) => {
+  const started = Promise.withResolvers();
+  const pending = Promise.withResolvers();
+  const ui = dashboard(t, () => {
+    started.resolve();
+    return pending.promise;
+  });
+  await started.promise;
+  ui.elements.start.value = f.start;
+  ui.elements.end.value = f.end;
+  assert.doesNotThrow(() => ui.handlers.change());
+  ui.handlers.reset();
+  ui.click('family');
+  assert.equal(ui.fieldset.disabled, true);
+  pending.resolve(ui.response);
+  await ui.ready;
+  assert.equal(ui.fieldset.disabled, false);
+  assert.equal(ui.view.children.length, 5);
+});
+
+test('a failed fetch leaves filters disabled', async (t) => {
+  const ui = dashboard(t, async () => ({ ok: false, status: 503 }));
+  await ui.ready;
+  assert.match(ui.status.textContent, /Dashboard unavailable: HTTP 503/);
+  assert.equal(ui.fieldset.disabled, true);
+  assert.doesNotThrow(() => ui.handlers.change());
+});
+
+test('clock and opening drills query and replace only their own section', async (t) => {
+  const { ready, view, click } = dashboard(t);
+  await ready;
+  click('family');
+  const nodes = [...view.children];
+  const [, openings, , clock] = nodes;
+  const queries = ['kpis', 'openings', 'transpositions', 'clock', 'periods'].map(
+    (name) => t.mock.method(Cube.prototype, name).mock,
+  );
+  function check(action, changed) {
+    const before = nodes.map((node) => node.firstChild);
+    action();
+    assert.deepEqual(view.children.filter((node, i) => node.firstChild !== before[i]), [changed]);
+    assert.deepEqual(
+      queries.map((query) => query.callCount()),
+      nodes.map((node) => Number(node === changed)),
+    );
+    for (const query of queries) query.resetCalls();
+  }
+  const band = clock.innerHTML.match(/data-band="([^"]+)"/)[1];
+  assert.equal(band, 'under_10');
+  document.activeElement = { parentNode: clock, dataset: { action: 'clock', index: '0' } };
+  let focused;
+  clock.querySelector = (selector) => ({ focus() { focused = selector; } });
+  check(() => click('clock', 0, band), clock);
+  assert.equal(focused, '[data-action="clock"][data-index="0"]');
+  check(() => click('all-bands'), clock);
+  check(() => click('line'), openings);
+  check(() => click('crumb', 1), openings);
+  check(() => click('line'), openings);
+  check(() => click('back'), openings);
+  click('back');
+  assert.deepEqual(queries.map((query) => query.callCount()), [1, 1, 1, 1, 1]);
+});
+
+test('a filter change retains sections whose markup did not change', async (t) => {
+  const { ready, elements, handlers, view } = dashboard(t);
+  await ready;
+  const [, openings, transpositions] = view.children;
+  const before = transpositions.firstChild;
+  before.html = before.html.replace('<details>', '<details open>');
+  const query = t.mock.method(Cube.prototype, 'transpositions');
+  elements.opening_family.value = 'Sicilian';
+  handlers.change();
+  assert.equal(query.mock.callCount(), 1);
+  assert.equal(view.children[2].firstChild, before);
+  assert.match(transpositions.innerHTML, /<details open>/);
+  assert.match(openings.innerHTML, /data-action="line"/);
+});
+
+test('UI renders the shared query results, drills, reset, empty cut and invalid dates offline', async (t) => {
+  const { ready, elements, handlers, view, status, click } = dashboard(t);
+  await ready;
+  const [kpis, openings, , clock] = view.children;
+  assert.match(kpis.className, /dash-kpis/);
+  assert.match(clock.innerHTML, /Rate axis: 9.0%–10.0%/);
+  assert.match(kpis.innerHTML, /White perspective/);
+  assert.match(clock.innerHTML, /200 eligible moves/);
+  assert.match(clock.innerHTML, /100 evaluable moves/);
+  assert.match(kpis.innerHTML, /<h2>Games<\/h2>/);
+  click('family');
+  assert.equal(elements.opening_family.value, 'Sicilian');
+  assert.match(openings.innerHTML, /dash-move">1. e4 c5<\/span>/);
+  assert.doesNotMatch(openings.innerHTML, /1. 1.e4/);
+  click('line');
+  assert.match(openings.innerHTML, /dash-board/);
+  assert.match(openings.innerHTML, /Continuation moves/);
+  click('crumb', 0);
+  assert.equal(elements.opening_family.value, '');
+  click('clock', 0, 'under_10');
+  assert.match(clock.innerHTML, /game sample/);
+  assert.match(clock.innerHTML, /lichess.org\/abcdefgh/);
+  assert.match(clock.innerHTML, /six most common openings/);
+  elements.time_control.value = 'absent'; handlers.change();
+  assert.match(clock.innerHTML, /No cells for this cut/);
+  assert.doesNotMatch(clock.innerHTML, /lichess.org\/abcdefgh/);
+  elements.start.value = '2100-01-01'; handlers.change();
+  assert.match(status.textContent, /valid date range/);
+  assert.equal(view.children.length, 0);
+  elements.start.value = '2026-08-01'; elements.time_control.value = '';
+  handlers.reset(); await Promise.resolve();
+  assert.match(view.children[0].className, /dash-kpis/);
 });

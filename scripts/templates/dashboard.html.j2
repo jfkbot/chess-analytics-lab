@@ -2,6 +2,7 @@
 <div id="dashboard" class="dashboard">
 <p class="source-note">Published aggregate cells have a ten-game floor. Games, results, periods and opening positions use the rated-public cohort. Clock slices and game samples use the separate August prefix. <a href="live-eval.html">Live eval</a> is separate and ignores these filters.</p>
 <form id="dashboard-filters" class="dash-filters" aria-label="Dashboard filters">
+<fieldset disabled>
 <label>From<input name="start" type="date" required></label>
 <label>Through<input name="end" type="date" required></label>
 <label>Time control<select name="time_control"></select></label>
@@ -9,6 +10,7 @@
 <label>Rating band<select name="rating_band"></select></label>
 <label>Opening family<select name="opening_family"></select></label>
 <button type="reset">Reset filters</button>
+</fieldset>
 </form>
 <p id="dashboard-status" role="status">Loading published cube…</p>
 <noscript>This interactive dashboard needs JavaScript. Download the <a href="assets/dashboard.json">public JSON view</a> and inspect its scoped provenance.</noscript>
