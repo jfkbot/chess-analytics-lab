@@ -197,6 +197,11 @@ def test_site_publishes_guides_without_mutating_evidence(tmp_path):
     generated = tmp_path / "output/assets/dashboard.json"
     assert result["outputs"]["assets/dashboard.json"] == site.digest(generated.read_bytes())
     dashboard = (tmp_path / "output/dashboard.html").read_text()
+    filters = re.search(r"<fieldset disabled>(.*?)</fieldset>", dashboard, re.S)
+    assert filters is not None
+    for name in ("start", "end", "time_control", "color", "rating_band", "opening_family"):
+        assert f'name="{name}"' in filters[1]
+    assert '<button type="reset">' in filters[1]
     assert "Cube provenance" in dashboard and "Extract provenance" in dashboard
     assert "do not establish cube-wide lineage" in dashboard
     assert 'href="site-build.json"' in dashboard

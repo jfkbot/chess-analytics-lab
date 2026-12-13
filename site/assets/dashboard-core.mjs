@@ -309,10 +309,10 @@ export class Cube {
       });
     return { rows: grouped, caption, tag, fallback, named, source: rows };
   }
-  clockGames(f, band, limit = 12) {
+  clockGames(f, band, limit = 12, clock) {
     if (!bands.includes(band) || !Number.isInteger(limit) || limit < 1)
       throw Error('Invalid clock sample request');
-    const clock = this.clock(f);
+    clock ??= this.clock(f);
     if (!clock.rows.some((r) => r.label === band))
       return {
         rows: [],
@@ -364,7 +364,7 @@ export class Cube {
       caption: `Rated public. ${rows.length ? '' : 'No published period sits fully inside this date range. '}${ignored.length ? `Period totals are not split by ${join(ignored)}.` : 'Each bar is one published period. The Games card counts warehouse cells of at least 10 games.'}`,
     };
   }
-  kpis(f) {
+  kpis(f, clock = this.clock(f)) {
     const force = f.color || 'white';
     const g =
       f.color || f.rating_band || !this.grain('game_cell').length ? 'result_cell' : 'game_cell';
@@ -441,7 +441,6 @@ export class Cube {
         detail,
       );
     }
-    const clock = this.clock(f);
     const evaluable = sum(clock.source, 'evaluable_moves');
     const errors = sum(clock.source, 'proxy_errors');
     card(
