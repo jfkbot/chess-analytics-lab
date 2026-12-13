@@ -10,68 +10,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "offline.yml"
 
-# Medians in seconds from the 10 successful Offline integrity runs on 2026-10-21.
-# 39573039885, 39569744454, 39565639588, 39564289206, 39564222989,
-# 39553723369, 39550522492, 39545491973, 39543070270, 39541953315.
-MEDIAN_SECONDS = {
-    "setup_uv": 4.0,
-    "setup_node": 1.0,
-    "biome": 2.0,
-    "node_test": 0.0,
-    "node_check_import": 9.0,
-    "node_parity_authored": 0.0,
-    "node_parity_zero": 0.0,
-    "sync": 2.0,
-    "ruff": 0.0,
-    "ruff_format": 0.0,
-    "basedpyright": 5.0,
-    "pytest": 156.5,
-    "sync_mcp": 0.0,
-    "pytest_mcp": 4.0,
-    "sync_ml": 0.0,
-    "pytest_ml": 4.0,
-    "demo": 0.0,
-    "sync_dbt": 1.0,
-    "pytest_dbt": 294.5,
-    "transform": 5.5,
-    "semantic": 4.5,
-    "analyst_gate": 13.0,
-    "dbt_base_checkout": 1.0,
-    "dbt_slim": 13.0,
-    "portfolio_setup_uv": 5.0,
-    "portfolio_sync": 2.0,
-    "pytest_portfolio": 8.5,
-    "demo_all": 2.0,
-}
-OFFLINE_STEPS = frozenset(
-    {
-        "setup_uv",
-        "setup_node",
-        "biome",
-        "node_test",
-        "node_check_import",
-        "node_parity_authored",
-        "node_parity_zero",
-        "sync",
-        "ruff",
-        "ruff_format",
-        "basedpyright",
-        "pytest",
-        "sync_mcp",
-        "pytest_mcp",
-        "sync_ml",
-        "pytest_ml",
-        "demo",
-        "sync_dbt",
-        "pytest_dbt",
-        "transform",
-        "semantic",
-        "analyst_gate",
-        "dbt_base_checkout",
-        "dbt_slim",
-    }
-)
-
 
 def _load():
     name = "ci_offline_changes"
@@ -92,19 +30,22 @@ def changes():
     return _load()
 
 
-def _skipped(flags: dict[str, str], steps: frozenset[str] | None = None) -> float:
-    chosen = steps if steps is not None else frozenset(MEDIAN_SECONDS)
-    return sum(
-        seconds
-        for step, seconds in MEDIAN_SECONDS.items()
-        if step in chosen
-        and flags.get(
-            {"sync_mcp": "pytest_mcp", "sync_ml": "pytest_ml", "sync_dbt": "pytest_dbt"}.get(
-                step, step
-            )
-        )
-        != "true"
-    )
+def _selected_steps(changes, flags):
+    return {
+        step.step_id
+        for step in (*changes.CHECKS, *changes.SUPPORT)
+        if flags[step.step_id] == "true"
+    }
+
+
+def _assert_full_suite(changes, flags):
+    assert flags["run_all"] == "true"
+    assert flags["categories"] == "all"
+    # Core pytest already covers these files.
+    narrow = {"pytest_docs", "pytest_extract", "pytest_dashboard", "pytest_game_import"}
+    for step in (*changes.CHECKS, *changes.SUPPORT):
+        expected = "false" if step.step_id in narrow else "true"
+        assert flags[step.step_id] == expected, step.step_id
 
 
 def test_repository_map_matches_the_workflow(changes):
@@ -196,12 +137,7 @@ def test_only_pull_requests_select_steps(changes):
     assert frozenset({"pull_request"}) == changes.SELECTIVE_EVENTS
     for event in ("push", "merge_group", "workflow_dispatch", "schedule", "workflow_call", ""):
         flags = changes.outputs_for(event, ["docs/STATUS.md"])
-        assert flags["run_all"] == "true"
-        assert flags["pytest"] == "true"
-        assert flags["pytest_dbt"] == "true"
-        assert flags["setup_node"] == flags["core_setup_node"] == "true"
-        assert flags["pytest_ml"] == "true"
-        assert flags["analyst_gate"] == "true"
+        _assert_full_suite(changes, flags)
 
 
 def test_docs_skip_the_long_steps(changes):
@@ -217,16 +153,7 @@ def test_docs_skip_the_long_steps(changes):
     ):
         flags = changes.outputs_for("pull_request", [path])
         assert flags["run_all"] == "false"
-        assert flags["pytest_docs"] == flags["setup_uv"] == flags["sync"] == "true"
-        assert flags["pytest"] == "false"
-        assert flags["pytest_dbt"] == "false"
-        assert flags["analyst_gate"] == "false"
-        assert flags["biome"] == "false"
-        assert flags["core_setup_uv"] == "false"
-        assert flags["core_setup_node"] == "false"
-        assert flags["core_sync"] == "false"
-        assert flags["pytest_ml"] == "false"
-        assert _skipped(flags, OFFLINE_STEPS) == 514.0
+        assert _selected_steps(changes, flags) == {"setup_uv", "sync", "pytest_docs"}, path
 
 
 def test_tracked_markdown_runs_docs_invariants(changes):
@@ -271,16 +198,29 @@ def test_markdown_only_skips_lint_and_pytest(changes):
     )
 
 
-def test_site_runs_biome_node_and_the_import_test(changes):
-    flags = changes.outputs_for("pull_request", ["site/assets/site.css"])
-    assert flags["biome"] == "true"
-    assert flags["node_check_import"] == "true"
-    assert flags["pytest_game_import"] == "true"
-    assert flags["setup_node"] == "true"
-    assert flags["pytest"] == "false"
-    assert flags["pytest_dbt"] == "false"
-    assert flags["pytest_ml"] == "false"
-    assert _skipped(flags, OFFLINE_STEPS) == 502.0
+@pytest.mark.parametrize(
+    "path",
+    [
+        "site/assets/site.css",
+        "tests/js/import_parity.mjs",
+        "tests/fixtures/imports/authored-games.pgn",
+        "tests/fixtures/imports/zero-castling.pgn",
+    ],
+)
+def test_site_runs_biome_node_and_the_import_test(changes, path):
+    flags = changes.outputs_for("pull_request", [path])
+    assert _selected_steps(changes, flags) == {
+        "setup_uv",
+        "sync",
+        "setup_node",
+        "biome",
+        "node_test",
+        "node_check_import",
+        "pytest_game_import",
+    }
+
+
+def test_site_template_runs_biome_without_full_pytest(changes):
     templates = changes.outputs_for("pull_request", ["scripts/templates/shell.html.j2"])
     assert templates["biome"] == "true"
     assert templates["pytest"] == "false"
@@ -292,13 +232,14 @@ def test_site_runs_biome_node_and_the_import_test(changes):
 def test_public_inputs_keep_extract_and_static_coverage(changes, path):
     flags = changes.outputs_for("pull_request", [path])
     assert flags["categories"] == "dashboard,public"
-    assert flags["pytest_extract"] == flags["pytest_dashboard"] == "true"
-    assert flags["setup_node"] == flags["node_test"] == "true"
-    assert flags["pytest"] == flags["pytest_dbt"] == "false"
-    assert flags["pytest_portfolio"] == flags["demo_all"] == "false"
-    assert flags["basedpyright"] == "false"
-    replaced = _skipped(flags, OFFLINE_STEPS) - MEDIAN_SECONDS["pytest"]
-    assert replaced == 356.5
+    assert _selected_steps(changes, flags) == {
+        "setup_uv",
+        "sync",
+        "setup_node",
+        "node_test",
+        "pytest_extract",
+        "pytest_dashboard",
+    }
     source = changes.outputs_for("pull_request", ["src/chess_analytics/public_extract.py"])
     assert source["pytest"] == "true"
     builder = changes.outputs_for("pull_request", ["scripts/build_public_extract.py"])
@@ -353,7 +294,9 @@ def test_python_runs_the_full_pytest_and_not_the_narrow_files(changes):
     assert flags["core_setup_uv"] == "true"
     assert flags["core_setup_node"] == "true"
     assert flags["core_sync"] == "true"
-    assert _skipped(flags, OFFLINE_STEPS) == 26.0
+    assert flags["transform"] == flags["semantic"] == flags["analyst_gate"] == "true"
+    assert flags["node_test"] == flags["node_check_import"] == "false"
+    assert flags["dbt_base_checkout"] == "false"
 
 
 def test_dbt_runs_slim_selection_and_both_pytest_steps(changes):
@@ -370,7 +313,9 @@ def test_dbt_runs_slim_selection_and_both_pytest_steps(changes):
     assert flags["pytest_ml"] == "false"
     assert flags["setup_node"] == "false"
     assert flags["core_setup_node"] == "true"
-    assert _skipped(flags, OFFLINE_STEPS) == 25.0
+    assert flags["dbt_base_checkout"] == flags["transform"] == "true"
+    assert flags["node_test"] == flags["node_check_import"] == "false"
+    assert flags["basedpyright"] == "false"
     lineage = changes.outputs_for("pull_request", ["docs/DBT_LINEAGE.md"])
     assert lineage["semantic"] == "true"
     assert lineage["pytest_dbt"] == "true"
@@ -398,10 +343,13 @@ def test_analyst_evals_and_receipts_keep_their_guards(changes):
     assert pure["core_setup_node"] == "true"
     assert pure["core_sync"] == "true"
     assert pure["pytest_ml"] == "false"
-    assert _skipped(pure, OFFLINE_STEPS) == 39.0
+    assert pure["transform"] == pure["semantic"] == "true"
+    assert pure["pytest_mcp"] == pure["basedpyright"] == "false"
+    assert pure["biome"] == pure["node_test"] == pure["node_check_import"] == "false"
+    assert pure["dbt_base_checkout"] == pure["dbt_slim"] == "false"
 
 
-def test_force_all_and_unknown_paths_run_every_historical_step(changes):
+def test_force_all_and_unknown_paths_select_the_full_suite(changes):
     for path in (
         ".github/workflows/offline.yml",
         ".github/workflows/pages.yml",
@@ -416,22 +364,22 @@ def test_force_all_and_unknown_paths_run_every_historical_step(changes):
         "reports/M3-independent-reference.json",
     ):
         flags = changes.outputs_for("pull_request", [path])
-        assert flags["run_all"] == "true", path
-        assert _skipped(flags) == 0.0
+        _assert_full_suite(changes, flags)
     mixed = changes.outputs_for("pull_request", ["docs/STATUS.md", "notes.txt"])
-    assert mixed["run_all"] == "true"
-    assert mixed["pytest_dbt"] == "true"
+    _assert_full_suite(changes, mixed)
 
 
-def test_an_empty_diff_fails_open(changes, tmp_path):
+@pytest.mark.parametrize("paths", [[], None])
+def test_missing_diff_fails_open(changes, paths):
     with pytest.raises(ValueError, match="missing"):
-        changes.outputs_for("pull_request", [])
-    flags = changes.emit_outputs("pull_request", [])
-    assert flags["run_all"] == "true"
-    assert flags["categories"] == "all"
-    assert _skipped(flags) == 0.0
+        changes.outputs_for("pull_request", paths)
+    _assert_full_suite(changes, changes.emit_outputs("pull_request", paths))
+
+
+@pytest.mark.parametrize("diff", ["", '"docs/quoted.md"\n'])
+def test_detection_errors_select_the_full_suite(changes, tmp_path, diff):
     listing = tmp_path / "diff.txt"
-    listing.write_text("", encoding="utf-8")
+    listing.write_text(diff, encoding="utf-8")
     output = tmp_path / "github.txt"
     code = changes.main(
         [
@@ -444,27 +392,11 @@ def test_an_empty_diff_fails_open(changes, tmp_path):
         ]
     )
     assert code == 0
-    assert "run_all=true\n" in output.read_text(encoding="utf-8")
+    flags = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    _assert_full_suite(changes, flags)
 
 
-def test_detection_errors_select_the_full_suite(changes, tmp_path):
-    broken = changes.emit_outputs("pull_request", None)
-    assert broken["run_all"] == "true"
-    listing = tmp_path / "diff.txt"
-    listing.write_text('"docs/quoted.md"\n', encoding="utf-8")
-    output = tmp_path / "github.txt"
-    code = changes.main(
-        [
-            "--event",
-            "pull_request",
-            "--name-status",
-            str(listing),
-            "--github-output",
-            str(output),
-        ]
-    )
-    assert code == 0
-    assert "run_all=true\n" in output.read_text(encoding="utf-8")
+def test_renames_consider_both_paths(changes):
     status = changes.paths_from_name_status("R100\tdocs/OLD.md\tsrc/chess_analytics/cli.py\n")
     flags = changes.outputs_for("pull_request", status)
     assert flags["pytest"] == "true"
@@ -624,12 +556,7 @@ def test_valid_selection_keeps_skips_and_narrow_suppression(
     assert output.read_text() == "fallback=false\n"
     assert flags["pytest_extract"] == flags["pytest_game_import"] == "false"
     if event == "pull_request" and path == "README.md":
-        enabled = {
-            step.step_id
-            for step in (*changes.CHECKS, *changes.SUPPORT)
-            if flags[step.step_id] == "true"
-        }
-        assert enabled == {"setup_uv", "sync", "pytest_docs"}
+        assert _selected_steps(changes, flags) == {"setup_uv", "sync", "pytest_docs"}
     else:
         assert flags["pytest_docs"] == "false"
 
