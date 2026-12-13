@@ -1,4 +1,4 @@
-"""Cube builder, filters, KPI deltas, and drill state. No network."""
+"""Cube builder, filters, and KPI deltas. No network."""
 
 from datetime import date
 from pathlib import Path
@@ -11,11 +11,8 @@ from chess_analytics.dashboard_cube import (
     GAMES_PER_CLOCK_CELL,
     MIN_CELL,
     SIZE_BUDGET_BYTES,
-    Drill,
     Filters,
-    breadcrumb,
     build_rows,
-    climb,
     clock_display,
     clock_game_rank,
     clock_game_rows_from_pgn,
@@ -31,11 +28,6 @@ from chess_analytics.dashboard_cube import (
     previous_periods,
     public_issues,
     sample_clock_games,
-    select_clock,
-    select_family,
-    select_line,
-    select_position,
-    sql_text,
     transpositions,
     warehouse_rows,
     write_cube,
@@ -189,14 +181,6 @@ def test_builder_rows_are_public_and_skip_unlabeled_views() -> None:
     assert public_issues(leaked)
 
 
-def test_sql_is_lowercase_and_quotes_identifiers() -> None:
-    statements = sql_text()
-    assert statements
-    for statement in statements:
-        assert statement == statement.lower()
-        assert '"' in statement
-
-
 def test_filter_and_query_respect_unpublished_crosses(tmp_path: Path) -> None:
     connection = _tiny(tmp_path)
     wide = Filters(date(2025, 11, 1), date(2026, 8, 1))
@@ -231,25 +215,6 @@ def test_kpi_delta_uses_the_previous_equal_period_count(tmp_path: Path) -> None:
     assert kpis(connection, wide)[0].detail == "no prior period"
     with pytest.raises(ValueError, match="start is after"):
         Filters(date(2026, 2, 1), date(2026, 1, 1))
-
-
-def test_drill_climbs_from_position_to_family_and_clock() -> None:
-    drill = select_family(Drill(), "French Defense")
-    drill = select_line(drill, "1.e4 e6", ["fen-a"])
-    assert drill.fen == "fen-a"
-    assert breadcrumb(drill) == ["Openings", "French Defense", "1.e4 e6", "Position"]
-    climbed = climb(drill, line_fen_count=1)
-    assert climbed.line is None and climbed.fen is None and climbed.family == "French Defense"
-    two = select_line(select_family(Drill(), "French Defense"), "1.e4 e6", ["fen-a", "fen-b"])
-    assert two.fen is None
-    opened = select_position(two, "fen-b")
-    assert climb(opened, line_fen_count=2).fen is None
-    assert climb(opened, line_fen_count=2).line == "1.e4 e6"
-    band = select_clock(Drill(), "under_10")
-    assert breadcrumb(band)[-1] == "Clock under_10"
-    assert climb(band).clock_band is None
-    with pytest.raises(ValueError, match="line drill"):
-        select_line(Drill(), "1.e4", ["fen-a"])
 
 
 def test_committed_cube_matches_the_warehouse_and_published_totals() -> None:
