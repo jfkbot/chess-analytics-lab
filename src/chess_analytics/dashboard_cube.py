@@ -1,4 +1,4 @@
-"""Public dashboard cube: build, filter, KPI deltas, and drill state.
+"""Public dashboard cube: build, filter, and KPI deltas.
 
 The Pages exporter reads the committed Parquet file with DuckDB. The builder
 reads the same published reports as the public extract. It does not open the
@@ -205,14 +205,6 @@ _KPI_ORDER = (
     "Game length",
     "Clock error",
 )
-
-
-@dataclass(frozen=True)
-class Drill:
-    family: str | None = None
-    line: str | None = None
-    fen: str | None = None
-    clock_band: str | None = None
 
 
 def cube_path(project: Path | None = None) -> Path:
@@ -749,96 +741,6 @@ def month_bars(connection, filters: Filters) -> list[dict[str, object]]:
     return [
         {"label": str(row["period"]), "games": _num(row["games"])}
         for row in sorted(rows, key=lambda item: str(item["period"]))
-    ]
-
-
-def select_family(drill: Drill, family: str | None) -> Drill:
-    if not family:
-        return Drill(clock_band=drill.clock_band)
-    if family == drill.family:
-        return drill
-    return Drill(family=family, clock_band=drill.clock_band)
-
-
-def select_line(drill: Drill, line: str, fens: Sequence[str]) -> Drill:
-    if drill.family is None:
-        raise ValueError("line drill needs a family")
-    fen = fens[0] if len(fens) == 1 else None
-    return Drill(family=drill.family, line=line, fen=fen, clock_band=drill.clock_band)
-
-
-def select_position(drill: Drill, fen: str) -> Drill:
-    if drill.family is None or drill.line is None:
-        raise ValueError("position drill needs a family and a line")
-    return Drill(family=drill.family, line=drill.line, fen=fen, clock_band=drill.clock_band)
-
-
-def select_clock(drill: Drill, band: str | None) -> Drill:
-    return Drill(
-        family=drill.family,
-        line=drill.line,
-        fen=drill.fen,
-        clock_band=band or None,
-    )
-
-
-def climb(drill: Drill, *, line_fen_count: int = 1) -> Drill:
-    """One step up. A line with a single position climbs past that position."""
-    if drill.fen:
-        if line_fen_count > 1:
-            return Drill(family=drill.family, line=drill.line, clock_band=drill.clock_band)
-        return Drill(family=drill.family, clock_band=drill.clock_band)
-    if drill.line:
-        return Drill(family=drill.family, clock_band=drill.clock_band)
-    if drill.family:
-        return Drill(clock_band=drill.clock_band)
-    if drill.clock_band:
-        return Drill()
-    return drill
-
-
-def breadcrumb(drill: Drill) -> list[str]:
-    parts = ["Openings"]
-    if drill.family:
-        parts.append(drill.family)
-    if drill.line:
-        parts.append(drill.line)
-    if drill.fen:
-        parts.append("Position")
-    if drill.clock_band:
-        parts.append(f"Clock {drill.clock_band}")
-    return parts
-
-
-def sql_text() -> list[str]:
-    """SQL owned by this module, for the lowercase-identifier check."""
-    return [
-        _SELECT,
-        _CREATE,
-        'create view "cube" as select * from read_parquet(?)',
-        'insert into "cube" values (?)',
-        'copy "cube" to ? (format parquet)',
-        'select min("period_start"), max("period_end") from "cube"',
-        (
-            'select distinct "time_control" from "cube" '
-            'where "time_control" is not null and "grain" <> ? order by "time_control"'
-        ),
-        _CLOCK_GAME_LIST_SQL,
-        _CLOCK_GAME_MOVE_SQL,
-        (
-            'select count(distinct "fen") from "cube" '
-            'where "grain" = ? and "cohort" = ? '
-            'and "period_start" >= ? and "period_end" <= ? '
-            'and "opening_family" = ?'
-        ),
-        'select "period" from "cube" where "grain" = ? order by "period"',
-        'select coalesce(sum("games"), 0) from "cube" where "grain" = ? and "period" in (?)',
-        _GAME_CELL_SQL,
-        _RESULT_CELL_SQL,
-        _RESULT_LINE_SQL,
-        _CLOCK_CELL_SQL,
-        _OPENING_GAME_CELL_SQL,
-        _OPENING_RESULT_CELL_SQL,
     ]
 
 
