@@ -56,10 +56,12 @@ def opening_player_score(
     rating_max_exclusive: int,
     base_seconds: int,
     increment_seconds: int,
+    manifest: dict | None = None,
 ) -> dict:
     if color not in {"white", "black"} or rating_min >= rating_max_exclusive:
         raise ValueError("invalid color or half-open rating band")
-    manifest = validate_analytical(snapshot)
+    if manifest is None:
+        manifest = validate_analytical(snapshot)
     with duckdb.connect(str(snapshot / "warehouse.duckdb"), read_only=True) as con:
         family_expr = opening_family_expr("g.source_opening")
         row = con.execute(
@@ -104,10 +106,13 @@ def opening_player_score(
     }
 
 
-def clock_pressure(project: Path, snapshot: Path, bucket: str) -> dict:
+def clock_pressure(
+    project: Path, snapshot: Path, bucket: str, *, manifest: dict | None = None
+) -> dict:
     if bucket not in BUCKETS:
         raise ValueError("unsupported clock bucket")
-    manifest = validate_analytical(snapshot)
+    if manifest is None:
+        manifest = validate_analytical(snapshot)
     with duckdb.connect(str(snapshot / "warehouse.duckdb"), read_only=True) as con:
         row = con.execute(
             """

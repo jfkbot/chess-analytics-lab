@@ -11,7 +11,7 @@ from chess_analytics.dashboard.analysis import (
     BUCKETS,
     clock_analysis,
     coverage,
-    current_snapshot,
+    current_snapshot_with_manifest,
     opening_catalog,
     opening_comparison,
 )
@@ -21,21 +21,39 @@ st.set_page_config(page_title="Chess Analytics Lab", layout="wide")
 st.title("Chess Analytics Lab")
 
 
+# Key by project and publication ID. The checked path and manifest belong to this rerun.
 @st.cache_data(show_spinner=False)
-def figures(snapshot_id):
-    snapshot = current_snapshot(PROJECT)
-    if snapshot.name != snapshot_id:
-        raise ValueError("snapshot changed; refresh the dashboard")
-    return (
-        coverage(PROJECT, snapshot),
-        opening_catalog(PROJECT, snapshot),
-        clock_analysis(PROJECT, snapshot),
+def load_coverage(project, snapshot_id, _snapshot, _manifest):
+    return coverage(project, _snapshot, manifest=_manifest)
+
+
+@st.cache_data(show_spinner=False)
+def load_catalog(project, snapshot_id, _snapshot, _manifest):
+    return opening_catalog(project, _snapshot, manifest=_manifest)
+
+
+@st.cache_data(show_spinner=False)
+def load_clocks(project, snapshot_id, _snapshot, _manifest):
+    return clock_analysis(project, _snapshot, manifest=_manifest)
+
+
+@st.cache_data(show_spinner="Comparing openings…", max_entries=64)
+def load_comparison(project, snapshot_id, _snapshot, _manifest, color, band, base, increment):
+    return opening_comparison(
+        project,
+        _snapshot,
+        color=color,
+        rating_min=band[0],
+        rating_max_exclusive=band[1],
+        base_seconds=base,
+        increment_seconds=increment,
+        manifest=_manifest,
     )
 
 
 try:
-    snapshot = current_snapshot(PROJECT)
-    cover, catalog, clocks = figures(snapshot.name)
+    snapshot, manifest = current_snapshot_with_manifest(PROJECT)
+    cover = load_coverage(PROJECT, snapshot.name, snapshot, manifest)
 except (OSError, ValueError) as exc:
     st.error(f"Checked analytical snapshot unavailable: {exc}")
     st.stop()
@@ -64,6 +82,7 @@ page = st.sidebar.radio(
 )
 
 if page == "Overview and coverage":
+    catalog = load_catalog(PROJECT, snapshot.name, snapshot, manifest)
     st.subheader("Observed games and openings")
     st.metric("Complete PGNs", f"{cover['source_counts']['seen']:,}")
     st.metric("Accepted games", f"{cover['source_counts']['accepted']:,}")
@@ -84,15 +103,7 @@ elif page == "Opening comparisons":
     band = st.selectbox("Rating band", [(1400, 1600), (1200, 1400), (1600, 1800)])
     base = st.selectbox("Exact base seconds", [60, 180, 300])
     increment = st.selectbox("Exact increment seconds", [0, 2, 3])
-    comp = opening_comparison(
-        PROJECT,
-        snapshot,
-        color=color,
-        rating_min=band[0],
-        rating_max_exclusive=band[1],
-        base_seconds=base,
-        increment_seconds=increment,
-    )
+    comp = load_comparison(PROJECT, snapshot.name, snapshot, manifest, color, band, base, increment)
     for family, result in comp["families"].items():
         raw = result["raw"]
         st.write(
@@ -112,6 +123,11 @@ elif page == "Opening comparisons":
     st.caption("Common opponent-rating-difference weights; observed association, not causation.")
     st.json(comp["filters"])
 elif page == "Clock pressure":
+    try:
+        clocks = load_clocks(PROJECT, snapshot.name, snapshot, manifest)
+    except (OSError, ValueError) as exc:
+        st.error(f"Checked analytical snapshot unavailable: {exc}")
+        st.stop()
     st.subheader("Exploratory >=200 cp deterioration proxy")
     selected = st.selectbox("Pre-turn clock bucket", BUCKETS)
     row = next(x for x in clocks["buckets"] if x["bucket"] == selected)

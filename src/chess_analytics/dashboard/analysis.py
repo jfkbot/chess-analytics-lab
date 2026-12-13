@@ -34,6 +34,12 @@ def _stored_implementation_sha256(root: Path, source_id: object) -> str | None:
 
 
 def current_snapshot(project: Path) -> Path:
+    snapshot, _ = current_snapshot_with_manifest(project)
+    return snapshot
+
+
+def current_snapshot_with_manifest(project: Path) -> tuple[Path, dict]:
+    """Check the current publication and share its manifest for this operation only."""
     root = project / "data"
     identity = read_json(root / "analytical-moves-current.json").get("analytical_id")
     if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{24}", identity):
@@ -61,11 +67,12 @@ def current_snapshot(project: Path) -> Path:
         )
     if stored is None:
         raise ValueError(_STALE_INGEST)
-    return snapshot
+    return snapshot, manifest
 
 
-def coverage(project: Path, snapshot: Path) -> dict:
-    manifest = validate_analytical(snapshot)
+def coverage(project: Path, snapshot: Path, *, manifest: dict | None = None) -> dict:
+    if manifest is None:
+        manifest = validate_analytical(snapshot)
     source = project / "data/published" / manifest["source_snapshot_id"] / "manifest.json"
     source_manifest = read_json(source)
     return {
@@ -107,6 +114,7 @@ def opening_comparison(
     increment_seconds: int = 0,
     families: tuple[str, str] = FAMILIES,
     bootstrap_repetitions: int = 400,
+    manifest: dict | None = None,
 ) -> dict:
     if color not in {"white", "black"} or not 0 <= rating_min < rating_max_exclusive <= 4000:
         raise ValueError("invalid color or rating band")
@@ -118,7 +126,8 @@ def opening_comparison(
         or any(not isinstance(family, str) or not 1 <= len(family) <= 80 for family in families)
     ):
         raise ValueError("invalid time control or families")
-    validate_analytical(snapshot)
+    if manifest is None:
+        manifest = validate_analytical(snapshot)
     with duckdb.connect(str(snapshot / "warehouse.duckdb"), read_only=True) as con:
         rows = con.execute(
             """
@@ -174,6 +183,7 @@ def opening_comparison(
             rating_max_exclusive=rating_max_exclusive,
             base_seconds=base_seconds,
             increment_seconds=increment_seconds,
+            manifest=manifest,
         )
         # The adjusted population requires both recorded player and opponent ratings.
         clusters = defaultdict(list)
@@ -197,7 +207,6 @@ def opening_comparison(
             "bootstrap_valid_repetitions": len(samples),
             "low_support": metric["eligible_player_games"] < 100,
         }
-    manifest = validate_analytical(snapshot)
     observed = manifest["observed_date_coverage"]
     first = observed["first_utc_date"]
     last = observed["last_utc_date"]
@@ -227,9 +236,10 @@ def opening_comparison(
     }
 
 
-def clock_analysis(project: Path, snapshot: Path) -> dict:
-    manifest = validate_analytical(snapshot)
-    buckets = [clock_pressure(project, snapshot, bucket) for bucket in BUCKETS]
+def clock_analysis(project: Path, snapshot: Path, *, manifest: dict | None = None) -> dict:
+    if manifest is None:
+        manifest = validate_analytical(snapshot)
+    buckets = [clock_pressure(project, snapshot, bucket, manifest=manifest) for bucket in BUCKETS]
     with duckdb.connect(str(snapshot / "warehouse.duckdb"), read_only=True) as con:
         strata = con.execute(
             """
@@ -275,8 +285,9 @@ def clock_analysis(project: Path, snapshot: Path) -> dict:
     }
 
 
-def opening_catalog(project: Path, snapshot: Path) -> list[dict]:
-    manifest = validate_analytical(snapshot)
+def opening_catalog(project: Path, snapshot: Path, *, manifest: dict | None = None) -> list[dict]:
+    if manifest is None:
+        manifest = validate_analytical(snapshot)
     denominator = manifest["summary"]["opening_coverage"]["known_opening_games"]
     return [
         {
