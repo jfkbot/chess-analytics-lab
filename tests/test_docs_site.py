@@ -7,6 +7,7 @@ import re
 import shutil
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -222,6 +223,12 @@ class TableParser(HTMLParser):
     def handle_endtag(self, tag):
         if tag not in self.void:
             self.parents.pop()
+
+
+def test_build_checks_positions_once(tmp_path):
+    with patch.object(site, "checked_positions", wraps=site.checked_positions) as check:
+        site.build(ROOT, tmp_path / "output")
+    check.assert_called_once_with(ROOT)
 
 
 def test_site_publishes_guides_without_mutating_evidence(tmp_path):
@@ -561,9 +568,9 @@ def test_opening_boards_are_prerendered_without_an_html_sink():
 
 
 def test_homepage_preview_reads_checked_reports():
-    html = site.homepage_preview(ROOT)
+    positions = site.checked_positions(ROOT)
+    html = site.homepage_preview(ROOT, positions)
     corpus = json.loads((ROOT / "reports/opening-corpus.json").read_text())
-    positions = json.loads((ROOT / "reports/opening-positions.json").read_text())
     elite = positions["cohorts"]["elite_reference"]["views"]["all"]
     checkpoint = json.loads((ROOT / "reports/decisions-checkpoint.json").read_text())
     run = next(
@@ -625,6 +632,20 @@ def test_opening_corpus_rejects_inconsistent_bands(tmp_path):
         site.opening_corpus(tmp_path)
 
 
+def test_build_rejects_inconsistent_rating_bands(tmp_path, monkeypatch):
+    corpus = ROOT / "reports/opening-corpus.json"
+    report = json.loads(corpus.read_text())
+    report["rating_bands"] = {"1000-1599": 1}
+    read_text = Path.read_text
+
+    def read_report(path, *args, **kwargs):
+        return json.dumps(report) if path == corpus else read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_report)
+    with pytest.raises(ValueError, match="opening corpus rating bands do not reconcile"):
+        site.build(ROOT, tmp_path / "output")
+
+
 def test_unrelated_output_and_missing_links_are_rejected(tmp_path):
     output = tmp_path / "unrelated"
     output.mkdir()
@@ -666,9 +687,8 @@ def test_link_checker_catches_moved_github_modules_and_missing_anchors(tmp_path)
 
 def test_homepage_rejects_disagreeing_final_answer_checkpoints(tmp_path):
     (tmp_path / "reports").mkdir()
-    for name in {*site.REPORTS, "opening-corpus.json"}:
+    for name in ("opening-corpus.json", "M8-e2e-checkpoint.json", "decisions-checkpoint.json"):
         shutil.copy2(ROOT / "reports" / name, tmp_path / "reports" / name)
-    shutil.copytree(ROOT / "evals/cases", tmp_path / "evals/cases")
     checkpoint = tmp_path / "reports/M8-e2e-checkpoint.json"
     data = json.loads(checkpoint.read_text())
     data["arms"]["baseline"]["passed"] = 32
@@ -742,7 +762,7 @@ def test_import_publication_rejects_changed_vendor(tmp_path):
     shutil.copytree(ROOT / "site/assets/vendor", vendor)
     (vendor / "chess-1.4.0.mjs").write_text("modified dependency")
     with pytest.raises(ValueError, match="Vendored chess library hash changed"):
-        site.game_import(tmp_path, tmp_path / "output")
+        site.game_import(tmp_path, tmp_path / "output", positions={})
 
 
 def test_pages_pr_preview_keeps_the_deploy_guard():

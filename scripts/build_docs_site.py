@@ -621,17 +621,16 @@ def checked_positions(repo):
     return data
 
 
-def opening_positions(repo, output):
-    data = checked_positions(repo)
+def opening_positions(repo, output, positions):
     directory = output / "assets/opening-positions"
     directory.mkdir()
-    positions = {
+    by_id = {
         identifier: position
-        for cohort in data["cohorts"].values()
+        for cohort in positions["cohorts"].values()
         for view in cohort["views"].values()
         for identifier, position in view["positions"].items()
     }
-    for identifier, position in positions.items():
+    for identifier, position in by_id.items():
         board = chess.Board(position["position_key"] + " 0 1")
         (directory / (identifier + ".svg")).write_text(
             chess.svg.board(
@@ -639,7 +638,7 @@ def opening_positions(repo, output):
             )
         )
     shutil.copy2(repo / "reports/opening-positions.json", output / "assets/opening-positions.json")
-    elite = data["cohorts"]["elite_reference"]["views"]["all"]
+    elite = positions["cohorts"]["elite_reference"]["views"]["all"]
     ranked = elite["rankings"]["transposing"]
     first = elite["positions"][ranked["ids"][0]]
     preview = []
@@ -662,7 +661,7 @@ def opening_positions(repo, output):
         repo_url=REPO_URL,
         preview=preview,
         denominator_games=f"{denominator:,}",
-        public_games=f"{data['cohorts']['rated_public']['denominator_games']:,}",
+        public_games=f"{positions['cohorts']['rated_public']['denominator_games']:,}",
         coverage_games=f"{coverage:,}",
         coverage_share=f"{coverage / denominator:.1%}",
         first_id=first["id"],
@@ -670,7 +669,7 @@ def opening_positions(repo, output):
     )
 
 
-def game_import(repo, output):
+def game_import(repo, output, positions):
     """Publish only checked public reference examples; imported records stay on the device."""
     vendor = repo / "site/assets/vendor"
     provenance = json.loads((vendor / "chess-js-provenance.json").read_text())
@@ -679,9 +678,8 @@ def game_import(repo, output):
     for name, expected in provenance["files"].items():
         if digest((vendor / name).read_bytes()) != expected:
             raise ValueError("Vendored chess library hash changed")
-    data = checked_positions(repo)
-    reference = {"corpus_snapshot_id": data["corpus_snapshot_id"], "cohorts": {}}
-    for name, cohort in data["cohorts"].items():
+    reference = {"corpus_snapshot_id": positions["corpus_snapshot_id"], "cohorts": {}}
+    for name, cohort in positions["cohorts"].items():
         reference["cohorts"][name] = {
             "views": {
                 key: {
@@ -1061,10 +1059,9 @@ def historical_route_score(repo):
     return scoring["correct"], scoring["cases"]
 
 
-def homepage_preview(repo):
+def homepage_preview(repo, positions):
     """Four homepage cards. Counts come from checked reports, not from literals."""
     corpus = json.loads((repo / "reports/opening-corpus.json").read_text())["counts"]
-    positions = checked_positions(repo)
     elite = positions["cohorts"]["elite_reference"]
     view = elite["views"]["all"]
     if "transposing_positions" not in view or view["denominator_games"] <= 0:
@@ -1086,9 +1083,6 @@ def homepage_preview(repo):
 
 
 def homepage_results(repo):
-    # Reuse corpus reconciliation and frozen report checks before promoting values to the hero.
-    opening_corpus(repo)
-    routing(repo)
     corpus = json.loads((repo / "reports/opening-corpus.json").read_text())["counts"]
     paired = json.loads((repo / "reports/M8-e2e-checkpoint.json").read_text())
     checkpoint = json.loads((repo / "reports/decisions-checkpoint.json").read_text())
@@ -1167,6 +1161,10 @@ def build(repo, output):
         ).strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
         commit = "local export"
+    positions = checked_positions(repo)
+    # Rendering these sections validates the evidence used on the homepage.
+    corpus_html = opening_corpus(repo)
+    routing_html = routing(repo)
     home = render(
         "home_cards.html.j2",
         cards=[
@@ -1235,6 +1233,7 @@ def build(repo, output):
             demo_images += render("demo_figure.html.j2", name=name, caption=caption)
     dashboard_sources = export_dashboard(repo, output / "assets", commit)
     live_title, live_description, live_body = live_eval(repo)
+    learning_html = md(repo, "TRANSPOSITION_LEARNING.md")
     bodies = {
         "dashboard.html": (
             "Explore the published games",
@@ -1252,7 +1251,7 @@ def build(repo, output):
                 "A reproducible chess data pipeline, explicit analytical metrics, "
                 "and an AI analyst evaluated against checked evidence."
             ),
-            homepage_preview(repo)
+            homepage_preview(repo, positions)
             + render("index_links.html.j2")
             + homepage_results(repo)
             + home
@@ -1285,15 +1284,15 @@ def build(repo, output):
                 "Shared questions, recorded costs and clear evidence boundaries fo"
                 "r rules, Jev and OpenAI Decisions."
             ),
-            md(repo, "CLASSIFIER_COMPARISON.md") + routing(repo) + render("report_link.html.j2"),
+            md(repo, "CLASSIFIER_COMPARISON.md") + routing_html + render("report_link.html.j2"),
         ),
         "transpositions.html": (
             "Opening positions, across move orders",
             "Explore recurring boards, route diversity and study-set coverage "
             "in two public cohorts.",
             render("transpositions_banner.html.j2")
-            + opening_positions(repo, output)
-            + opening_corpus(repo)
+            + opening_positions(repo, output, positions)
+            + corpus_html
             + md(repo, "TRANSPOSITIONS.md")
             + render("moved_lab.html.j2"),
         ),
@@ -1301,15 +1300,13 @@ def build(repo, output):
             "Bring your games. Find familiar positions.",
             "Import Chess.com or Lichess PGN files locally and compare your White games "
             "with a bounded public study set.",
-            game_import(repo, output) + md(repo, "GAME_IMPORT.md"),
+            game_import(repo, output, positions) + md(repo, "GAME_IMPORT.md"),
         ),
         "opening-learning.html": (
             "Learn the position. Recognize every route.",
             "An illustrative walkthrough, lesson design and evaluation plan "
             "for learning through transpositions.",
-            render("learning_banner.html.j2")
-            + transpositions()
-            + md(repo, "TRANSPOSITION_LEARNING.md"),
+            render("learning_banner.html.j2") + transpositions() + learning_html,
         ),
         "live-eval.html": (live_title, live_description, live_body),
         "portfolio.html": (
@@ -1320,7 +1317,7 @@ def build(repo, output):
     }
     # Keep previously published learning-guide fragments useful after the page split.
     legacy = SiteLinks()
-    legacy.feed(md(repo, "TRANSPOSITION_LEARNING.md"))
+    legacy.feed(learning_html)
     current = SiteLinks()
     current.feed(bodies["transpositions.html"][2])
     aliases = "".join(
