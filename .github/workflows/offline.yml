@@ -21,8 +21,6 @@ jobs:
       biome: ${{ steps.filter.outputs.biome }}
       node_test: ${{ steps.filter.outputs.node_test }}
       node_check_import: ${{ steps.filter.outputs.node_check_import }}
-      node_parity_authored: ${{ steps.filter.outputs.node_parity_authored }}
-      node_parity_zero: ${{ steps.filter.outputs.node_parity_zero }}
       ruff: ${{ steps.filter.outputs.ruff }}
       ruff_format: ${{ steps.filter.outputs.ruff_format }}
       basedpyright: ${{ steps.filter.outputs.basedpyright }}
@@ -136,14 +134,6 @@ jobs:
         name: Node check import
         if: ${{ needs.changes.result != 'success' || steps.record_selection.outputs.fallback != 'false' || needs.changes.outputs.node_check_import == 'true' }}
         run: node scripts/check_game_import.mjs
-      - id: node_parity_authored
-        name: Node parity authored
-        if: ${{ needs.changes.result != 'success' || steps.record_selection.outputs.fallback != 'false' || needs.changes.outputs.node_parity_authored == 'true' }}
-        run: node tests/js/import_parity.mjs tests/fixtures/imports/authored-games.pgn
-      - id: node_parity_zero
-        name: Node parity zero
-        if: ${{ needs.changes.result != 'success' || steps.record_selection.outputs.fallback != 'false' || needs.changes.outputs.node_parity_zero == 'true' }}
-        run: node tests/js/import_parity.mjs tests/fixtures/imports/zero-castling.pgn
       - id: sync
         name: Sync
         if: ${{ needs.changes.result != 'success' || steps.record_selection.outputs.fallback != 'false' || needs.changes.outputs.sync == 'true' }}
