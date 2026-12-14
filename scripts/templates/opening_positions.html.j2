@@ -5,13 +5,13 @@ aria-labelledby="positions-title">
 <p>Rank White decisions after Black's moves 3–10. A recurring position appears in
 at least two games; a transposing position has at least two distinct arrival move
 orders without repetition loops. A game counts once per position.</p>
-<div class="toolbar" id="position-controls" hidden>
+<div class="toolbar">
 <div><label for="position-cohort">Reference cohort</label>
-<select id="position-cohort"><option value="elite_reference">Elite · {{ denominator_games }} games</option>
+<select id="position-cohort" disabled><option value="elite_reference">Elite · {{ denominator_games }} games</option>
 <option value="rated_public">Public 1000+ · {{ public_games }} games</option></select></div>
 <div><label for="position-family">Opening family or public lens</label>
-<select id="position-family"></select></div>
-<div><label for="position-kind">Position ranking</label><select id="position-kind">
+<select id="position-family" disabled><option value="all">All openings</option></select></div>
+<div><label for="position-kind">Position ranking</label><select id="position-kind" disabled>
 <option value="transposing">Multiple move orders</option>
 <option value="recurring">All recurring positions</option>
 </select></div></div>
@@ -76,7 +76,7 @@ not best moves. Drills and strategic lesson explanations remain future work.</p>
 <p><a href="assets/opening-positions.json" download>Download measured rankings (JSON)</a> ·
 <a href="{{ repo_url }}contracts/opening_positions.json">Metric definitions</a> ·
 <a href="{{ repo_url }}reports/opening-positions-checkpoint.json">Build evidence</a></p>
-<noscript>The table shows the five leading Elite transposing positions. Enable JavaScript
+<noscript>The table shows the leading Elite transposing positions. Enable JavaScript
 to explore both cohorts, opening families, boards, routes and continuations.</noscript>
 <p id="position-load-note" class="source-note" aria-live="polite"></p>
 </section><script defer src="assets/position-charts.js"></script>

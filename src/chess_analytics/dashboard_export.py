@@ -10,9 +10,10 @@ import hashlib
 import json
 import math
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
+from typing import cast
 
 from chess_analytics import dashboard_cube as cube
 from chess_analytics.public_extract import load_extract, table_rows
@@ -94,9 +95,12 @@ def _validate(rows: list[dict]) -> None:
 
 def pack_rows(rows: list[dict]) -> dict:
     """Per-grain columns and string dictionaries keep repeated FEN/SAN small."""
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row["grain"]].append(row)
+
     packed = {}
-    for grain in sorted({row["grain"] for row in rows}):
-        group = [row for row in rows if row["grain"] == grain]
+    for grain, group in sorted(groups.items()):
         columns = [
             name
             for name in cube.COLUMNS
@@ -142,18 +146,15 @@ def export_dashboard(repo: Path, output: Path, revision: str) -> dict:
     ]
     if len(receipts) != 1:
         raise ValueError("extract needs one game_draw_rate receipt")
-    connection = cube.connect(paths[0])
-    try:
+    with cube.connect(paths[0]) as connection:
         result = connection.execute('select * from "cube"')
         names = tuple(item[0] for item in result.description)
         if names != cube.COLUMNS:
             raise ValueError("cube columns differ from public allowlist")
-        rows = [dict(zip(names, row, strict=True)) for row in result.fetchall()]
-    finally:
-        connection.close()
+        rows = cube.records(result)
     _validate(rows)
     ranks = {
-        row["lichess_id"]: cube.clock_game_rank(row["lichess_id"])[0].hex()
+        row["lichess_id"]: cube.clock_game_rank(cast(str, row["lichess_id"]))[0].hex()
         for row in rows
         if row["grain"] == cube.CLOCK_GAME_GRAIN
     }
