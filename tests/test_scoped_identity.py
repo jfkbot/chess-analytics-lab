@@ -2,10 +2,7 @@
 
 import hashlib
 import json
-import os
 import runpy
-import sys
-from pathlib import Path
 from unittest.mock import Mock
 
 import duckdb
@@ -28,7 +25,6 @@ from chess_analytics.warehouse.snapshots import build, report
 
 PACKAGE = "src/chess_analytics"
 DATASET = "analytical"
-DBT = Path(sys.executable).with_name("dbt")
 
 
 def _reingest(project):
@@ -45,10 +41,10 @@ def _publish_moves(project):
         return build_analytical(project, root)
 
 
-def _publish_mart(project, materialize=build_mart):
+def _publish_mart(project, dbt, materialize=build_mart):
     root = project / "data"
     with writer_lock(root):
-        return materialize(project, root, DATASET, DBT)
+        return materialize(project, root, DATASET, dbt)
 
 
 @pytest.fixture
@@ -270,16 +266,13 @@ def test_mart_changes_invalidate_current_tools_and_quote(staged, path):
         ("dbt/models/marts/move_evals.sql", "materialized='view'", "materialized='table'"),
     ],
 )
-def test_mart_changes_publish_new_model_and_preserve_previous_bytes(staged, path, before, after):
-    if not DBT.is_file():
-        if os.environ.get("CHESSLAB_REQUIRE_DBT") == "1":
-            pytest.fail("mart mutation tests need the dbt extra")
-        pytest.skip("install the optional dbt extra")
-
+def test_mart_changes_publish_new_model_and_preserve_previous_bytes(
+    dbt, staged, path, before, after
+):
     old_moves = current_snapshot(staged)
     old_analytical = read_json(old_moves / "manifest.json")
     implementation = implementation_hash(staged)
-    old_mart = _publish_mart(staged)
+    old_mart = _publish_mart(staged, dbt)
     old_manifest = validate_mart(old_mart)
     old_bytes = {file.name: digest(file) for file in old_mart.iterdir()}
     assert published_mart(staged, old_moves) is not None
@@ -294,11 +287,11 @@ def test_mart_changes_publish_new_model_and_preserve_previous_bytes(staged, path
     assert source.name == old_manifest["snapshot_id"]
     assert _publish_moves(staged) != old_moves
     if path.endswith(".py"):
-        rebuilt = _publish_mart(staged, runpy.run_path(str(staged / path))["build_mart"])
+        rebuilt = _publish_mart(staged, dbt, runpy.run_path(str(staged / path))["build_mart"])
         with duckdb.connect(str(rebuilt / "warehouse.duckdb"), read_only=True) as con:
             assert con.execute("select min(ply) from fact_move").fetchone() == (2,)
     else:
-        rebuilt = _publish_mart(staged)
+        rebuilt = _publish_mart(staged, dbt)
     assert rebuilt.name == mart_id(staged, source.name) != old_mart.name
     assert validate_mart(rebuilt)["model_sha256"] == model_hash(staged)
     assert (rebuilt / "model_hash.txt").read_text().strip() == model_hash(staged)

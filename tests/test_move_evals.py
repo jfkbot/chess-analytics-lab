@@ -3,7 +3,6 @@
 import json
 import os
 import subprocess
-import sys
 from datetime import date
 from pathlib import Path
 
@@ -13,7 +12,6 @@ import pytest
 from chess_analytics.analyst.semantic import query_rows, validate_configs
 
 ROOT = Path(__file__).resolve().parents[1]
-DBT = Path(sys.executable).with_name("dbt")
 
 
 @pytest.fixture
@@ -78,11 +76,7 @@ def test_clamp_mate_and_missing_exclusion(move_warehouse: Path) -> None:
 
 
 @pytest.mark.dbt
-def test_metricflow_mean_and_zero_denominator(move_warehouse: Path, tmp_path: Path) -> None:
-    if not DBT.is_file():
-        if os.environ.get("CHESSLAB_REQUIRE_DBT") == "1":
-            pytest.fail("move metric tests need the dbt extra in this job")
-        pytest.skip("install the optional dbt extra")
+def test_metricflow_mean_and_zero_denominator(dbt, move_warehouse: Path, tmp_path: Path) -> None:
     env = {
         **os.environ,
         "CHESSLAB_DBT_PATH": str(move_warehouse),
@@ -90,7 +84,7 @@ def test_metricflow_mean_and_zero_denominator(move_warehouse: Path, tmp_path: Pa
     }
     built = subprocess.run(
         [
-            str(DBT),
+            str(dbt),
             "build",
             "--select",
             "move_evals",

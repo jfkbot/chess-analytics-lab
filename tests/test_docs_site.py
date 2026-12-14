@@ -779,12 +779,15 @@ def test_import_publication_rejects_changed_vendor(tmp_path):
 def test_pages_pr_preview_keeps_the_deploy_guard():
     workflow = (ROOT / ".github/workflows/pages.yml").read_text()
     preview = workflow.split("      - name: Downloadable PR preview\n", 1)[1]
-    preview = preview.split("      - uses: actions/upload-pages-artifact@", 1)[0]
+    preview, pages_upload = preview.split("      - uses: actions/upload-pages-artifact@", 1)
+    pages_upload, deploy = pages_upload.split("\n  deploy:", 1)
     assert "if: github.event_name == 'pull_request'" in preview
     assert "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" in preview
     assert "path: work/docs-site" in preview
     assert "include-hidden-files: true" in preview
     assert "if-no-files-found: error" in preview
-    assert "if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'" in workflow
+    guard = "if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'"
+    assert f"\n        {guard}\n" in pages_upload
+    assert f"\n    {guard}\n" in deploy
     assert "tests/test_dashboard_cube.py tests/test_dashboard_export.py" in workflow
     assert "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce" in workflow

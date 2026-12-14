@@ -3,7 +3,6 @@
 import fcntl
 import json
 import logging
-import os
 import shutil
 import subprocess
 import sys
@@ -28,7 +27,6 @@ from chess_analytics.portfolio_demo import run
 from chess_analytics.warehouse.snapshots import build
 
 PROJECT = Path(__file__).resolve().parents[1]
-DBT = Path(sys.executable).with_name("dbt")
 ALLOWLIST = [
     "list_metrics",
     "get_metric_definition",
@@ -75,14 +73,6 @@ SCORE_FILTERS = {
     "base_seconds": 60,
     "increment_seconds": 0,
 }
-
-
-def _require_dbt():
-    if DBT.is_file():
-        return
-    if os.environ.get("CHESSLAB_REQUIRE_DBT") == "1":
-        pytest.fail("semantic tests need the dbt extra in this job")
-    pytest.skip("install the optional dbt extra")
 
 
 def _transform(project: Path, root: Path) -> None:
@@ -215,15 +205,13 @@ def _publish_copy(project: Path, directory: Path) -> None:
 
 
 @pytest.fixture(scope="module")
-def tiny_product(tmp_path_factory):
-    _require_dbt()
+def tiny_product(dbt, tmp_path_factory):
     directory = tmp_path_factory.mktemp("semantic-tiny")
     return _stage_product(directory / "project", _edged_tiny_pgn(directory), "semantic-tiny")
 
 
 @pytest.fixture(scope="module")
-def portfolio_product(tmp_path_factory):
-    _require_dbt()
+def portfolio_product(dbt, tmp_path_factory):
     workspace = tmp_path_factory.mktemp("semantic-portfolio")
     run(PROJECT, workspace)
     demo = workspace / "project"
