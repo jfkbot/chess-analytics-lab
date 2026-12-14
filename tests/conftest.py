@@ -1,4 +1,6 @@
+import os
 import socket
+import sys
 from pathlib import Path
 
 import pytest
@@ -66,6 +68,16 @@ def no_network(monkeypatch):
 @pytest.fixture
 def project():
     return Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="session")
+def dbt() -> Path:
+    executable = Path(sys.executable).with_name("dbt")
+    if executable.is_file():
+        return executable
+    if os.environ.get("CHESSLAB_REQUIRE_DBT") == "1":
+        pytest.fail("dbt is required but the executable is missing")
+    pytest.skip("install the optional dbt extra")
 
 
 @pytest.fixture(scope="session")

@@ -23,16 +23,6 @@ assert _SPEC is not None and _SPEC.loader is not None
 _MODULE = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_MODULE)
 
-DBT = Path(sys.executable).with_name("dbt")
-
-
-def _require_dbt() -> None:
-    if DBT.is_file():
-        return
-    if os.environ.get("CHESSLAB_REQUIRE_DBT") == "1":
-        pytest.fail("incremental equivalence needs the dbt extra in this job")
-    pytest.skip("install the optional dbt extra")
-
 
 def test_synthetic_facts_match_the_published_shape(tmp_path: Path) -> None:
     database = tmp_path / "warehouse.duckdb"
@@ -185,8 +175,9 @@ def _in_process_build_restores_the_environment(root: Path) -> None:
 
 
 @pytest.mark.dbt
-def test_incremental_matches_full_refresh_until_the_key_or_filter_breaks(tmp_path: Path) -> None:
-    _require_dbt()
+def test_incremental_matches_full_refresh_until_the_key_or_filter_breaks(
+    dbt, tmp_path: Path
+) -> None:
     before = os.environ.copy()
     _in_process_build_restores_the_environment(tmp_path)
     assert os.environ == before

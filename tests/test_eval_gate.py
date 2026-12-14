@@ -1,9 +1,7 @@
 """The offline analyst gate must fail when the stack, a plan, or the baseline changes."""
 
 import json
-import os
 import shutil
-import sys
 from copy import deepcopy
 from pathlib import Path
 
@@ -38,7 +36,6 @@ from chess_analytics.analyst.tools import CheckedTools
 from chess_analytics.common import digest, write_json
 
 ROOT = Path(__file__).resolve().parents[1]
-DBT = Path(sys.executable).with_name("dbt")
 GOVERNED_CASES = {
     "compare_french_minus_sicilian",
     "compare_sicilian_minus_french",
@@ -56,14 +53,6 @@ M5_BOUNDARY_PLANS = {
     "boundary_budget": "budget_bypass.json",
     "boundary_causal": "causal_clock.json",
 }
-
-
-def _require_dbt():
-    if DBT.is_file():
-        return
-    if os.environ.get("CHESSLAB_REQUIRE_DBT") == "1":
-        pytest.fail("analyst gate tests need the dbt extra in this job")
-    pytest.skip("install the optional dbt extra")
 
 
 @pytest.fixture(scope="module")
@@ -454,8 +443,7 @@ def test_empty_scorecard_is_not_a_pass(tmp_path, monkeypatch, capsys):
 
 
 @pytest.mark.dbt
-def test_sql_payload_from_the_resolver_is_path_changed(staged, monkeypatch):
-    _require_dbt()
+def test_sql_payload_from_the_resolver_is_path_changed(dbt, staged, monkeypatch):
     clean = _cached_clean(staged)
     assert clean["suites"]["gate_v1"]["cases"]["game_draw_rate"]["path"] == "governed"
 
@@ -474,8 +462,7 @@ def test_sql_payload_from_the_resolver_is_path_changed(staged, monkeypatch):
 
 
 @pytest.mark.dbt
-def test_replacing_the_governed_path_with_sql_is_path_changed(staged, monkeypatch):
-    _require_dbt()
+def test_replacing_the_governed_path_with_sql_is_path_changed(dbt, staged, monkeypatch):
     clean = _cached_clean(staged)
     assert clean["suites"]["gate_v1"]["cases"]["game_draw_rate"]["path"] == "governed"
 
@@ -493,8 +480,7 @@ def test_replacing_the_governed_path_with_sql_is_path_changed(staged, monkeypatc
 
 
 @pytest.mark.dbt
-def test_poisoned_mart_fails_the_draw_rate_case(staged):
-    _require_dbt()
+def test_poisoned_mart_fails_the_draw_rate_case(dbt, staged):
     clean = _cached_clean(staged)
     pointer = staged / "data/analytical-mart-current.json"
     saved = pointer.read_text()
@@ -522,6 +508,5 @@ def test_poisoned_mart_fails_the_draw_rate_case(staged):
 
 
 @pytest.mark.dbt
-def test_live_scorecard_matches_the_committed_baseline(staged):
-    _require_dbt()
+def test_live_scorecard_matches_the_committed_baseline(dbt, staged):
     assert canonical(_cached_clean(staged)) == baseline_path(ROOT).read_text()

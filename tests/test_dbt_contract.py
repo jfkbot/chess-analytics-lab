@@ -4,22 +4,12 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import duckdb
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-DBT = Path(sys.executable).with_name("dbt")
-
-
-def _require_dbt():
-    if DBT.is_file():
-        return
-    if os.environ.get("CHESSLAB_REQUIRE_DBT") == "1":
-        pytest.fail("contract tests need the dbt extra in this job")
-    pytest.skip("install the optional dbt extra")
 
 
 def _empty_sources(warehouse: Path) -> None:
@@ -45,8 +35,7 @@ def _empty_sources(warehouse: Path) -> None:
         ("move_evals", "error_proxy", '    m."error_proxy",\n'),
     ],
 )
-def test_enforced_contract_rejects_a_dropped_column(tmp_path, model, column, removed):
-    _require_dbt()
+def test_enforced_contract_rejects_a_dropped_column(dbt, tmp_path, model, column, removed):
     warehouse = tmp_path / "warehouse.duckdb"
     _empty_sources(warehouse)
     project = tmp_path / "dbt"
@@ -68,7 +57,7 @@ def test_enforced_contract_rejects_a_dropped_column(tmp_path, model, column, rem
     )
     completed = subprocess.run(
         [
-            str(DBT),
+            str(dbt),
             "build",
             "--select",
             f"+{model}",
