@@ -247,7 +247,7 @@ function currentReference() {
   const ids = view.rankings[el('kind').value].slice(0, Number(el('n').value));
   return {
     ids,
-    positions: view.positions,
+    positions: Object.fromEntries(ids.map((id) => [id, view.positions[id]])),
     identity: {
       corpus_snapshot_id: referenceData.corpus_snapshot_id,
       cohort: el('cohort').value,

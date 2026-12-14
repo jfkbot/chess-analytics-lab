@@ -22,12 +22,8 @@ const mean = (rows, field) => {
 };
 const ratingMatch = (r, value) => r === value || (value === '1200_1599' && r === '1400_1599');
 const inside = (r, f) => r.period_start >= f.start && r.period_end <= f.end;
-const join = (items) =>
-  items.length < 2
-    ? items.join('')
-    : items.length === 2
-      ? items.join(' or ')
-      : `${items.slice(0, -1).join(', ')}, or ${items.at(-1)}`;
+const listFormat = new Intl.ListFormat('en-US', { type: 'disjunction' });
+const join = (items) => listFormat.format(items);
 const labeled = (rows, field) =>
   rows
     .map((r) => ({ label: r[field], games: r.games, fen: r.fen ?? null }))
@@ -167,17 +163,16 @@ export class Cube {
     const found = catalog.filter((r) => previous.includes(r.period));
     return sum(found, 'games') > 0 ? found : null;
   }
-  cohort(f) {
-    return ['rated_public', !!this.query('opening_family', f, { dimensional: false }).length];
+  hasOpeningDates(f) {
+    return this.query('opening_family', f, { dimensional: false }).length > 0;
   }
   openings(f, d = {}) {
-    const [cohort, covered] = this.cohort(f);
+    const covered = this.hasOpeningDates(f);
     const ignored = ['color', 'time_control', 'rating_band']
       .filter((k) => f[k] && !this.carries('opening_family', k))
       .map((k) => (k === 'time_control' ? 'time control' : labels[k]));
-    const caption = `${covered ? `${cohort === 'rated_public' ? 'Rated public' : 'Elite month'}. Published positions only, not every game in the family.` : 'These positions use the full published window, which is wider than this date range.'}${ignored.length ? ` Positions are not split by ${join(ignored)}.` : ''}`;
-    const options = { cohort, dates: covered };
-    if (!cohort) return { rows: [], caption: 'No published positions in the cube.' };
+    const caption = `${covered ? 'Rated public. Published positions only, not every game in the family.' : 'These positions use the full published window, which is wider than this date range.'}${ignored.length ? ` Positions are not split by ${join(ignored)}.` : ''}`;
+    const options = { dates: covered };
     if (!d.family)
       return { rows: labeled(this.query('opening_family', f, options), 'opening_family'), caption };
     const active = { ...f, opening_family: d.family };
@@ -212,7 +207,7 @@ export class Cube {
     };
   }
   transpositions(f, limit = 6) {
-    const [cohort, covered] = this.cohort(f);
+    const covered = this.hasOpeningDates(f);
     const notes = [
       ...(!covered ? ['date'] : []),
       ...['color', 'time_control', 'rating_band']
@@ -225,13 +220,14 @@ export class Cube {
       : ignored.length
         ? `Move orders are not split by ${join(ignored)}.`
         : 'Distinct acyclic move orders. Routes under 10 games are omitted.';
-    const rows = this.query('transposition', f, { cohort, dates: covered })
+    const rows = this.query('transposition', f, { dates: covered })
       .sort((a, b) => b.games - a.games)
       .slice(0, limit)
       .map((r) => {
         const routes = this.grain('transposition_route')
           .filter(
-            (v) => v.cohort === cohort && v.fen === r.fen && v.opening_family === r.opening_family,
+            (v) =>
+              v.cohort === r.cohort && v.fen === r.fen && v.opening_family === r.opening_family,
           )
           .sort((a, b) => b.games - a.games);
         return {
@@ -405,23 +401,19 @@ export class Cube {
           : `${number(count)} / ${number(scored)} · ${force === 'black' ? 'Black' : 'White'} perspective${note(results.notes)}${delta}`,
       );
     }
-    const [cohort, covered] = this.cohort(f);
+    const covered = this.hasOpeningDates(f);
     const positions = new Set(
       this.query(
         'opening_position',
         { opening_family: f.opening_family, start: f.start, end: f.end },
-        { cohort, dates: covered },
+        { dates: covered },
       ).map((r) => r.fen),
     );
     const posNotes = ['color', 'time_control', 'rating_band']
       .filter((k) => f[k])
       .map((k) => labels[k]);
     if (!covered) posNotes.push('date');
-    card(
-      'Positions',
-      number(positions.size),
-      `${cohort === 'rated_public' ? 'rated public' : 'elite month'}${note(posNotes)}`,
-    );
+    card('Positions', number(positions.size), `rated public${note(posNotes)}`);
     for (const [label, field] of [
       ['Rating diff', 'rating_diff'],
       ['Game length', 'mean_ply'],

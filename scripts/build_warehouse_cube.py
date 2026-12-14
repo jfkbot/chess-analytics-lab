@@ -13,7 +13,7 @@ and 35,100 rows. The file stays under 10 MB or the write fails.
 
 From the repository root on the machine that has the openings warehouse:
 
-    uv run --locked --no-editable --extra dashboard \
+    uv run --locked --no-editable \
       python scripts/build_warehouse_cube.py \
       --warehouse data/openings/published/00e7a73fbf67c401e23b4b4b/warehouse.duckdb
 
@@ -38,6 +38,7 @@ from chess_analytics.dashboard_cube import (  # noqa: E402
     WAREHOUSE_GRAINS,
     connect,
     locate_warehouse,
+    records,
     warehouse_rows,
     warehouse_source,
     write_cube,
@@ -65,8 +66,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    connection = duckdb.connect(str(source), read_only=True)
-    try:
+    with duckdb.connect(str(source), read_only=True) as connection:
         kind = warehouse_source(connection)
         if not kind:
             print(
@@ -75,8 +75,6 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
         added = warehouse_rows(connection)
-    finally:
-        connection.close()
     existing = _read_cube(args.cube) if args.cube.is_file() else []
     kept = [row for row in existing if row["grain"] not in WAREHOUSE_GRAINS]
     destination = args.output or args.cube
@@ -90,13 +88,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _read_cube(path: Path) -> list[dict[str, object]]:
-    connection = connect(path)
-    try:
-        result = connection.execute('select * from "cube"')
-        names = [item[0] for item in result.description]
-        return [dict(zip(names, row, strict=True)) for row in result.fetchall()]
-    finally:
-        connection.close()
+    with connect(path) as connection:
+        return records(connection.execute('select * from "cube"'))
 
 
 if __name__ == "__main__":

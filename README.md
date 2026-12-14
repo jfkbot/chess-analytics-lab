@@ -111,23 +111,19 @@ not need to read or execute them all to use the current demo.
 
 ```sh
 uv sync --locked --no-editable --extra dbt --extra dashboard
-uv run --locked --offline --no-editable --extra dbt --extra dashboard pytest -q
-uv run --locked --offline --no-editable --extra dbt --extra dashboard ruff check .
-uv run --locked --offline --no-editable --extra dbt --extra dashboard ruff format --check .
-uv run --locked --offline --no-editable --extra dbt --extra dashboard basedpyright
+uv run --no-sync pytest -q
+uv run --no-sync ruff check .
+uv run --no-sync ruff format --check .
+uv run --no-sync basedpyright
 ```
 
 Install the git hooks after the toolset is present:
 
 ```sh
 pre-commit install
-pre-commit install --hook-type commit-msg
 ```
 
-Those commands install the file hooks and the Conventional Commits `commit-msg`
-hook. `.pre-commit-config.yaml` lists `commit-msg` in `default_install_hook_types`,
-so `pre-commit install` alone covers both on a fresh checkout. Use
-`--hook-type commit-msg` when that hook is missing from an existing checkout.
+This installs the file hooks and the Conventional Commits `commit-msg` hook.
 
 Tests requiring ignored real archives skip in a fresh clone. After source edits,
 reinstall with the same extras and `--reinstall-package chess-analytics-lab`.

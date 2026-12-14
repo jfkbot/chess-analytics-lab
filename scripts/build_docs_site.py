@@ -642,7 +642,7 @@ def opening_positions(repo, output, positions):
     ranked = elite["rankings"]["transposing"]
     first = elite["positions"][ranked["ids"][0]]
     preview = []
-    for index, key in enumerate(ranked["ids"][:5], 1):
+    for index, key in enumerate(ranked["ids"], 1):
         position = elite["positions"][key]
         preview.append(
             {

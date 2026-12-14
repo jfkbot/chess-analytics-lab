@@ -142,11 +142,11 @@ if (openingRaw) {
   route.addEventListener('change', updateOpening);
   ply.addEventListener('input', updateOpening);
   previous.addEventListener('click', () => {
-    ply.value = Math.max(0, Number(ply.value) - 1);
+    ply.stepDown();
     updateOpening();
   });
   next.addEventListener('click', () => {
-    ply.value = Math.min(6, Number(ply.value) + 1);
+    ply.stepUp();
     updateOpening();
   });
   updateOpening();

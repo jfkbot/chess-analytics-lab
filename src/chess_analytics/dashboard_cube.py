@@ -13,9 +13,10 @@ import hashlib
 import os
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
+from typing import cast
 
 CUBE_FILENAME = "dashboard_cube.parquet"
 SIZE_BUDGET_BYTES = 10_000_000
@@ -268,8 +269,7 @@ def write_cube(rows: Sequence[Mapping[str, object]], path: Path) -> int:
         raise ValueError("dashboard cube has no rows")
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    connection = duckdb.connect()
-    try:
+    with duckdb.connect() as connection:
         connection.execute(_CREATE)
         placeholders = ", ".join("?" for _ in COLUMNS)
         connection.executemany(
@@ -278,8 +278,6 @@ def write_cube(rows: Sequence[Mapping[str, object]], path: Path) -> int:
         )
         quoted = str(destination.resolve()).replace("'", "''")
         connection.execute(f"copy \"cube\" to '{quoted}' (format parquet)")
-    finally:
-        connection.close()
     size = destination.stat().st_size
     if size > SIZE_BUDGET_BYTES or size <= 0:
         raise ValueError(f"dashboard cube size is outside the budget: {size}")
@@ -288,13 +286,14 @@ def write_cube(rows: Sequence[Mapping[str, object]], path: Path) -> int:
 
 def public_issues(rows: Sequence[Mapping[str, object]]) -> list[str]:
     """Column names and string values that would publish an identifier."""
+    forbidden = {column for column in COLUMNS if any(part in column for part in FORBIDDEN_PARTS)}
     issues: list[str] = []
     for index, row in enumerate(rows):
         if tuple(row) != COLUMNS:
             issues.append(f"row {index} columns")
             continue
         for column, value in row.items():
-            if any(part in column for part in FORBIDDEN_PARTS):
+            if column in forbidden:
                 issues.append(f"column {column}")
             if isinstance(value, str) and _LEAK.search(value):
                 issues.append(f"value {column}")
@@ -694,7 +693,7 @@ def clock_games(
     ).fetchall()
     cohorts = {str(row[0]) for row in cohort_rows if row[0] is not None}
     listed = _CLOCK_GAME_LIST_SQL.replace("/* where */", where)
-    found = _records(connection.execute(listed, params))
+    found = records(connection.execute(listed, params))
     for row in found:
         row["side"] = _clock_side(row.pop("mover_colors", None))
     found.sort(key=lambda row: clock_game_rank(str(row["lichess_id"])))
@@ -731,7 +730,7 @@ def transpositions(
         notes.append("date")
     _apply_carried(connection, "transposition", filters, clauses, params, notes)
     sql = _SELECT + " where " + " and ".join(clauses) + ' order by "games" desc'
-    found = _records(connection.execute(sql, params))[:limit]
+    found = records(connection.execute(sql, params))[:limit]
     packed = [_pack_transposition(connection, cohort, row) for row in found]
     return packed, _transposition_caption(notes)
 
@@ -882,7 +881,7 @@ def _inside(
     sql = _SELECT + ' where "grain" = ?'
     if clauses:
         sql += " and " + " and ".join(clauses)
-    return _records(connection.execute(sql, params))
+    return records(connection.execute(sql, params))
 
 
 def _apply_dimensions(
@@ -950,14 +949,7 @@ def _labeled(
 
 
 def _with_family(filters: Filters, family: str) -> Filters:
-    return Filters(
-        filters.start,
-        filters.end,
-        filters.time_control,
-        filters.color,
-        filters.rating_band,
-        family,
-    )
+    return replace(filters, opening_family=family)
 
 
 def _view_rows(
@@ -1280,11 +1272,7 @@ def _requested_carried(connection, grain: str, filters: Filters) -> bool:
 
 
 def _unique(items: Sequence[str]) -> list[str]:
-    seen: list[str] = []
-    for item in items:
-        if item not in seen:
-            seen.append(item)
-    return seen
+    return list(dict.fromkeys(items))
 
 
 def _clock_source_rows(
@@ -1883,15 +1871,13 @@ def _num(value: object) -> int:
     return int(value)
 
 
-def _records(result) -> list[dict[str, object]]:
+def records(result) -> list[dict[str, object]]:
     names = [item[0] for item in result.description]
     return [dict(zip(names, row, strict=True)) for row in result.fetchall()]
 
 
 def _row(**values: object) -> dict[str, object]:
-    blank: dict[str, object] = {}
-    for column in COLUMNS:
-        blank[column] = None
+    blank = cast(dict[str, object], dict.fromkeys(COLUMNS))
     blank.update(values)
     return blank
 

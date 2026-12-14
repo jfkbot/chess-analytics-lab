@@ -225,15 +225,14 @@ class TableParser(HTMLParser):
             self.parents.pop()
 
 
-def test_build_checks_positions_once(tmp_path):
-    with patch.object(site, "checked_positions", wraps=site.checked_positions) as check:
-        site.build(ROOT, tmp_path / "output")
-    check.assert_called_once_with(ROOT)
+@pytest.fixture(scope="module")
+def built_site(tmp_path_factory):
+    output = tmp_path_factory.mktemp("docs-site") / "output"
+    return output, site.build(ROOT, output)
 
 
-def test_site_publishes_guides_without_mutating_evidence(tmp_path):
-    before = (ROOT / "reports/decisions-routing-comparison.html").read_bytes()
-    result = site.build(ROOT, tmp_path / "output")
+def test_site_publishes_guides(built_site):
+    output, result = built_site
     assert len(result["pages"]) == 11
     assert "portfolio.html" in result["pages"]
     assert "dashboard.html" in result["pages"]
@@ -244,9 +243,9 @@ def test_site_publishes_guides_without_mutating_evidence(tmp_path):
     assert "mart_id" not in cube_source and "build" not in cube_source
     assert extract_source["game_draw_rate_mart_id"]
     assert extract_source["build"]["source_snapshot_id"]
-    generated = tmp_path / "output/assets/dashboard.json"
+    generated = output / "assets/dashboard.json"
     assert result["outputs"]["assets/dashboard.json"] == site.digest(generated.read_bytes())
-    dashboard = (tmp_path / "output/dashboard.html").read_text()
+    dashboard = (output / "dashboard.html").read_text()
     filters = re.search(r"<fieldset disabled>(.*?)</fieldset>", dashboard, re.S)
     assert filters is not None
     for name in ("start", "end", "time_control", "color", "rating_band", "opening_family"):
@@ -258,13 +257,12 @@ def test_site_publishes_guides_without_mutating_evidence(tmp_path):
     assert result["sources"]["PORTFOLIO.md"] == site.digest((ROOT / "PORTFOLIO.md").read_bytes())
     assert result["local_links_checked"] > 50
     assert result["live_requests"] == result["data_downloads"] == 0
-    output = tmp_path / "output"
+    evidence = (ROOT / "reports/decisions-routing-comparison.html").read_bytes()
     published = (output / "reports/decisions-routing-comparison.html").read_bytes()
-    assert (ROOT / "reports/decisions-routing-comparison.html").read_bytes() == before
     wrapped = rb'<div class="scroll">(<table>.*?</table>)</div>'
-    assert published != before
+    assert published != evidence
     assert re.sub(wrapped, rb"\1", published, flags=re.S) == re.sub(
-        wrapped, rb"\1", before, flags=re.S
+        wrapped, rb"\1", evidence, flags=re.S
     )
     for page in output.rglob("*.html"):
         TableParser(page).feed(page.read_text())
@@ -345,6 +343,10 @@ def test_site_publishes_guides_without_mutating_evidence(tmp_path):
     assert {p.stem for p in (output / "assets/opening-positions").glob("*.svg")} == identifiers
     assert 'id="position-explorer"' in (output / "transpositions.html").read_text()
     analytics = (output / "transpositions.html").read_text()
+    for name in ("cohort", "family", "kind"):
+        assert f'<select id="position-{name}" disabled>' in analytics
+    static_rows = analytics.split('<tbody id="position-rows">', 1)[1].split("</tbody>", 1)[0]
+    assert static_rows.count("<tr>") == 20
     for cohort, label in (("elite_reference", "Elite"), ("rated_public", "Public 1000+")):
         games = positions["cohorts"][cohort]["denominator_games"]
         assert f'<option value="{cohort}">{label} · {games:,} games</option>' in analytics
@@ -451,7 +453,17 @@ def test_site_publishes_guides_without_mutating_evidence(tmp_path):
     assert 'rel="preload"' in report
     assert "inter-latin-wght-normal.woff2" in report
     assert "live-eval.html" in (output / "sitemap.xml").read_text()
-    site.build(ROOT, output)  # A generated output is safely rebuildable.
+
+
+def test_site_checks_positions_once_and_rebuild_preserves_source_evidence(tmp_path):
+    evidence = ROOT / "reports/decisions-routing-comparison.html"
+    before = evidence.read_bytes()
+    output = tmp_path / "output"
+    with patch.object(site, "checked_positions", wraps=site.checked_positions) as check:
+        site.build(ROOT, output)
+    check.assert_called_once_with(ROOT)
+    site.build(ROOT, output)
+    assert evidence.read_bytes() == before
 
 
 def test_publication_rejects_changed_frozen_run(tmp_path):
@@ -727,9 +739,8 @@ def test_position_publication_rejects_inconsistent_evidence(tmp_path, damage):
         site.checked_positions(tmp_path)
 
 
-def test_import_page_has_bounded_checked_reference_and_local_runtime(tmp_path):
-    site.build(ROOT, tmp_path / "output")
-    output = tmp_path / "output"
+def test_import_page_has_bounded_checked_reference_and_local_runtime(built_site):
+    output, _ = built_site
     text = (output / "import-games.html").read_text()
     assert "connect-src 'none'" in text and "worker-src 'self'" in text
     assert 'type="file"' in text and "game-import-ui.js" in text

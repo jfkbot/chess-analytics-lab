@@ -247,29 +247,6 @@ async function initializePositions() {
           },
         ),
       );
-      el('inventory').replaceChildren(
-        node('h3', `${cohortName} · all recorded families`),
-        table(
-          ['Family', 'Games', 'Cohort share'],
-          cohort.opening_families.map((family) => [
-            family.family,
-            number(family.games),
-            percent(family.share),
-          ]),
-        ),
-      );
-      el('compression').replaceChildren(
-        node('h3', `${cohortName} · convergence by depth across all openings`),
-        table(
-          ['After Black move', 'Distinct routes', 'Distinct positions', 'Endpoint compression'],
-          cohort.compression_by_ply.map((row) => [
-            String(row.ply / 2),
-            number(row.distinct_routes),
-            number(row.distinct_positions),
-            percent(row.endpoint_compression),
-          ]),
-        ),
-      );
     }
     const depthSeries = Object.entries(data.cohorts).map(([name, cohort]) => ({
       name: name === 'elite_reference' ? 'Elite reference' : 'Public 1000+',
@@ -302,9 +279,12 @@ async function initializePositions() {
       ),
     );
     function updateCohort() {
+      const cohort = data.cohorts[cohortSelect.value];
+      const cohortName =
+        cohortSelect.value === 'elite_reference' ? 'Elite reference' : 'Public 1000+';
       const family = familySelect.value;
       familySelect.replaceChildren();
-      Object.entries(data.cohorts[cohortSelect.value].views).forEach(([name, details]) => {
+      Object.entries(cohort.views).forEach(([name, details]) => {
         const option = node(
           'option',
           name === 'all'
@@ -314,15 +294,38 @@ async function initializePositions() {
         option.value = name;
         familySelect.append(option);
       });
-      familySelect.value = data.cohorts[cohortSelect.value].views[family] ? family : 'all';
+      familySelect.value = cohort.views[family] ? family : 'all';
       selectedId = null;
       updateView();
+      el('inventory').replaceChildren(
+        node('h3', `${cohortName} · all recorded families`),
+        table(
+          ['Family', 'Games', 'Cohort share'],
+          cohort.opening_families.map((family) => [
+            family.family,
+            number(family.games),
+            percent(family.share),
+          ]),
+        ),
+      );
+      el('compression').replaceChildren(
+        node('h3', `${cohortName} · convergence by depth across all openings`),
+        table(
+          ['After Black move', 'Distinct routes', 'Distinct positions', 'Endpoint compression'],
+          cohort.compression_by_ply.map((row) => [
+            String(row.ply / 2),
+            number(row.distinct_routes),
+            number(row.distinct_positions),
+            percent(row.endpoint_compression),
+          ]),
+        ),
+      );
     }
     cohortSelect.addEventListener('change', updateCohort);
     familySelect.addEventListener('change', updateView);
     kindSelect.addEventListener('change', updateView);
     updateCohort();
-    el('controls').hidden = false;
+    for (const select of [cohortSelect, familySelect, kindSelect]) select.disabled = false;
     el('load-note').textContent =
       'Select a row to inspect its board, arrival routes and observed continuations.';
   } catch (error) {

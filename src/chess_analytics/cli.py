@@ -102,7 +102,8 @@ def main(argv=None):
                         else acquire(root, plan)
                     )
                     stage = ingest(project, root, dataset, source, plan)
-                    result = read_json(stage / "manifest.json")
+                    if args.command == "ingest":
+                        result = read_json(stage / "manifest.json")
                 if args.command in {"build", "demo"}:
                     snapshot = build(project, root, dataset)
                     result = report(project, snapshot)

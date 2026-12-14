@@ -7,7 +7,7 @@ and rows before and after the write.
 
 From the repository root, with the pinned August prefix on disk:
 
-    uv run --locked --no-editable --extra dashboard \
+    uv run --locked --no-editable \
       python scripts/build_clock_games.py \
       --pgn /path/to/lichess-standard-rated-2026-08-prefix-40000000.zst
 
@@ -35,6 +35,7 @@ from chess_analytics.dashboard_cube import (  # noqa: E402
     connect,
     locate_warehouse,
     public_issues,
+    records,
     write_cube,
 )
 
@@ -96,8 +97,7 @@ def _added_rows(pgn: Path | None, warehouse: Path | None, max_games: int) -> lis
         raise SystemExit(2)
     import duckdb
 
-    connection = duckdb.connect(str(source), read_only=True)
-    try:
+    with duckdb.connect(str(source), read_only=True) as connection:
         tables = {
             str(item[0])
             for item in connection.execute(
@@ -108,18 +108,11 @@ def _added_rows(pgn: Path | None, warehouse: Path | None, max_games: int) -> lis
             print("warehouse has no fact_move table.", file=sys.stderr)
             raise SystemExit(2)
         return clock_game_rows_from_warehouse(connection)
-    finally:
-        connection.close()
 
 
 def _read_cube(path: Path) -> list[dict[str, object]]:
-    connection = connect(path)
-    try:
-        result = connection.execute('select * from "cube"')
-        names = [item[0] for item in result.description]
-        return [align_row(dict(zip(names, row, strict=True))) for row in result.fetchall()]
-    finally:
-        connection.close()
+    with connect(path) as connection:
+        return [align_row(row) for row in records(connection.execute('select * from "cube"'))]
 
 
 if __name__ == "__main__":

@@ -293,10 +293,7 @@ export async function importPgnFiles(files, progress = () => {}, limits = LIMITS
         rejected.push({ ...source, reason: error.message });
       }
       processed++;
-      if (processed % 20 === 0 || processed === total) {
-        progress({ processed, total });
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
+      if (processed % 20 === 0 || processed === total) progress({ processed, total });
     }
   }
   const records = [];
