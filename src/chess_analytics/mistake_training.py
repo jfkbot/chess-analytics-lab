@@ -4,6 +4,8 @@ import argparse
 import json
 import math
 import random
+from collections.abc import Iterable
+from itertools import chain
 from pathlib import Path
 from typing import TypedDict
 
@@ -19,6 +21,7 @@ FEATURES = (
     "material_balance",
 )
 SEED = 20261031
+_BATCH_SIZE = 1024
 OPENING_PREFIXES = {
     ("e2e4", "d7d5"): "Scandinavian Defense",
     ("d2d4", "d7d5", "c2c4"): "Queen's Gambit",
@@ -68,17 +71,24 @@ def build_frame(warehouse: Path) -> list[TrainingRow]:
     The ingestion contract already excludes custom starting positions.
     """
     with duckdb.connect(str(warehouse), read_only=True) as connection:
-        moves = connection.execute("""
+        cursor = connection.execute("""
             select m.provider, m.game_id, m.ply, m.color, m.uci,
                    m.clock_before_seconds, m.phase_proxy,
                    m.centipawn_deterioration, m.error_proxy,
                    g.ply_count, g.variant
             from fact_move m left join fact_game g using (provider, game_id)
             order by m.provider, m.game_id, m.ply
-        """).fetchall()
+        """)
+        batches = iter(lambda: cursor.fetchmany(_BATCH_SIZE), [])
+        return _replay_moves(chain.from_iterable(batches))
+
+
+def _replay_moves(moves: Iterable[tuple]) -> list[TrainingRow]:
     frame: list[TrainingRow] = []
     previous: tuple[str, str] | None = None
     board = chess.Board()
+    max_prefix = max(len(prefix) for prefix in OPENING_PREFIXES)
+    prefix: tuple[str, ...] = ()
     expected_count = 0
     for row in moves:
         provider, game_id, ply, color, uci = row[:5]
@@ -88,6 +98,7 @@ def build_frame(warehouse: Path) -> list[TrainingRow]:
             if previous is not None and board.ply() != expected_count:
                 raise ValueError(f"incomplete replay: {previous}")
             board.reset()
+            prefix = ()
             previous, expected_count = key, ply_count
         if (
             variant != "Standard"
@@ -112,11 +123,13 @@ def build_frame(warehouse: Path) -> list[TrainingRow]:
                     phase_proxy=phase,
                     ply=ply,
                     color=color,
-                    opening_family=prefix_opening_family(tuple(m.uci() for m in board.move_stack)),
+                    opening_family=prefix_opening_family(prefix),
                     material_balance=material_balance(board),
                 )
             )
         board.push(move)
+        if len(prefix) < max_prefix:
+            prefix += (move.uci(),)
     if board.ply() != expected_count:
         raise ValueError(f"incomplete replay: {previous}")
     if not frame:

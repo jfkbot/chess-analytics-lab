@@ -10,6 +10,7 @@ from chess_analytics.analyst.evaluation import score_case_portfolio
 from chess_analytics.analyst.provider import price_usage, validate_personal_config
 from chess_analytics.cli import fixture_plan
 from chess_analytics.common import digest, read_json, write_json
+from chess_analytics.corpus import moves
 from chess_analytics.corpus.moves import write_sampled_moves
 from chess_analytics.corpus.publish import build_analytical
 from chess_analytics.corpus.source import extracted_path
@@ -99,10 +100,12 @@ def test_duplicate_selected_record_emits_one_game(project, tmp_path):
     assert [json.loads(line)["ply"] for line in move_path.read_text().splitlines()] == [1, 2, 3, 4]
 
 
-def test_selected_zero_ply_game_is_counted_without_move_rows(project, tmp_path):
+def test_selected_zero_ply_game_is_counted_without_move_rows(project, tmp_path, monkeypatch):
+    monkeypatch.setattr(moves, "_BATCH_SIZE", 1)
+    unselected = selected_record().replace("00000013", "00000001")
     zero_ply = selected_record().replace("00000013", "00000042").split("\n\n", 1)[0]
     source = tmp_path / "source.pgn"
-    source.write_text(selected_record() + zero_ply + "\n\n1-0\n\n")
+    source.write_text(selected_record() + unselected + zero_ply + "\n\n1-0\n\n")
     root = tmp_path / "data"
     ingest(project, root, "analytical", source, fixture_plan(project))
     snapshot = build(project, root, "analytical")
