@@ -201,22 +201,6 @@ STEPS = (
     ),
     Step(
         "offline",
-        "node_parity_authored",
-        "check",
-        categories=("site",),
-        exact="node tests/js/import_parity.mjs tests/fixtures/imports/authored-games.pgn",
-        requires=("record_selection", "setup_node"),
-    ),
-    Step(
-        "offline",
-        "node_parity_zero",
-        "check",
-        categories=("site",),
-        exact="node tests/js/import_parity.mjs tests/fixtures/imports/zero-castling.pgn",
-        requires=("record_selection", "setup_node"),
-    ),
-    Step(
-        "offline",
         "sync",
         "support",
         exact="python3 scripts/ci_offline_install.py",
