@@ -14,6 +14,7 @@ from chess_analytics.ingest.pgn import records
 
 SITE = re.compile(r'^\[Site "https?://lichess\.org/([A-Za-z0-9]{8})"\]$', re.MULTILINE)
 SAMPLE_MODULUS = 20
+_BATCH_SIZE = 1024
 
 
 def selected(game_id: str, modulus: int = SAMPLE_MODULUS) -> bool:
@@ -100,12 +101,14 @@ def move_rows(
 def write_sampled_moves(source: Path, snapshot: Path, target: Path, plan: dict, root: Path) -> dict:
     """Write only hash-selected accepted games, regardless of annotation coverage."""
     with duckdb.connect(str(snapshot / "warehouse.duckdb"), read_only=True) as connection:
-        accepted = {
-            game_id: (base, increment, ply_count)
-            for game_id, base, increment, ply_count in connection.execute(
-                "SELECT game_id, base_seconds, increment_seconds, ply_count FROM fact_game"
-            ).fetchall()
-        }
+        cursor = connection.execute(
+            "SELECT game_id, base_seconds, increment_seconds, ply_count FROM fact_game"
+        )
+        accepted = {}
+        while batch := cursor.fetchmany(_BATCH_SIZE):
+            for game_id, base, increment, ply_count in batch:
+                if selected(game_id):
+                    accepted[game_id] = (base, increment, ply_count)
     target.parent.mkdir(parents=True, exist_ok=True)
     selected_games = 0
     zero_ply_games = 0
@@ -118,12 +121,7 @@ def write_sampled_moves(source: Path, snapshot: Path, target: Path, plan: dict, 
     with target.open("w") as out:
         for _, raw, _ in records(source, plan):
             match = SITE.search(raw)
-            if (
-                not match
-                or match[1] not in accepted
-                or not selected(match[1])
-                or match[1] in processed_games
-            ):
+            if not match or match[1] not in accepted or match[1] in processed_games:
                 continue
             game_id = match[1]
             base, increment, ply_count = accepted[game_id]

@@ -8,6 +8,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from chess_analytics import mistake_training
 from chess_analytics.mistake_training import (
     FEATURES,
     TrainingRow,
@@ -83,13 +84,26 @@ def test_fixture_contract_and_no_leakage():
             )
 
 
-def test_builder_replays_unevaluable_captures_before_filtering(warehouse):
+def test_builder_replays_unevaluable_captures_before_filtering(warehouse, monkeypatch):
+    monkeypatch.setattr(mistake_training, "_BATCH_SIZE", 5)
     assert build_frame(warehouse) == ROWS
     by_ply = {(row["game_id"], row["ply"]): row for row in ROWS}
     assert by_ply["syn00001", 3]["material_balance"] == 0  # Before White captures.
     assert by_ply["syn00001", 5]["material_balance"] == 0  # Unevaluable recapture at ply 4.
     assert by_ply["syn00002", 5]["material_balance"] == -1
     assert by_ply["syn00003", 6]["material_balance"] == 1  # Prior en passant capture.
+
+
+def test_longer_opening_includes_unevaluable_move_across_batches(warehouse, monkeypatch):
+    monkeypatch.setattr(mistake_training, "_BATCH_SIZE", 3)
+    moves = ("e2e4", "d7d5", "e4d5", "d8d5")
+    monkeypatch.setitem(mistake_training.OPENING_PREFIXES, moves, "Scandinavian Main Line")
+    assert build_frame(warehouse) == [
+        {**row, "opening_family": "Scandinavian Main Line"}
+        if row["game_id"] in {"syn00001", "syn00004"} and row["ply"] > 4
+        else row
+        for row in ROWS
+    ]
 
 
 def test_feature_matrix_rejects_missing_required_feature():
@@ -160,6 +174,16 @@ def test_builder_rejects_invalid_sources(warehouse, mutation):
         connection.execute(mutation)
     with pytest.raises(ValueError):
         build_frame(warehouse)
+
+
+def test_incomplete_game_reported_before_invalid_next_batch(warehouse, monkeypatch):
+    monkeypatch.setattr(mistake_training, "_BATCH_SIZE", 7)
+    with duckdb.connect(str(warehouse)) as connection:
+        connection.execute("delete from fact_move where game_id = 'syn00001' and ply = 8")
+        connection.execute("update fact_game set variant = 'Chess960' where game_id = 'syn00002'")
+    with pytest.raises(ValueError) as error:
+        build_frame(warehouse)
+    assert str(error.value) == "incomplete replay: ('lichess', 'syn00001')"
 
 
 @pytest.mark.parametrize("ply", [2, 3])
