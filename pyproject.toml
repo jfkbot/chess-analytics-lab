@@ -26,10 +26,10 @@ dependencies = ["chess==1.11.2", "duckdb==2.0.1", "zstandard==0.26.0"]
 chesslab = "chess_analytics.cli:main"
 
 [project.optional-dependencies]
-ml = ["scikit-learn==1.9.1"]
+ml = ["scikit-learn==1.10.0"]
 docs = ["Markdown==3.11", "jinja2==3.1.6"]
 dbt = [
-    "dbt-duckdb==1.11.1",
+    "dbt-duckdb==1.12.0",
 ]
 # Pillow 13.0.0 closes the GHSA set on 11.3.0. Streamlit 1.65.0 required
 # pillow<13, and 1.67.0 accepts pillow<14. Certifi 2026.10.19 removes the
@@ -54,8 +54,8 @@ maia = [
 dev = [
     "basedpyright==1.40.2",
     "pytest==9.2.0",
-    "pytest-xdist==3.8.0",
-    "ruff==0.17.6",
+    "pytest-xdist==3.9.0",
+    "ruff==0.17.7",
 ]
 
 [[tool.uv.index]]
