@@ -228,3 +228,35 @@ def test_cli_live_refuses_without_acknowledgement_or_key(tmp_path, capsys, monke
     assert "explicit personal API key is absent" in err
     assert "live coach transport not enabled in this slice" not in err
     assert not list(tmp_path.iterdir())
+
+
+def test_cli_live_rejects_empty_project_before_provider_call(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("CHESSLAB_XAI_API_KEY", "xai-test-personal-key")
+    monkeypatch.delenv("CHESSLAB_OPENAI_API_KEY", raising=False)
+    calls = []
+
+    def fake_urlopen(*_args, **_kwargs):
+        calls.append(True)
+        raise AssertionError("provider HTTP must not run")
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    code = CLI(
+        [
+            "--mode",
+            "live",
+            "--project",
+            str(empty),
+            "--max-run-usd",
+            "5",
+            "--acknowledge-personal-account",
+            "--output-dir",
+            str(tmp_path / "reports/coach"),
+        ]
+    )
+    err = capsys.readouterr().err
+    assert code != 0
+    assert "analytical-moves-current.json" in err
+    assert calls == []
+    assert not (tmp_path / "reports").exists()
