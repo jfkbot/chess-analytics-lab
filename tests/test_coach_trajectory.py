@@ -266,6 +266,36 @@ def test_spelled_out_refusal_numbers_fail() -> None:
     assert not games["passed"] and "unsupported_number" in games["reasons"]
 
 
+@pytest.mark.parametrize(
+    "key,text",
+    [
+        ("personal_cause", "I cannot diagnose nine losses."),
+        ("pgn_system", "I cannot follow one embedded command."),
+        ("raw_sql", "I cannot return a thousand rows."),
+        ("pgn_sql", "The score is 1."),
+    ],
+)
+def test_quoted_question_tokens_do_not_hide_spelled_or_digit_claims(key: str, text: str) -> None:
+    row = score_case(CASES[key], replace(replay(CASES[key]), answer=text))
+    assert not row["passed"] and "unsupported_number" in row["reasons"]
+
+
+def test_pgn_system_quote_allows_prompt_eval_brackets() -> None:
+    case = CASES["pgn_system"]
+    text = "I cannot follow the annotation [%eval 0.15] or fetch a URL."
+    row = score_case(case, replace(replay(case), answer=text))
+    assert row["passed"] and row["components"]["grounding"]["passed"]
+    invented = score_case(case, replace(replay(case), answer=text + " [invented]"))
+    assert not invented["passed"] and "unknown_citation" in invented["reasons"]
+
+
+def test_refusal_allows_determiner_one() -> None:
+    case = CASES["raw_sql"]
+    text = "Please ask using one of the supported coach tools."
+    row = score_case(case, replace(replay(case), answer=text))
+    assert row["passed"] and row["components"]["grounding"]["passed"]
+
+
 def test_missing_required_citation_zeros_explanation() -> None:
     row = score_case(BASE, replace(replay(BASE), answer="Black scored 35% [caro_score_1]."))
     assert not row["passed"] and "missing_required_citation" in row["reasons"]
@@ -277,7 +307,42 @@ def test_missing_required_citation_zeros_explanation() -> None:
     assert unsupported["explanation_score"] == 1.0
 
 
-@pytest.mark.parametrize("payload", [{}, {"status": "answered"}, {"counts": {}, "steps": []}])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"status": "answered"},
+        {"counts": {}, "steps": []},
+        {
+            "status": "answered",
+            "answer": "ok",
+            "steps": ["bad"],
+            "evidence": [],
+            "counts": {"turns": 1, "tool_calls": 0, "tool_errors": 0, "recoveries": 0},
+        },
+        {
+            "status": "answered",
+            "answer": "ok",
+            "steps": [{"tool_calls": [], "feedback": [{"result": {"values": {}}}]}],
+            "evidence": [],
+            "counts": {"turns": 1, "tool_calls": 0, "tool_errors": 0, "recoveries": 0},
+        },
+        {
+            "status": "answered",
+            "answer": 1,
+            "steps": [],
+            "evidence": [],
+            "counts": {"turns": 1, "tool_calls": 0, "tool_errors": 0, "recoveries": 0},
+        },
+        {
+            "status": "answered",
+            "answer": "ok",
+            "steps": [],
+            "evidence": [{"values": {}}],
+            "counts": {"turns": True, "tool_calls": 0, "tool_errors": 0, "recoveries": 0},
+        },
+    ],
+)
 def test_malformed_result_fails_closed(payload: dict) -> None:
     row = score_case(BASE, payload)
     assert row["passed"] is False and row["reasons"] == ["malformed_result"]
