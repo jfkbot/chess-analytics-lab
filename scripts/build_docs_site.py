@@ -158,6 +158,40 @@ def portfolio_architecture(match):
     return render("portfolio_architecture.html.j2", stages=stages)
 
 
+def portfolio_timeline(heading, body):
+    """Render the maintained Feature timeline table as a static milestone rail."""
+    table = re.search(r"<table>.*?</table>", body, flags=re.DOTALL)
+    if table is None:
+        raise ValueError("Feature timeline requires a Markdown table")
+    items = []
+    for row in re.findall(r"<tr>(.*?)</tr>", table.group(0), flags=re.DOTALL):
+        cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.DOTALL)
+        if len(cells) != 3:
+            raise ValueError("Feature timeline rows must contain When, Milestone, and Outcome")
+        when, title, outcome = (cell.strip() for cell in cells)
+        if when == "When":
+            continue
+        items.append(
+            {
+                "when": html.escape(html.unescape(re.sub(r"<[^>]+>", "", when))),
+                "title": html.escape(html.unescape(re.sub(r"<[^>]+>", "", title))),
+                "outcome": outcome,
+            }
+        )
+    if not items:
+        raise ValueError("Feature timeline table has no milestone rows")
+    sources = ""
+    source_match = re.search(r'<div class="portfolio-sources">.*?</div>', body, flags=re.DOTALL)
+    if source_match:
+        sources = source_match.group(0)
+    return render(
+        "portfolio_timeline.html.j2",
+        heading=heading,
+        items=items,
+        sources=sources,
+    )
+
+
 def portfolio_page(content):
     """Add presentation to converted root Markdown without duplicating its copy."""
     content = re.sub(
@@ -214,6 +248,7 @@ def portfolio_page(content):
     )
     cards = []
     architecture = ""
+    timeline = ""
     for heading, body in zip(parts[1::2], parts[2::2], strict=True):
         title = re.sub(r"<[^>]+>", "", heading)
         if title == "Live":
@@ -239,10 +274,18 @@ def portfolio_page(content):
                 + body
                 + "</section>"
             )
+        elif title == "Feature timeline":
+            timeline = portfolio_timeline(heading, body)
         else:
             wide = " portfolio-card-wide" if title in {"Decisions", "Run it locally"} else ""
             cards.append(f'<section class="portfolio-card{wide}">{heading}{body}</section>')
-    return render("portfolio.html.j2", intro=intro, architecture=architecture, cards="".join(cards))
+    return render(
+        "portfolio.html.j2",
+        intro=intro,
+        architecture=architecture,
+        timeline=timeline,
+        cards="".join(cards),
+    )
 
 
 def digest(data):

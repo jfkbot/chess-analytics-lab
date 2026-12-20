@@ -2137,6 +2137,79 @@ body.page-portfolio {
 .portfolio-architecture {
   padding-bottom: 8px;
 }
+.portfolio-timeline {
+  margin: 0;
+}
+.portfolio-timeline-rail {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 18px;
+  padding: 0 0 0 6px;
+  list-style: none;
+}
+.portfolio-timeline-rail::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  /* ::before uses content-box (16px with borders) so the 32px/28px offsets stay clear. */
+  left: 32px;
+  width: 2px;
+  background: var(--line);
+}
+.portfolio-timeline-rail li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(12.5rem, 15rem) minmax(0, 1fr);
+  gap: 12px 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 16px 14px 44px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--teal);
+  border-radius: 8px;
+  background: var(--soft);
+}
+.portfolio-timeline-rail li::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  left: 16px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--teal);
+  border-radius: 999px;
+  background: var(--paper);
+  z-index: 1;
+}
+.portfolio-timeline-date {
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.portfolio-timeline-body {
+  min-width: 0;
+}
+.portfolio-timeline-body strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.portfolio .portfolio-timeline-body p {
+  max-width: none;
+  margin: 6px 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.portfolio-timeline-body a {
+  overflow-wrap: anywhere;
+}
 .portfolio-arch {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2281,9 +2354,21 @@ body.page-portfolio {
   }
   .portfolio-intro,
   .portfolio-card,
-  .portfolio-architecture {
+  .portfolio-architecture,
+  .portfolio-timeline {
     padding: 18px;
     border-radius: 10px;
+  }
+  .portfolio-timeline-rail li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 14px 14px 14px 40px;
+  }
+  .portfolio-timeline-rail::before {
+    left: 28px;
+  }
+  .portfolio-timeline-rail li::before {
+    left: 12px;
   }
   .portfolio .portfolio-lead {
     font-size: 17px;
@@ -2411,7 +2496,8 @@ body.page-portfolio {
     background: #0e1917;
     color: var(--ink);
   }
-  .page-portfolio .portfolio-arch::before {
+  .page-portfolio .portfolio-arch::before,
+  .page-portfolio .portfolio-timeline-rail::before {
     background: var(--line);
   }
 }

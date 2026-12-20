@@ -4,9 +4,11 @@
 
 Start here if this is your first visit. Chess Analytics Lab is a local learning
 and portfolio project combining a reliable data pipeline, opening/clock analytics,
-and an evaluated analyst. You can explore all three without credentials or real
-archive downloads. The default demo uses authored synthetic games; historical
-live evaluations are recorded separately.
+an evaluated analyst, and a tool-calling coach agent. You can explore the pipeline,
+dashboard, and analyst replay without credentials or real archive downloads. The
+default demo uses authored synthetic games; historical live evaluations are
+recorded separately. The [feature overview](FEATURES.md) maps capabilities and
+dates.
 
 ## Choose a path
 
@@ -22,6 +24,9 @@ live evaluations are recorded separately.
 | Explore opening learning | [Transposition learning](TRANSPOSITION_LEARNING.md) | [Interactive HTML](https://jfkbot.github.io/chess-analytics-lab/opening-learning.html), illustrative walkthrough, learning rationale and evaluation design |
 | Assess the AI evidence | [Evaluation guide](EVALUATION.md) → [evidence index](EVIDENCE_INDEX.md) | Fixture tests versus actual responses; frozen references and retained failures |
 | Read the live analyst scores | [Live eval page](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Raw pass rate, intervals, hard fail, and per-case chart from the committed receipts |
+| Inspect coach traces | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Span waterfall, status and kind filters, and expandable span details from committed traces or synthetic fixtures |
+| See capabilities and dates | [Feature overview](FEATURES.md) | Pillar map, live Pages links, and the major milestone timeline |
+| Read the coach-agent plan | [ADR 0130](adr/0130-coach-agent-and-trace-explorer.md) | Multi-turn loop, six-tool backends, `coach_v2` trajectory evals, live runner, Trace Explorer |
 | Call the checked tools from another client | [MCP guide](MCP.md) | Optional stdio server; per-call evidence; planner scores do not transfer. [Real August prefix](MCP_EXAMPLE.md) |
 | Score a position locally | [Engine checks](ENGINE.md) | Configured local engine and opening continuations; not a new accuracy claim |
 | Compare rules, Jev and Decisions | [Classifier comparison](CLASSIFIER_COMPARISON.md) | Shared-case scores, cost and conclusions readable directly on GitHub |
@@ -37,6 +42,10 @@ live evaluations are recorded separately.
 | `src/chess_analytics/marts/`, `dbt/` | Local marts and their validation/recovery path |
 | `src/chess_analytics/corpus/`, `src/chess_analytics/dashboard/` | Analytical source/moves, parameterized metrics, Streamlit dashboard |
 | `src/chess_analytics/analyst/` | Checked read-only tools, typed plans, provider adapter, evaluation harness, and optional stdio MCP server |
+| `src/chess_analytics/coach/`, `coach_backends.py`, `coach_live_runner.py` | Offline coach facade, multi-turn loop, six-tool backends, v2 cases, trajectory scoring, and the manual live runner |
+| `src/chess_analytics/trace.py`, `reports/coach/traces/` | OpenTelemetry-shaped JSONL spans for the Trace Explorer |
+| `evals/cases/coach_v2.json` | Frozen 12-case coach v2 set: trajectory, refusal, adversarial, and recovery |
+| `docs/FEATURES.md` | Capability map and major feature timeline |
 | `docs/MCP.md` | How to run the optional stdio MCP server from Claude Desktop or Cursor |
 | `docs/MCP_EXAMPLE.md` | Recorded MCP calls on the real August prefix, with evidence IDs and local reproduction limits |
 | `docs/ENGINE.md` | Local engine checks and opening continuations; what was verified |

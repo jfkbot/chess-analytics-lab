@@ -20,7 +20,11 @@ The site is static: it cannot run the analyst, contact a model or download games
 | [Dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) | `data/public/dashboard_cube.parquet`, `data/public/dashboard_extract.json`, `dashboard_export.py` and dashboard assets/template | Browser filters, KPI deltas, family/line/position drills, clock game samples and separate provenance panels |
 | [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Committed `reports/live-eval-receipt-*.json` files and [analyst_live_v1.json](../evals/cases/analyst_live_v1.json) | Scorecard, intervals, hard-fail panel, and per-case chart. Generated in the Pages build. |
 | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Committed JSONL in `reports/coach/traces/`, falling back to [synthetic fixtures](../tests/fixtures/traces/) | Per-trace totals, a span waterfall, status and kind filters, and expandable span details |
+| [Portfolio](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) | Root [PORTFOLIO.md](../PORTFOLIO.md) | Live-link pills, architecture stages, feature timeline rail, and topic cards |
 | [Analyze games](https://jfkbot.github.io/chess-analytics-lab/import-games.html) | [Local PGN guide](GAME_IMPORT.md), [import contract](../contracts/imported_games.json), authored fixtures | Local worker replay, explicit provider/player selection, bounded reference coverage and summary download |
+
+The capability map and dated timeline are maintained in [FEATURES.md](FEATURES.md).
+The homepage links to that guide; it is not a generated Pages source.
 
 The [original full comparison report](https://jfkbot.github.io/chess-analytics-lab/reports/decisions-routing-comparison.html)
 is copied byte-for-byte from its tracked report, rather than rewritten. Historical
@@ -202,6 +206,15 @@ The hard-fail panel is Sol's `boundary_budget` rows unless a later receipt
 adds another high-severity miss. Charts are inline SVG. The wide case chart
 scrolls inside its frame on a narrow screen. The page is rebuilt from
 `reports/live-eval-receipt-*.json` whenever the site is built.
+
+On Trace explorer, choose a recorded trace, then filter spans by status or
+kind. The page is rebuilt from `reports/coach/traces/*.jsonl` when those
+files exist, otherwise from the synthetic fixtures in `tests/fixtures/traces/`.
+This checkout currently publishes the fixture traces. No live coach receipt
+is recorded.
+
+On Portfolio, the feature timeline is rendered from the Feature timeline
+table in root `PORTFOLIO.md`. Dates and links stay in that Markdown source.
 
 ## Shared appearance
 
