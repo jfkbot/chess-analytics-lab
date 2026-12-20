@@ -19,7 +19,7 @@ The site is static: it cannot run the analyst, contact a model or download games
 | [Opening learning](https://jfkbot.github.io/chess-analytics-lab/opening-learning.html) | [Transposition learning](TRANSPOSITION_LEARNING.md) | Illustrative board, lesson design and evaluation proposal |
 | [Dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) | `data/public/dashboard_cube.parquet`, `data/public/dashboard_extract.json`, `dashboard_export.py` and dashboard assets/template | Browser filters, KPI deltas, family/line/position drills, clock game samples and separate provenance panels |
 | [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Committed `reports/live-eval-receipt-*.json` files and [analyst_live_v1.json](../evals/cases/analyst_live_v1.json) | Scorecard, intervals, hard-fail panel, and per-case chart. Generated in the Pages build. |
-
+| [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Committed JSONL in `reports/coach/traces/`, falling back to [synthetic fixtures](../tests/fixtures/traces/) | Per-trace totals, a span waterfall, status and kind filters, and expandable span details |
 | [Analyze games](https://jfkbot.github.io/chess-analytics-lab/import-games.html) | [Local PGN guide](GAME_IMPORT.md), [import contract](../contracts/imported_games.json), authored fixtures | Local worker replay, explicit provider/player selection, bounded reference coverage and summary download |
 
 The [original full comparison report](https://jfkbot.github.io/chess-analytics-lab/reports/decisions-routing-comparison.html)
@@ -97,14 +97,15 @@ not count as the deployed-page acceptance required before PR 3.
 
 Every generated page shows the same links. No group is behind a dropdown or a
 Menu button. Primary links are Home, Data pipeline, Transpositions, Analyze
-games, and AI analyst. The Lab strip lists Dashboard, Metrics & data, Architecture, Run
-the demo, AI comparison, Opening learning, Live eval, and Portfolio. Data pipeline and Architecture
-both open the architecture guide. AI analyst and AI comparison both open the
-comparison guide. Each link to the current page has `aria-current="page"`.
+games, and AI analyst. The Lab strip has nine links. They are Dashboard, Metrics & data,
+Architecture, Run the demo, AI comparison, Opening learning, Live eval, Trace explorer,
+and Portfolio. Data pipeline and Architecture both open the architecture guide.
+AI analyst and AI comparison both open the comparison guide. Each link to the
+current page has `aria-current="page"`.
 
 Above 960 CSS pixels the header is sticky. From 601px through 960px it scrolls
-away. The primary row is a five-column grid and the Lab row is an eight-column
-grid. At 600px and below each navigation group is one swipeable row with
+away. Both grids have five columns, so the Lab links wrap onto two rows.
+At 600px and below each navigation group is one swipeable row with
 44px touch targets. The compact header is CSS, so it does not wait for JavaScript and
 does not shift into place. `site.js` no longer watches a navigation breakpoint.
 This navigation adds no dependency, provider request, persistence, or custom
