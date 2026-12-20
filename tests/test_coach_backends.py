@@ -1,12 +1,15 @@
 """Synthetic warehouse, fake UCI and fake Maia only."""
 
+import os
 import shutil
+import time
 from pathlib import Path
 
 import chess
 import duckdb
 import pytest
 
+from chess_analytics.analyst import semantic
 from chess_analytics.analyst.tools import CheckedTools
 from chess_analytics.coach import CoachTools, RecordedToolBackend
 from chess_analytics.coach.tools import EVIDENCE_ID, numeric_fields
@@ -15,15 +18,17 @@ from chess_analytics.coach_backends import (
     CoachLiveBackend,
     _mean_centipawn_loss,
 )
-from chess_analytics.common import digest, read_json, write_json, writer_lock
+from chess_analytics.common import digest, hash_json, read_json, write_json, writer_lock
 from chess_analytics.corpus.publish import build_analytical
 from chess_analytics.corpus.source import extracted_path
 from chess_analytics.ingest.pipeline import ingest
+from chess_analytics.marts.pipeline import build_mart
 from chess_analytics.portfolio_demo import _stage_project
 from chess_analytics.warehouse.snapshots import build
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "tests/fixtures/engines/fake_uci.py"
+HANG = ROOT / "tests/fixtures/engines/hang_uci.py"
 WEIGHTS = ROOT / "tests/fixtures/maia/distribution.json"
 START = {"fen": chess.STARTING_FEN}
 COMPARE = {**START, "candidates": ["a2a3", "e2e4"]}
@@ -60,6 +65,7 @@ def analytical_project(tmp_path_factory):
         ("evaluate_position", {"fen": ""}),
         ("evaluate_position", {"fen": "8/8/8/8/8/8/8 w - - 0 1"}),
         ("evaluate_position", {"fen": "8/8/8/8/8/8/8/8 w - -"}),
+        ("evaluate_position", {"fen": chess.STARTING_FEN.ljust(129, "0")}),
         ("evaluate_position", {**START, "moves": []}),
         ("evaluate_position", {**START, "depth": True}),
         ("evaluate_position", {**START, "depth": 17}),
@@ -152,6 +158,30 @@ def test_snapshot_metrics(analytical_project):
     assert values["score_rate_difference_first_minus_second"] == -0.25
 
 
+@pytest.mark.dbt
+def test_governed_draw_rate(dbt, analytical_project, tmp_path, monkeypatch):
+    project = shutil.copytree(analytical_project, tmp_path / "project")
+    root = project / "data"
+    with writer_lock(root):
+        build_mart(project, root, "analytical", dbt)
+    expected = CheckedTools(project).query_metric("game_draw_rate", {})
+    calls = []
+    query_rows = semantic.query_rows
+
+    def spy(warehouse, manifest, metrics, **kwargs):
+        rows = query_rows(warehouse, manifest, metrics, **kwargs)
+        calls.append(metrics)
+        return rows
+
+    monkeypatch.setattr(semantic, "query_rows", spy)
+    tools = CoachTools(CoachLiveBackend(project))
+    payload = tools.execute("query_metric", {"metric_id": "game_draw_rate", "filters": {}})
+    assert calls == [["drawn_games", "eligible_games", "game_draw_rate"]]
+    assert payload["values"] == {
+        key: expected[key] for key in ("numerator", "denominator", "value")
+    }
+
+
 def test_loss_exclusions_and_clamp(tmp_path):
     warehouse = str(tmp_path / "warehouse.duckdb")
     with duckdb.connect(warehouse) as con:
@@ -164,15 +194,17 @@ def test_loss_exclusions_and_clamp(tmp_path):
         """)
     assert _mean_centipawn_loss(tmp_path) == {"evaluable_moves": 0, "mean_centipawn_loss": None}
     with duckdb.connect(warehouse) as con:
-        con.execute("insert into fact_move values ('test', 1, 1200, 0, 1200)")
-    assert _mean_centipawn_loss(tmp_path) == {"evaluable_moves": 1, "mean_centipawn_loss": 1000}
+        con.execute(
+            "insert into fact_move values ('test', 1, 1200, 0, 1200), ('test', 2, 20, 0, 20)"
+        )
+    assert _mean_centipawn_loss(tmp_path) == {"evaluable_moves": 2, "mean_centipawn_loss": 510}
 
 
-def configure(project, *, missing=False):
-    binary = project / "missing" if missing else ENGINE
+def configure(project, *, missing=False, engine=ENGINE):
+    binary = project / "missing" if missing else engine
     write_json(
         project / "config/engine.json",
-        {"version": "1", "binary_path": str(binary), "binary_sha256": digest(ENGINE)},
+        {"version": "1", "binary_path": str(binary), "binary_sha256": digest(engine)},
     )
     config = read_json(ROOT / "config/maia.example.json")
     model = config["models"]["23M"]
@@ -185,6 +217,46 @@ def configure(project, *, missing=False):
     write_json(project / "config/maia.json", config)
 
 
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan"), True, "1"])
+def test_invalid_engine_timeout(analytical_project, timeout):
+    with pytest.raises(ValueError, match="timeout_s"):
+        CoachLiveBackend(analytical_project, timeout_s=timeout)
+
+
+@pytest.mark.parametrize(
+    "name,args", [("evaluate_position", START), ("compare_candidate_moves", COMPARE)]
+)
+def test_hung_engine_is_killed_without_replay(analytical_project, tmp_path, name, args):
+    project = shutil.copytree(analytical_project, tmp_path / "project")
+    configure(project, engine=HANG)
+    tools = CoachTools(CoachLiveBackend(project, [recording(name, args)], timeout_s=1.5))
+    started = time.monotonic()
+    with pytest.raises(
+        CoachBackendUnavailableError, match=rf"{name} unavailable .*timed out after 1\.5s"
+    ):
+        tools.execute(name, args)
+    assert time.monotonic() - started < 10
+    pid = int((project / "engine-hang.pid").read_text())
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.05)
+    pytest.fail("hung engine survived the worker timeout")
+
+
+def test_engine_hash_error_never_replays(analytical_project, tmp_path):
+    project = shutil.copytree(analytical_project, tmp_path / "project")
+    configure(project)
+    config = project / "config/engine.json"
+    write_json(config, {**read_json(config), "binary_sha256": "0" * 64})
+    tools = CoachTools(CoachLiveBackend(project, [recording("evaluate_position", START)]))
+    with pytest.raises(ValueError, match=r"^engine binary hash mismatch$"):
+        tools.execute("evaluate_position", START)
+
+
 def test_fake_engine(analytical_project, tmp_path):
     project = shutil.copytree(analytical_project, tmp_path / "project")
     configure(project)
@@ -195,6 +267,10 @@ def test_fake_engine(analytical_project, tmp_path):
     compared = repeated(tools, "compare_candidate_moves", COMPARE)
     assert compared["result"]["cohort"] == "elite_reference"
     assert compared["values"]["a2a3_cp_loss_vs_best"] == 0
+    dataset = CheckedTools(project).dataset_id
+    for payload in (evaluation, compared):
+        material = [dataset, payload["tool"], payload["args"], payload["result"]]
+        assert payload["evidence_id"] == "ev_" + hash_json(material)[:20]
     public = tools.execute("compare_candidate_moves", {**COMPARE, "cohort": "rated_public"})
     assert public["result"]["cohort"] == "rated_public"
     assert public["evidence_id"] != compared["evidence_id"]

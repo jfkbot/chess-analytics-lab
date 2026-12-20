@@ -1,10 +1,17 @@
 """Local, read-only coach tools over one checked analytical snapshot."""
 
+import json
 import math
+import os
+import signal
+import subprocess
+import sys
+from contextlib import suppress
 from pathlib import Path
 
 import duckdb
 
+from chess_analytics.analyst.core import MAX_WORKER_OUTPUT_BYTES
 from chess_analytics.analyst.maia import evidence_material
 from chess_analytics.analyst.positions import parse_position
 from chess_analytics.analyst.tools import CheckedTools
@@ -12,10 +19,61 @@ from chess_analytics.coach.tools import RecordedToolBackend, validate_call
 from chess_analytics.common import hash_json
 
 _MISSING = {"engine is not configured", "engine binary is missing", "maia weights are missing"}
+_WORKER_ERRORS: dict[str, type[Exception]] = {
+    cls.__name__: cls
+    for cls in (ValueError, TypeError, FileNotFoundError, PermissionError, OSError, TimeoutError)
+}
+# Candidate comparisons can also fail while reading the local opening shards.
+_WORKER_ERRORS.update(
+    {k: v for k, v in vars(duckdb).items() if isinstance(v, type) and issubclass(v, duckdb.Error)}
+)
 
 
 class CoachBackendUnavailableError(ValueError):
-    """The local tool is unavailable and there is no exact recording."""
+    """The local tool timed out or a missing resource has no exact recording."""
+
+
+def _run_engine(tools: CheckedTools, name: str, args: dict, timeout_s: float) -> dict:
+    # run_killable_tool drops the checked error text needed for exact replay.
+    project = tools.project.resolve()
+    request = json.dumps({"project": str(project), "tool": name, "args": args})
+    with subprocess.Popen(
+        [sys.executable, "-m", "chess_analytics.analyst.tool_worker"],
+        cwd=project,
+        env={"PATH": os.defpath, "PYTHONNOUSERSITE": "1"},
+        start_new_session=True,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ) as worker:
+        try:
+            output, _ = worker.communicate(request, timeout=timeout_s)
+        except subprocess.TimeoutExpired as exc:
+            if sys.platform == "linux":
+                with suppress(ProcessLookupError):
+                    os.killpg(worker.pid, signal.SIGKILL)
+            else:
+                # analyst.worker_launch starts the engine in a separate session
+                # here. Its watcher must survive to killpg and reap that engine.
+                worker.kill()
+            worker.communicate()
+            raise CoachBackendUnavailableError(
+                f"{name} unavailable (engine timed out after {timeout_s}s)"
+            ) from exc
+
+    if len(output.encode()) > MAX_WORKER_OUTPUT_BYTES:
+        raise ValueError("tool worker returned too much data")
+    try:
+        message = json.loads(output)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("tool worker returned invalid output") from exc
+    if worker.returncode or not message.get("ok"):
+        error_type = _WORKER_ERRORS.get(message["error_type"], RuntimeError)
+        raise error_type(message["error"])
+    if message["dataset_id"] != tools.dataset_id:
+        raise ValueError("worker dataset mismatch")
+    return message["result"]
 
 
 def _mean_centipawn_loss(snapshot: Path) -> dict:
@@ -23,7 +81,7 @@ def _mean_centipawn_loss(snapshot: Path) -> dict:
     with duckdb.connect(str(snapshot / "warehouse.duckdb"), read_only=True) as con:
         row = con.execute("""
             select count(*), sum(least(m.centipawn_deterioration, 1000)) / nullif(count(*), 0)
-            from fact_move m join fact_game g using (provider, game_id)
+            from fact_move m left join fact_game g using (provider, game_id)
             where m.eval_before_cp_white is not null and m.eval_after_cp_white is not null
               and m.centipawn_deterioration is not null
         """).fetchone()
@@ -57,7 +115,15 @@ def _summary(name: str, result: dict) -> dict:
 class CoachLiveBackend:
     """Use local tools first. Only missing engine or Maia resources allow replay."""
 
-    def __init__(self, project: Path, fallback: RecordedToolBackend | list[dict] | None = None):
+    def __init__(
+        self,
+        project: Path,
+        fallback: RecordedToolBackend | list[dict] | None = None,
+        timeout_s: float = 30.0,
+    ):
+        if type(timeout_s) not in (int, float) or not math.isfinite(timeout_s) or timeout_s <= 0:
+            raise ValueError("timeout_s must be a positive finite number")
+        self._timeout_s = timeout_s
         self._tools = CheckedTools(project)
         self._fallback = RecordedToolBackend(fallback) if isinstance(fallback, list) else fallback
 
@@ -84,7 +150,10 @@ class CoachLiveBackend:
                 {"cohort": "elite_reference", **args} if name == "compare_candidate_moves" else args
             )
             try:
-                result = self._tools.execute(name, call)
+                if name == "predict_human_moves":
+                    result = self._tools.execute(name, call)
+                else:
+                    result = _run_engine(self._tools, name, call, self._timeout_s)
             except ValueError as exc:
                 if str(exc) not in _MISSING:
                     raise

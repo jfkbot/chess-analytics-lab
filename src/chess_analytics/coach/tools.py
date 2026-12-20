@@ -32,6 +32,7 @@ _COHORT = {"color", "rating_min", "rating_max_exclusive", "base_seconds", "incre
 EVIDENCE_ID = re.compile(r"[a-z][a-z0-9_-]*")
 ENGINE_MIN_DEPTH = 1
 ENGINE_MAX_DEPTH = 16
+MAX_FEN_LENGTH = 128
 _POSITION_ARGS = {
     "evaluate_position": ({"fen"}, {"depth"}),
     "compare_candidate_moves": ({"fen", "candidates"}, {"cohort", "depth"}),
@@ -67,7 +68,8 @@ def _validate_position(name: str, args: dict) -> None:
     required, optional = _POSITION_ARGS[name]
     if not required <= set(args) <= required | optional:
         raise ValueError("unsupported coach tool arguments")
-    if not isinstance(args["fen"], str) or not _FEN.fullmatch(args["fen"]):
+    fen = args["fen"]
+    if not isinstance(fen, str) or len(fen) > MAX_FEN_LENGTH or not _FEN.fullmatch(fen):
         raise ValueError("expected a six-field FEN with eight ranks")
     for key, lower, upper in (
         ("depth", ENGINE_MIN_DEPTH, ENGINE_MAX_DEPTH),
