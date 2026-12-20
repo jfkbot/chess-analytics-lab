@@ -1302,9 +1302,21 @@ figure .full-size {
   border-radius: var(--radius);
   padding: clamp(12px, 2.5vw, 24px);
 }
+.trace-selector a {
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+.trace-selector a:hover,
+.trace-selector a:focus-visible {
+  color: var(--ink);
+  border-color: var(--teal);
+  box-shadow: 0 3px 15px #243d3210;
+}
 .trace-selector a span {
   display: block;
   color: var(--muted);
+  text-decoration: none;
 }
 .trace-panel {
   margin-top: 24px;
@@ -1357,6 +1369,9 @@ figure .full-size {
   padding: 9px 0;
   border-top: 1px solid var(--line);
 }
+.trace-inspector {
+  min-width: 0;
+}
 .trace-row summary {
   margin-inline-start: min(calc(var(--depth) * 0.9rem), 20%);
 }
@@ -1394,15 +1409,39 @@ figure .full-size {
 }
 .trace-attributes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  gap: 4px 8px;
+  grid-template-columns: fit-content(100%) minmax(0, 1fr);
+  gap: 4px 12px;
+}
+.trace-attributes dt,
+.trace-attributes dt code {
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
 }
 .trace-attributes dd {
   margin: 0;
+  min-width: 0;
+}
+.trace-attributes dd,
+.trace-attributes dd code {
+  overflow-wrap: anywhere;
 }
 @media (max-width: 600px) {
   .trace-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .trace-attributes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px 0;
+  }
+  .trace-attributes dt {
+    margin-top: 6px;
+  }
+  .trace-attributes dt:first-child {
+    margin-top: 0;
+  }
+  .trace-attributes dd {
+    margin-bottom: 2px;
   }
 }
 
