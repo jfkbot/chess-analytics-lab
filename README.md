@@ -1,31 +1,40 @@
 # Chess Analytics Lab
 
 A local learning and portfolio project connecting a reliable chess data platform,
-opening/time-pressure analytics, and an evaluated AI analyst in one repository.
-The default demo runs all three on synthetic games without API keys or real-data
-downloads. Recurring infrastructure target: **$0**; paid experiments are optional
-and have separately recorded spending caps.
+opening/time-pressure analytics, an evaluated AI analyst, and a tool-calling coach
+agent in one repository. The default demo runs the pipeline, dashboard, and analyst
+replay on synthetic games without API keys or real-data downloads. Recurring
+infrastructure target: **$0**; paid experiments are optional and have separately
+recorded spending caps.
 
-New here? Start with the portfolio overview: [PORTFOLIO.md](PORTFOLIO.md).
+New here? Start with the portfolio overview: [PORTFOLIO.md](PORTFOLIO.md) or the
+capability map: [docs/FEATURES.md](docs/FEATURES.md).
 
 **Website:** [documentation homepage](https://jfkbot.github.io/chess-analytics-lab/)
-· [published comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html).
+· [published comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html)
+· [live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html)
+· [trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html).
 
-**Start here:** [documentation guide](docs/README.md) · [offline demo](docs/DEMO.md)
-· [classifier results](docs/CLASSIFIER_COMPARISON.md) · [current status](docs/STATUS.md).
+**Start here:** [documentation guide](docs/README.md) · [feature overview](docs/FEATURES.md)
+· [offline demo](docs/DEMO.md) · [classifier results](docs/CLASSIFIER_COMPARISON.md)
+· [current status](docs/STATUS.md).
 
 What you can explore: opening frequency and player score, descriptive opening
 comparisons, clock-bucket error proxies and evaluation coverage. The analyst
 executes checked plans and returns evidence-bound answers; the demo replays
-recorded plans and does not generate a new model response. This is chess data
-analysis, not a playing engine or personalized opening coach.
+recorded plans and does not generate a new model response. The coach agent
+([ADR 0130](docs/adr/0130-coach-agent-and-trace-explorer.md)) runs a bounded
+multi-turn loop over six checked tools, with frozen `coach_v2` trajectory cases
+and a manual live-eval runner. This checkout records no live coach receipt.
+This is chess data analysis, not a playing engine or a live-game assistant.
 
 ```text
 Lichess archive / tiny synthetic PGN
   → bounded ingestion + source hash + quarantine
   → immutable Parquet/DuckDB snapshot → dbt marts (optional)
-  → opening and clock metrics → Streamlit dashboard
+  → opening and clock metrics → Streamlit dashboard / Pages extract
   → allowlisted analyst tools → evidence IDs → frozen evaluation
+  → coach loop + six tools → coach_v2 trajectory evals → JSONL traces
 ```
 
 ## Five-minute offline demo
@@ -96,7 +105,9 @@ reliable ingestion, not contemporary chess behavior. See [data sources](docs/DAT
 | Analyze local game exports | [Local PGN guide](docs/GAME_IMPORT.md): browser-only White-game analysis with explicit provider/player selection |
 | Design opening lessons | [Opening learning](https://jfkbot.github.io/chess-analytics-lab/opening-learning.html) and [maintained rationale](docs/TRANSPOSITION_LEARNING.md) |
 | Explore measured transpositions | [Interactive HTML](https://jfkbot.github.io/chess-analytics-lab/transpositions.html); public position rankings, route balance, coverage, fianchetto lenses and [definitions](docs/TRANSPOSITIONS.md) |
-| Evaluate the AI claims | [Evaluation guide](docs/EVALUATION.md), [evidence index](docs/EVIDENCE_INDEX.md) |
+| Evaluate the AI claims | [Evaluation guide](docs/EVALUATION.md), [evidence index](docs/EVIDENCE_INDEX.md), [live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) |
+| Inspect coach traces | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html), [feature overview](docs/FEATURES.md), [ADR 0130](docs/adr/0130-coach-agent-and-trace-explorer.md) |
+| See capabilities and dates | [Feature overview](docs/FEATURES.md) |
 | Call checked tools from another client | [MCP guide](docs/MCP.md): optional stdio server; per-call evidence; planner scores do not transfer |
 | Estimate what a rating would play | [Maia guide](docs/MAIA.md): local Maia-3 probabilities; not an engine score |
 | Compare rules, Jev and Decisions | [GitHub-readable results](docs/CLASSIFIER_COMPARISON.md) |
@@ -141,10 +152,11 @@ See [demo troubleshooting](docs/DEMO.md#if-a-step-fails) for cache and snapshot 
 - [Jev question-routing learning lab](docs/JEV_ROUTING_RUNBOOK.md), [measured comparison](reports/M8-routing-comparison.html), and [paired final-answer lab](docs/JEV_END_TO_END.md)
 - [OpenAI Decisions classifier lab](docs/DECISIONS_ROUTING_RUNBOOK.md), [comparison](reports/decisions-routing-comparison.html), and [measured checkpoint](reports/decisions-checkpoint.json)
 
-The default analyst path is offline typed-tool execution or fixture replay. A
-personal provider key, explicit model/prices and run cap are required for any
-future live run; no live request is part of the demo. M8 Jev routing is an
-isolated experiment; the personalized recommender stays on the backlog.
+The default analyst path is offline typed-tool execution or fixture replay. The
+coach loop replays recorded turns offline; the manual coach live-eval workflow
+needs a personal provider key, explicit model and run cap. No live request is
+part of the demo. M8 Jev routing is an isolated experiment; the personalized
+recommender stays on the backlog.
 Data source: [Lichess open database](https://database.lichess.org/),
 CC0. Copyright (C) 2026 Chess Analytics Lab contributors. Original project code is licensed under
 [GPL-3.0-or-later](LICENSE); dependencies retain their own licenses, listed in

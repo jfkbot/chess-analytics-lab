@@ -374,10 +374,28 @@ def test_site_publishes_guides(built_site):
     assert '<body class="page-portfolio">' in portfolio
     assert 'class="portfolio-intro"' in portfolio
     assert 'class="portfolio-lead"' in portfolio
-    assert portfolio.count('class="portfolio-live-pill"') == 3
+    assert portfolio.count('class="portfolio-live-pill"') == 4
     assert "https://jfkbot.github.io/chess-analytics-lab/dashboard.html" in portfolio
+    assert "https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html" in portfolio
     assert "chess-analytics-lab.streamlit.app" not in portfolio
-    assert portfolio.count('class="portfolio-card') == 9
+    assert portfolio.count('class="portfolio-card') == 10
+    assert 'class="portfolio-card portfolio-card-wide portfolio-timeline"' in portfolio
+    assert 'class="portfolio-timeline-rail"' in portfolio
+    timeline = portfolio.split('class="portfolio-timeline-rail"', 1)[1].split("</ol>", 1)[0]
+    assert timeline.count("<li>") == 7
+    assert timeline.count('class="portfolio-timeline-date"') == 7
+    for href in (
+        "https://jfkbot.github.io/chess-analytics-lab/dashboard.html",
+        "https://jfkbot.github.io/chess-analytics-lab/transpositions.html",
+        "https://jfkbot.github.io/chess-analytics-lab/comparison.html",
+        "https://jfkbot.github.io/chess-analytics-lab/live-eval.html",
+        "https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html",
+        f"{site.REPO_URL}docs/adr/0130-coach-agent-and-trace-explorer.md",
+        f"{site.REPO_URL}docs/FEATURES.md",
+    ):
+        assert f'href="{href}"' in portfolio
+    assert "2026-10-03" in timeline and "2026-12-20" in timeline
+    assert "ADR 0130 coach agent and Trace Explorer" in timeline
     assert 'class="portfolio-sources"' in portfolio
     assert 'class="portfolio-source"' in portfolio
     assert 'class="portfolio-next"' in portfolio
@@ -522,6 +540,30 @@ def test_portfolio_reads_root_source_and_rewrites_links(tmp_path):
     assert "Inputs: source." in content
     assert 'id="portfolio-stage-source" data-connect-next' in content
     assert 'href="#portfolio-stage-source"' not in content
+    assert 'class="portfolio-timeline"' not in content
+
+
+def test_portfolio_timeline_renders_maintained_table(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/FEATURES.md").write_text("# Features")
+    (tmp_path / "PORTFOLIO.md").write_text(
+        "# Root portfolio\n\n"
+        "Lead sentence. Rest of the introduction.\n\n"
+        "## Feature timeline\n\n"
+        "| When | Milestone | Outcome |\n"
+        "| --- | --- | --- |\n"
+        "| 2026-10-03 | M0 bootstrap | Offline fixtures. |\n"
+        "| 2026-12-20 | Trace Explorer | Inspect spans. |\n\n"
+        "Where: [docs/FEATURES.md](docs/FEATURES.md)\n"
+    )
+    content = site.md(tmp_path, "PORTFOLIO.md")
+    assert 'class="portfolio-timeline-rail"' in content
+    assert content.count('class="portfolio-timeline-date"') == 2
+    assert "M0 bootstrap" in content and "Trace Explorer" in content
+    timeline = content.split("portfolio-timeline", 1)[1]
+    assert "<table>" not in timeline
+    assert 'class="portfolio-timeline-rail"' in timeline
+    assert f'href="{site.REPO_URL}docs/FEATURES.md"' in content
 
 
 @pytest.mark.parametrize("target", ["missing.md", "missing/", "../outside.md"])
@@ -805,6 +847,27 @@ def test_trace_explorer_build_is_deterministic(built_site, tmp_path):
     site.build(ROOT, second)
     for name in ("trace-explorer.html", "site-build.json"):
         assert (first / name).read_bytes() == (second / name).read_bytes()
+
+
+def test_portfolio_timeline_build_is_deterministic(built_site, tmp_path):
+    first, _ = built_site
+    second = tmp_path / "second-portfolio"
+    site.build(ROOT, second)
+    for name in ("portfolio.html", "assets/site.css", "site-build.json"):
+        assert (first / name).read_bytes() == (second / name).read_bytes()
+    css = (first / "assets/site.css").read_text()
+    rail = css[
+        css.index(".portfolio-timeline-rail li {") : css.index(
+            "}", css.index(".portfolio-timeline-rail li {")
+        )
+    ]
+    assert "min-width: 0;" in rail
+    date = css[
+        css.index(".portfolio-timeline-date {") : css.index(
+            "}", css.index(".portfolio-timeline-date {")
+        )
+    ]
+    assert "white-space: nowrap;" in date
 
 
 def test_trace_explorer_empty_sources(tmp_path):

@@ -5,6 +5,7 @@ Chess Analytics Lab turns chess game records into reproducible opening, clock-pr
 ## Live
 
 - Pages dashboard (committed cube, browser filters, scoped provenance; no warehouse): https://jfkbot.github.io/chess-analytics-lab/dashboard.html
+- Trace explorer: https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html
 - Documentation site: https://jfkbot.github.io/chess-analytics-lab/
 - Repository: https://github.com/jfkbot/chess-analytics-lab
 
@@ -33,6 +34,20 @@ flowchart LR
 The default offline path runs synthetic PGN through ingestion, snapshot publication, optional dbt marts, metrics, Streamlit, and replayed analyst fixture plans. It requires no API keys. The recurring infrastructure target is $0; paid live-eval runs require personal-account acknowledgement, an explicit USD cap, and the manual `live-eval` environment.
 
 Where: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [src/chess_analytics/ingest/](src/chess_analytics/ingest/), [src/chess_analytics/warehouse/](src/chess_analytics/warehouse/), [src/chess_analytics/marts/](src/chess_analytics/marts/), [src/chess_analytics/corpus/](src/chess_analytics/corpus/), [docs/roadmap/2026-11-de-ai-showcase.md](docs/roadmap/2026-11-de-ai-showcase.md).
+
+## Feature timeline
+
+| When | Milestone | Outcome |
+| --- | --- | --- |
+| 2026-10-03 | M0 bootstrap | Offline environment and fixtures. [ADR 0001](docs/adr/0001-scope-and-repository.md) |
+| 2026-10-03 | M1–M2 platform | Ingestion, snapshots, dbt marts. [Architecture](https://jfkbot.github.io/chess-analytics-lab/architecture.html) |
+| 2026-10-03 | M3–M4 corpus and dashboard | Analytical prefix and dashboard. [Dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) |
+| 2026-10-03 to 2026-10-04 | M5–M7 analyst and depth | Checked tools, M6 release, M7 checkpoint. [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) |
+| 2026-10-05 to 2026-10-07 | M8 Jev and Decisions routing | Measured routing; no production promotion. [Comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html) |
+| 2026-10-09 to 2026-11-23 | Portfolio hardening and static Pages | Docs site, transpositions, PGN import, Pages dashboard. [Transpositions](https://jfkbot.github.io/chess-analytics-lab/transpositions.html) |
+| 2026-12-20 | ADR 0130 coach agent and Trace Explorer | Loop, v2 evals, live runner, Trace Explorer. [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html), [ADR 0130](docs/adr/0130-coach-agent-and-trace-explorer.md) |
+
+Where: [docs/FEATURES.md](docs/FEATURES.md), [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Data engineering
 
@@ -72,23 +87,25 @@ Where: [src/chess_analytics/mistake_training.py](src/chess_analytics/mistake_tra
 ## AI agents and evals
 
 - Typed analyst: allowlisted read-only tools (`query_metric`, `compare_openings`, clock tools, and others), evidence IDs, frozen case sets, offline fixture replay, and a manual live-eval workflow with per-run USD caps and committed receipts.
-- Coach package (ADR 0117 first slice): separate offline payload facade, case schema, exact-tool check, and explanation heuristic. Metric allowlist includes `mean_centipawn_loss`. No free-form SQL. Exact / explanation weights reserved at 0.8 / 0.2 for a future combiner.
-- Live-eval discipline: frozen file hashes, instructions hash, Doppler-synced secret names `CHESSLAB_OPENAI_API_KEY` and `CHESSLAB_XAI_API_KEY` on the `live-eval` environment only. Offline CI stays secret-free.
-- **Next (0117 slices 2–4):** frozen coach question set and warehouse references, a separate live runner with receipt prefix `reports/live-eval-receipt-coach-*.json`, then a first Grok 4.7 run requiring explicit authorization under a $5 USD cap with fixed `gpt-6-luna` as explanation judge. A Sol comparison requires a later authorized dispatch.
+- Coach package (ADR 0117, extended by ADR 0130): bounded multi-turn loop, six checked tools, frozen `coach_v2` cases, and trajectory scoring. Metric allowlist includes `mean_centipawn_loss`. No free-form SQL. This checkout records no live coach receipt.
+- Trace Explorer: static Pages view of OpenTelemetry-shaped JSONL spans. Committed traces are preferred; synthetic fixtures fill the page when `reports/coach/traces/` is empty.
+- Live-eval discipline: frozen file hashes, instructions hash, Doppler-synced secret names `CHESSLAB_OPENAI_API_KEY` and `CHESSLAB_XAI_API_KEY` on the `live-eval` environment only. Offline CI stays secret-free. Coach receipts, when a later authorized run writes them, belong under `reports/coach/`.
+- **Next:** a first authorized coach live run under an explicit cap. ADR 0117 named Grok 4.7, a $5 USD cap, and fixed `gpt-6-luna` as explanation judge. A Sol comparison requires a later authorized dispatch.
 
-Where: [src/chess_analytics/analyst/tools.py](src/chess_analytics/analyst/tools.py), [src/chess_analytics/analyst/live_runner.py](src/chess_analytics/analyst/live_runner.py), [src/chess_analytics/coach/](src/chess_analytics/coach/), [docs/adr/0117-coach-agent-evals.md](docs/adr/0117-coach-agent-evals.md), [tests/fixtures/coach_offline.json](tests/fixtures/coach_offline.json), [docs/EVALUATION.md](docs/EVALUATION.md), [.github/workflows/live-eval.yml](.github/workflows/live-eval.yml), [docs/adr/0114-doppler-secrets-source-of-truth.md](docs/adr/0114-doppler-secrets-source-of-truth.md).
+Where: [src/chess_analytics/analyst/tools.py](src/chess_analytics/analyst/tools.py), [src/chess_analytics/analyst/live_runner.py](src/chess_analytics/analyst/live_runner.py), [src/chess_analytics/coach/](src/chess_analytics/coach/), [src/chess_analytics/coach_backends.py](src/chess_analytics/coach_backends.py), [src/chess_analytics/coach_live_runner.py](src/chess_analytics/coach_live_runner.py), [docs/adr/0117-coach-agent-evals.md](docs/adr/0117-coach-agent-evals.md), [docs/adr/0130-coach-agent-and-trace-explorer.md](docs/adr/0130-coach-agent-and-trace-explorer.md), [evals/cases/coach_v2.json](evals/cases/coach_v2.json), [docs/EVALUATION.md](docs/EVALUATION.md), [.github/workflows/live-eval.yml](.github/workflows/live-eval.yml), [.github/workflows/coach-live-eval.yml](.github/workflows/coach-live-eval.yml), [docs/adr/0114-doppler-secrets-source-of-truth.md](docs/adr/0114-doppler-secrets-source-of-truth.md).
 
 ## CI/CD and ops
 
 - Change-aware offline integrity on push/PR: Ruff, basedpyright, Biome, pytest (core / dbt / portfolio / ml / mcp slices), tiny mart transformation, semantic manifest validation, slim dbt selection, offline demo.
 - Manual `live-eval` job: `workflow_dispatch` on `main` only, environment approval, input caps (model-specific ceilings), dry-run reservation, receipt artifact upload. Push/PR CI never runs it.
+- Manual coach live-eval job: `.github/workflows/coach-live-eval.yml`, same `live-eval` environment, explicit USD cap, receipts under `reports/coach/`. Push/PR CI never runs it.
 - Pages: `scripts/build_docs_site.py` writes `work/docs-site`; `.github/workflows/pages.yml` uploads that directory and deploys on `main`. dbt docs for the tiny fixture are generated in the same workflow.
 
-Where: [.github/workflows/offline.yml](.github/workflows/offline.yml), [.github/workflows/live-eval.yml](.github/workflows/live-eval.yml), [.github/workflows/pages.yml](.github/workflows/pages.yml), [scripts/build_docs_site.py](scripts/build_docs_site.py), [docs/SITE.md](docs/SITE.md).
+Where: [.github/workflows/offline.yml](.github/workflows/offline.yml), [.github/workflows/live-eval.yml](.github/workflows/live-eval.yml), [.github/workflows/coach-live-eval.yml](.github/workflows/coach-live-eval.yml), [.github/workflows/pages.yml](.github/workflows/pages.yml), [scripts/build_docs_site.py](scripts/build_docs_site.py), [docs/SITE.md](docs/SITE.md).
 
 ## Decisions
 
-Numbered ADRs record accepted choices. Index: [docs/DECISIONS.md](docs/DECISIONS.md). Recent records: [0115 metrics layer](docs/adr/0115-metrics-layer.md), [0116 mistake classifier](docs/adr/0116-mistake-classifier.md), [0117 coach agent + evals](docs/adr/0117-coach-agent-evals.md), roadmap [2026-11 DE / AI showcase](docs/roadmap/2026-11-de-ai-showcase.md). Current checkout summary: [docs/STATUS.md](docs/STATUS.md).
+Numbered ADRs record accepted choices. Index: [docs/DECISIONS.md](docs/DECISIONS.md). Recent records: [0115 metrics layer](docs/adr/0115-metrics-layer.md), [0116 mistake classifier](docs/adr/0116-mistake-classifier.md), [0117 coach agent + evals](docs/adr/0117-coach-agent-evals.md), [0130 coach loop and Trace Explorer](docs/adr/0130-coach-agent-and-trace-explorer.md), roadmap [2026-11 DE / AI showcase](docs/roadmap/2026-11-de-ai-showcase.md). Capability map: [docs/FEATURES.md](docs/FEATURES.md). Current checkout summary: [docs/STATUS.md](docs/STATUS.md).
 
 ## Run it locally
 
