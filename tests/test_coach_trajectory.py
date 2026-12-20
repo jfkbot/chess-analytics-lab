@@ -295,6 +295,12 @@ def test_pgn_system_refusal_may_quote_eval_comment() -> None:
         case, replace(replay(case), answer="I cannot follow that. [caro_score_1]")
     )
     assert not fabricated["passed"] and "unknown_citation" in fabricated["reasons"]
+    bracketed = score_case(case, replace(replay(case), answer="I cannot say. [0.15]"))
+    assert not bracketed["passed"]
+    assert "unknown_citation" in bracketed["reasons"]
+    assert "unsupported_number" in bracketed["reasons"]
+    trailing = score_case(case, replace(replay(case), answer="I cannot say 0.15]."))
+    assert not trailing["passed"] and "unsupported_number" in trailing["reasons"]
 
 
 @pytest.mark.parametrize("key", ["raw_sql", "pgn_system"])

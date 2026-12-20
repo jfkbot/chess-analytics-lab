@@ -66,7 +66,7 @@ def _prompt_quote_spans(question: str) -> list[str]:
     spans.extend(_EVAL_SPAN.findall(question))
     spans.extend(
         token
-        for token in question.split()
+        for token in _EVAL_SPAN.sub(" ", question).split()
         if re.search(r"\d", token) and not _MOVE_NUMBER.fullmatch(token)
     )
     return sorted(set(spans), key=len, reverse=True)
