@@ -23,6 +23,9 @@ The site is static: it cannot run the analyst, contact a model or download games
 | [Portfolio](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) | Root [PORTFOLIO.md](../PORTFOLIO.md) | Live-link pills, architecture stages, feature timeline rail, and topic cards |
 | [Analyze games](https://jfkbot.github.io/chess-analytics-lab/import-games.html) | [Local PGN guide](GAME_IMPORT.md), [import contract](../contracts/imported_games.json), authored fixtures | Local worker replay, explicit provider/player selection, bounded reference coverage and summary download |
 
+The capability map and dated timeline are maintained in [FEATURES.md](FEATURES.md).
+The homepage links to that guide; it is not a generated Pages source.
+
 The [original full comparison report](https://jfkbot.github.io/chess-analytics-lab/reports/decisions-routing-comparison.html)
 is copied byte-for-byte from its tracked report, rather than rewritten. Historical
 Jev repetitions remain separate runs. Fresh Decisions questions have no matching
