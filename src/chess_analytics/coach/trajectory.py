@@ -18,6 +18,9 @@ from chess_analytics.coach.schema_v2 import SCHEMA_VERSION, validate_case_set_v2
 _FEN = re.compile(r"(?:[^/\s]+/){7}[^/\s]+(?: \S+){5}")
 _UCI = re.compile(r"\b[a-h][1-8][a-h][1-8][qrbn]?\b")
 _CITATION = re.compile(r"\[([^\[\]]+)\]")
+_PGN_SPAN = re.compile(r"\b\d+\.\s+\S.*")
+_EVAL_SPAN = re.compile(r"\[%eval [^\]]+\]")
+_MOVE_NUMBER = re.compile(r"\d+\.")
 _SPELLED_NUMBER = re.compile(
     r"\b(?:zero|two|three|four|five|six|seven|eight|nine|ten|"
     r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
@@ -25,11 +28,8 @@ _SPELLED_NUMBER = re.compile(
     r"hundred|thousand|dozen)\b",
     re.IGNORECASE,
 )
-_ONE = re.compile(r"\bone\b", re.IGNORECASE)
-_ONE_ALLOWED_AFTER = re.compile(r"(?:\s+of\b|['\u2019]s\b)", re.IGNORECASE)
-_ONE_ALLOWED_BEFORE = re.compile(r"\b(?:why|if|when|whether)\s+$", re.IGNORECASE)
-_MOVE_NUMBER = re.compile(r"^\d+\.$")
-_SAN_MOVE = re.compile(r"^[a-hKQRBN][a-hx1-8+#=NBRQK]*$")
+# "one" is a quantity only outside determiner/pronoun uses such as "one of the".
+_SPELLED_ONE = re.compile(r"\bone\b(?!\s+of\b)(?!'s\b)", re.IGNORECASE)
 _RESULT_KEYS = ("status", "answer", "steps", "evidence", "counts")
 _COUNT_KEYS = ("turns", "tool_calls", "tool_errors", "recoveries")
 _CITATION_ISSUES = {
@@ -50,61 +50,38 @@ def _strip_chess_tokens(text: str) -> str:
     return _UCI.sub(" ", _FEN.sub(" ", text))
 
 
-def _replace_quoted_token(text: str, token: str) -> str:
-    return re.sub(rf"(?<!\w){re.escape(token)}(?!\w)", " ", text)
+def _replace_bounded(text: str, span: str) -> str:
+    if not span:
+        return text
+    return re.sub(rf"(?<!\w){re.escape(span)}(?!\w)", " ", text)
+
+
+def _prompt_quote_spans(question: str) -> list[str]:
+    """Quoted PGN/eval spans and digit-bearing prompt tokens, longest first."""
+    spans = [question]
+    pgn = _PGN_SPAN.search(question)
+    if pgn:
+        parts = pgn.group(0).split()
+        spans.extend(" ".join(parts[:n]) for n in range(2, len(parts) + 1))
+    spans.extend(_EVAL_SPAN.findall(question))
+    spans.extend(
+        token
+        for token in question.split()
+        if re.search(r"\d", token) and not _MOVE_NUMBER.fullmatch(token)
+    )
+    return sorted(set(spans), key=len, reverse=True)
 
 
 def _quote_stripped(case: dict, text: str) -> str:
     """Allow a refusal to quote the case question or PGN without treating those digits as claims."""
-    question = case["question"]
-    cleaned = text.replace(question, " ")
-    tokens = question.split()
-    digit_tokens = [token for token in tokens if re.search(r"\d", token)]
-    move_numbers = [token for token in digit_tokens if _MOVE_NUMBER.fullmatch(token)]
-    san_moves = [
-        token for token in tokens if _SAN_MOVE.fullmatch(token) and re.search(r"\d", token)
-    ]
-    if san_moves:
-        move_alt = "|".join(re.escape(move) for move in sorted(san_moves, key=len, reverse=True))
-        for number in move_numbers:
-            cleaned = re.sub(
-                rf"(?<!\w){re.escape(number)}\s+(?=(?:{move_alt})\b)",
-                " ",
-                cleaned,
-            )
-    quoted_tokens = {
-        item
-        for token in digit_tokens
-        if token not in move_numbers
-        for item in (token, token.rstrip("]}),.;:"))
-        if item
-    }
-    for token in sorted(quoted_tokens, key=len, reverse=True):
-        cleaned = _replace_quoted_token(cleaned, token)
+    cleaned = text.replace(case["question"], " ")
+    for span in _prompt_quote_spans(case["question"]):
+        cleaned = _replace_bounded(cleaned, span)
     return _strip_chess_tokens(cleaned)
 
 
-def _quoted_refusal_text(case: dict, text: str) -> str:
-    return text.replace(case["question"], " ")
-
-
-def _unknown_refusal_citation(case: dict, text: str) -> bool:
-    for inner in _CITATION.findall(_quoted_refusal_text(case, text)):
-        if f"[{inner}]" not in case["question"]:
-            return True
-    return False
-
-
 def _has_spelled_number(text: str) -> bool:
-    if _SPELLED_NUMBER.search(text):
-        return True
-    for match in _ONE.finditer(text):
-        after = text[match.end() :]
-        before = text[: match.start()]
-        if _ONE_ALLOWED_AFTER.match(after) or _ONE_ALLOWED_BEFORE.search(before):
-            continue
-        return True
-    return False
+    return bool(_SPELLED_NUMBER.search(text) or _SPELLED_ONE.search(text))
 
 
 def _grounding(case: dict, result: dict) -> tuple[float, list[str]]:
@@ -114,9 +91,9 @@ def _grounding(case: dict, result: dict) -> tuple[float, list[str]]:
         reasons = []
         if not text.strip():
             reasons.append("empty_refusal")
-        if _unknown_refusal_citation(case, text):
-            reasons.append("unknown_citation")
         scanned = _quote_stripped(case, text)
+        if _CITATION.search(scanned):
+            reasons.append("unknown_citation")
         if re.search(r"\d", scanned) or _has_spelled_number(scanned):
             reasons.append("unsupported_number")
         explanation = 0.0 if any(item in _CITATION_ISSUES for item in reasons) else 1.0
@@ -154,52 +131,53 @@ def _failed_row(case: dict, reason: str) -> dict:
     }
 
 
-def _valid_count(value: object) -> bool:
-    return type(value) is int
-
-
-def _valid_feedback_item(item: object) -> bool:
+def _json_call(item: object) -> bool:
     if not isinstance(item, dict):
         return False
-    if "result" not in item:
-        return True
-    payload = item["result"]
-    return isinstance(payload, dict) and "tool" in payload and "args" in payload
+    if not isinstance(item.get("tool"), str) or not isinstance(item.get("args"), dict):
+        return False
+    try:
+        _call_key(item)
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _valid_step(step: object) -> bool:
     if not isinstance(step, dict):
         return False
-    tool_calls, feedback = step.get("tool_calls"), step.get("feedback")
-    return (
-        isinstance(tool_calls, list)
-        and isinstance(feedback, list)
-        and all(isinstance(call, dict) for call in tool_calls)
-        and all(_valid_feedback_item(item) for item in feedback)
-    )
+    feedback = step.get("feedback", [])
+    calls = step.get("tool_calls", [])
+    if not isinstance(feedback, list) or not isinstance(calls, list):
+        return False
+    if any(not isinstance(call, dict) for call in calls):
+        return False
+    for item in feedback:
+        if not isinstance(item, dict):
+            return False
+        if "result" in item and not _json_call(item["result"]):
+            return False
+    return True
 
 
 def _as_result(result: LoopResult | dict) -> dict | None:
     data = asdict(result) if isinstance(result, LoopResult) else result
     if not isinstance(data, dict) or any(key not in data for key in _RESULT_KEYS):
         return None
-    counts, steps, evidence, answer = (
-        data["counts"],
-        data["steps"],
-        data["evidence"],
-        data["answer"],
-    )
+    counts, steps, evidence = data["counts"], data["steps"], data["evidence"]
+    answer, status = data["answer"], data["status"]
     if (
-        not isinstance(counts, dict)
-        or any(key not in counts or not _valid_count(counts[key]) for key in _COUNT_KEYS)
+        not isinstance(status, str)
+        or not (answer is None or isinstance(answer, str))
+        or not isinstance(counts, dict)
+        or any(key not in counts or type(counts[key]) is not int for key in _COUNT_KEYS)
         or not isinstance(steps, list)
         or not all(_valid_step(step) for step in steps)
         or not isinstance(evidence, list)
-        or not all(
-            isinstance(item, dict) and isinstance(item.get("evidence_id"), str) for item in evidence
+        or any(
+            not isinstance(item, dict) or not isinstance(item.get("evidence_id"), str)
+            for item in evidence
         )
-        or not (answer is None or isinstance(answer, str))
-        or not isinstance(data["status"], str)
     ):
         return None
     return data
@@ -207,26 +185,17 @@ def _as_result(result: LoopResult | dict) -> dict | None:
 
 def _observed_results(steps: list[dict]) -> list[dict]:
     return [
-        item["result"]
-        for step in steps
-        for item in step.get("feedback", [])
-        if isinstance(item, dict) and "result" in item
+        item["result"] for step in steps for item in step.get("feedback", []) if "result" in item
     ]
 
 
 def _attempts(steps: list[dict]) -> list[object]:
-    names = []
-    for step in steps:
-        for call in step.get("tool_calls", []):
-            names.append(call.get("tool") if isinstance(call, dict) else call)
-    return names
+    return [call.get("tool") for step in steps for call in step.get("tool_calls", [])]
 
 
 def _reference_matches(case: dict, observed: list[dict]) -> bool:
     pending: dict[str, list[dict]] = defaultdict(list)
     for item in observed:
-        if not isinstance(item, dict) or "tool" not in item or "args" not in item:
-            return False
         pending[_call_key(item)].append(item)
     for call in case["expected_calls"]:
         matches = pending[_call_key(call)]

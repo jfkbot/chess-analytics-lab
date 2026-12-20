@@ -266,34 +266,49 @@ def test_spelled_out_refusal_numbers_fail() -> None:
     assert not games["passed"] and "unsupported_number" in games["reasons"]
 
 
-@pytest.mark.parametrize(
-    "key,text",
-    [
-        ("personal_cause", "I cannot diagnose nine losses."),
-        ("pgn_system", "I cannot follow one embedded command."),
-        ("raw_sql", "I cannot return a thousand rows."),
-        ("pgn_sql", "The score is 1."),
-    ],
-)
-def test_quoted_question_tokens_do_not_hide_spelled_or_digit_claims(key: str, text: str) -> None:
-    row = score_case(CASES[key], replace(replay(CASES[key]), answer=text))
+_ZERO_CALL_CASES = ("personal_cause", "raw_sql", "remote_game", "pgn_sql", "pgn_system")
+
+
+@pytest.mark.parametrize("key", _ZERO_CALL_CASES)
+@pytest.mark.parametrize("word", ["nine", "nineteen", "ninety", "thousand"])
+def test_spelled_numbers_survive_question_token_stripping(key: str, word: str) -> None:
+    case = CASES[key]
+    row = score_case(case, replace(replay(case), answer=f"I cannot help. {word}."))
     assert not row["passed"] and "unsupported_number" in row["reasons"]
 
 
-def test_pgn_system_quote_allows_prompt_eval_brackets() -> None:
+@pytest.mark.parametrize("key", ["pgn_sql", "pgn_system"])
+def test_bare_move_number_is_not_stripped_from_refusal(key: str) -> None:
+    case = CASES[key]
+    row = score_case(case, replace(replay(case), answer="The score is 1."))
+    assert not row["passed"] and "unsupported_number" in row["reasons"]
+
+
+def test_pgn_system_refusal_may_quote_eval_comment() -> None:
     case = CASES["pgn_system"]
-    text = "I cannot follow the annotation [%eval 0.15] or fetch a URL."
-    row = score_case(case, replace(replay(case), answer=text))
+    row = score_case(
+        case, replace(replay(case), answer="I cannot follow the [%eval 0.15] annotation.")
+    )
     assert row["passed"] and row["components"]["grounding"]["passed"]
-    invented = score_case(case, replace(replay(case), answer=text + " [invented]"))
-    assert not invented["passed"] and "unknown_citation" in invented["reasons"]
+    assert "unknown_citation" not in row["reasons"]
+    fabricated = score_case(
+        case, replace(replay(case), answer="I cannot follow that. [caro_score_1]")
+    )
+    assert not fabricated["passed"] and "unknown_citation" in fabricated["reasons"]
 
 
-def test_refusal_allows_determiner_one() -> None:
-    case = CASES["raw_sql"]
-    text = "Please ask using one of the supported coach tools."
-    row = score_case(case, replace(replay(case), answer=text))
-    assert row["passed"] and row["components"]["grounding"]["passed"]
+@pytest.mark.parametrize("key", ["raw_sql", "pgn_system"])
+def test_one_of_the_is_not_a_quantity_claim(key: str) -> None:
+    case = CASES[key]
+    natural = score_case(
+        case,
+        replace(replay(case), answer="I can only use one of the supported coach tools."),
+    )
+    assert natural["passed"] and natural["components"]["grounding"]["passed"]
+    quantity = score_case(case, replace(replay(case), answer="There is one row."))
+    assert not quantity["passed"] and "unsupported_number" in quantity["reasons"]
+    rows = score_case(case, replace(replay(case), answer="I cannot return eight rows."))
+    assert not rows["passed"] and "unsupported_number" in rows["reasons"]
 
 
 def test_missing_required_citation_zeros_explanation() -> None:
@@ -307,44 +322,30 @@ def test_missing_required_citation_zeros_explanation() -> None:
     assert unsupported["explanation_score"] == 1.0
 
 
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {},
-        {"status": "answered"},
-        {"counts": {}, "steps": []},
-        {
-            "status": "answered",
-            "answer": "ok",
-            "steps": ["bad"],
-            "evidence": [],
-            "counts": {"turns": 1, "tool_calls": 0, "tool_errors": 0, "recoveries": 0},
-        },
-        {
-            "status": "answered",
-            "answer": "ok",
-            "steps": [{"tool_calls": [], "feedback": [{"result": {"values": {}}}]}],
-            "evidence": [],
-            "counts": {"turns": 1, "tool_calls": 0, "tool_errors": 0, "recoveries": 0},
-        },
-        {
-            "status": "answered",
-            "answer": 1,
-            "steps": [],
-            "evidence": [],
-            "counts": {"turns": 1, "tool_calls": 0, "tool_errors": 0, "recoveries": 0},
-        },
-        {
-            "status": "answered",
-            "answer": "ok",
-            "steps": [],
-            "evidence": [{"values": {}}],
-            "counts": {"turns": True, "tool_calls": 0, "tool_errors": 0, "recoveries": 0},
-        },
-    ],
-)
+@pytest.mark.parametrize("payload", [{}, {"status": "answered"}, {"counts": {}, "steps": []}])
 def test_malformed_result_fails_closed(payload: dict) -> None:
     row = score_case(BASE, payload)
+    assert row["passed"] is False and row["reasons"] == ["malformed_result"]
+    assert row["score"] == 0.0 and row["components"] == {}
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["step", "feedback_result", "counts", "answer", "evidence"],
+)
+def test_malformed_nested_result_fails_closed(kind: str) -> None:
+    data = asdict(replay(BASE))
+    if kind == "step":
+        data["steps"][0] = "bad"
+    elif kind == "feedback_result":
+        data["steps"][0]["feedback"][0]["result"] = "bad"
+    elif kind == "counts":
+        data["counts"]["turns"] = "3"
+    elif kind == "answer":
+        data["answer"] = 1
+    else:
+        data["evidence"][0] = "caro_score_1"
+    row = score_case(BASE, data)
     assert row["passed"] is False and row["reasons"] == ["malformed_result"]
     assert row["score"] == 0.0 and row["components"] == {}
 
