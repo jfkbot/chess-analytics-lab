@@ -32,7 +32,11 @@ def check_workflow(text):
     assert '"$COACH_ACKNOWLEDGE" != "true"' in dry["run"] and "--dry-run" in dry["run"]
     assert "scripts/run_coach_live_eval.py" in run["run"]
     assert '--max-run-usd "$COACH_MAX_RUN_USD"' in run["run"]
+    assert "--mode live" in run["run"]
+    assert "--acknowledge-personal-account" in run["run"]
     assert "--output-dir work/coach-eval" in run["run"]
+    assert "CHESSLAB_XAI_API_KEY is empty" in run["run"]
+    assert "CHESSLAB_OPENAI_API_KEY is empty" in run["run"]
     assert upload["uses"].startswith("actions/upload-artifact@") and upload["if"] == "always()"
     assert upload["with"]["path"] == "work/coach-eval/" and upload["with"]["if-no-files-found"]
 

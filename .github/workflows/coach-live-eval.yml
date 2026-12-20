@@ -69,6 +69,25 @@ jobs:
           CHESSLAB_XAI_API_KEY: "${{ inputs.model == 'grok-4.7' && secrets.CHESSLAB_XAI_API_KEY || '' }}"
         run: |
           set -euo pipefail
+          if [ "$COACH_MODEL" = "grok-4.7" ]; then
+            if [ -n "${CHESSLAB_OPENAI_API_KEY}" ]; then
+              echo "Refusing a grok-4.7 run while CHESSLAB_OPENAI_API_KEY is set." >&2
+              exit 1
+            fi
+            if [ -z "${CHESSLAB_XAI_API_KEY}" ]; then
+              echo "CHESSLAB_XAI_API_KEY is empty. Add it as a secret on the live-eval environment." >&2
+              exit 1
+            fi
+          else
+            if [ -n "${CHESSLAB_XAI_API_KEY}" ]; then
+              echo "Refusing an OpenAI run while CHESSLAB_XAI_API_KEY is set." >&2
+              exit 1
+            fi
+            if [ -z "${CHESSLAB_OPENAI_API_KEY}" ]; then
+              echo "CHESSLAB_OPENAI_API_KEY is empty. Add it as a secret on the live-eval environment." >&2
+              exit 1
+            fi
+          fi
           uv run --locked --no-editable python scripts/run_coach_live_eval.py \
             --mode live --model "$COACH_MODEL" --max-run-usd "$COACH_MAX_RUN_USD" \
             --acknowledge-personal-account --output-dir work/coach-eval --run-id "$GITHUB_RUN_ID"

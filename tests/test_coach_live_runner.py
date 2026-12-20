@@ -206,9 +206,13 @@ def test_cli(tmp_path, capsys):
     artifacts(tmp_path, json.loads(receipt.read_bytes()))
 
 
-def test_cli_live_is_disabled_after_checks(tmp_path, capsys):
+def test_cli_live_refuses_without_acknowledgement_or_key(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("CHESSLAB_OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("CHESSLAB_XAI_API_KEY", raising=False)
     args = ["--mode", "live", "--max-run-usd", "5", "--output-dir", str(tmp_path)]
     assert CLI(args) != 0 and "acknowledgement" in capsys.readouterr().err
     assert CLI([*args, "--acknowledge-personal-account"]) != 0
-    assert "live coach transport not enabled in this slice" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "explicit personal API key is absent" in err
+    assert "live coach transport not enabled in this slice" not in err
     assert not list(tmp_path.iterdir())

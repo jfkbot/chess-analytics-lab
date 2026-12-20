@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import re
 import subprocess
 import uuid
@@ -13,8 +14,14 @@ from pathlib import Path
 from typing import Any
 
 from chess_analytics.analyst.live_runner import recorded_rates
-from chess_analytics.analyst.model_catalog import REASONING_RESERVE_TOKENS, prompt_token_ceiling
+from chess_analytics.analyst.model_catalog import (
+    GROK_MODEL_ID,
+    REASONING_RESERVE_TOKENS,
+    XAI_KEY_ENV,
+    prompt_token_ceiling,
+)
 from chess_analytics.analyst.preflight import DEFAULT_MAX_OUTPUT_TOKENS
+from chess_analytics.analyst.pricing import KEY_ENV
 from chess_analytics.coach.budget import FIRST_LIVE_COACH_CAP_USD, FIRST_LIVE_COACH_MODEL
 from chess_analytics.coach.loop import LoopResult, run_coach_loop
 from chess_analytics.coach.loop_instructions import (
@@ -23,6 +30,7 @@ from chess_analytics.coach.loop_instructions import (
 )
 from chess_analytics.coach.tools import CoachTools
 from chess_analytics.coach.transport import ModelTransport, TurnRequest, TurnResponse
+from chess_analytics.coach_live_transport import live_coach_factory, require_live_key
 from chess_analytics.common import digest, hash_json
 from chess_analytics.trace import DeterministicIdGenerator, TraceWriter, write_trace_jsonl
 
@@ -33,6 +41,7 @@ _SECRET = re.compile(
 )
 _UNSAFE_KEY = re.compile(r"auth|token|cookie|private|passwd|pwd", re.I)
 _TOKENS = ("input_tokens", "output_tokens")
+_CACHED = "cached_tokens"
 
 
 def _scrub(value: Any) -> Any:
@@ -47,6 +56,15 @@ def _scrub(value: Any) -> Any:
     if isinstance(value, (list, tuple)):
         return [_scrub(v) for v in value]
     return value
+
+
+def _redact_error(exc: BaseException) -> str:
+    message = f"{type(exc).__name__}: {exc}"
+    for name in (KEY_ENV, XAI_KEY_ENV):
+        key = os.environ.get(name)
+        if key:
+            message = message.replace(key, "[redacted]")
+    return message
 
 
 def _git_sha(repo: Path) -> str | None:
@@ -108,13 +126,17 @@ class _Budget:
             self.held = max(Decimal(0), reserve - cost)
             self.stopped = True
         self.stopped |= self.spent >= self.cap
-        return {
+        charged = {
             **tokens,
             "cost_usd": float(cost),
             "usage_missing": int(not valid),
             "reserved_usd": float(reserve),
             "remaining_usd": self.remaining,
         }
+        cached = usage.get(_CACHED)
+        if type(cached) is int and cached >= 0:
+            charged[_CACHED] = cached
+        return charged
 
 
 @dataclass
@@ -139,6 +161,7 @@ class _MeteredTransport:
         with self.writer.span("coach.turn", "llm") as span:
             span.attributes = {
                 "case.id": self.case_id,
+                "gen_ai.system": "xai" if self.budget.model == GROK_MODEL_ID else "openai",
                 "gen_ai.request.model": self.budget.model,
                 "turn": len(self.turns) + 1,
                 "gen_ai.usage.input_tokens": 0,
@@ -149,6 +172,8 @@ class _MeteredTransport:
             turn = self.budget.charge(response.usage, reserve)
             self.turns.append(turn)
             span.attributes.update({f"gen_ai.usage.{k}": turn[k] for k in _TOKENS})
+            if _CACHED in turn:
+                span.attributes["cached_input_tokens"] = turn[_CACHED]
             span.attributes["cost_usd"] = turn["cost_usd"]
         if self.budget.stopped and response.tool_calls:
             raise _BudgetStopError
@@ -190,6 +215,9 @@ def _case(meter: _MeteredTransport, question, tools, loop_runner, scorer):
                 row.update(status="failed", error="replay_exhausted")
             elif meter.turns:
                 row["status"] = "budget_exhausted"
+        except Exception as exc:
+            counts = meter.trace_tools(meter.history)
+            row.update(status="failed", error=_scrub(_redact_error(exc)))
         else:
             meter.trace_tools(result.steps)
             counts = result.counts
@@ -285,8 +313,10 @@ def run_coach_eval(
         }
     if transport_factory is None:
         if mode == "live":
-            raise ValueError("live coach transport not enabled in this slice")
-        raise ValueError("transport_factory required")
+            require_live_key(model)
+            transport_factory = live_coach_factory(model)
+        else:
+            raise ValueError("transport_factory required")
     writer = (
         TraceWriter(DeterministicIdGenerator(run_id + seed), clock=lambda: 0)
         if deterministic

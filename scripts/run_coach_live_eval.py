@@ -1,4 +1,4 @@
-"""Run coach replay or fixture cases, or quote a proposed live evaluation."""
+"""Run coach replay, fixture, or live cases, or quote a proposed live evaluation."""
 
 import argparse
 import json
@@ -53,6 +53,7 @@ def main(argv: list[str] | None = None) -> int:
                 return ReplayTransport(replay[case["id"]])
         elif args.replay:
             raise ValueError("cannot label replay turns as live")
+        # Live mode leaves factory unset so the runner installs the provider transport.
         result = run_coach_eval(
             ROOT,
             cases,
@@ -72,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(args.output_dir / f"coach-eval-receipt-{result['run_id']}.json")
         return 0
-    except (ValueError, OSError, KeyError, TypeError) as exc:
+    except (ValueError, OSError, KeyError, TypeError, RuntimeError) as exc:
         print(f"coach eval: {exc}", file=sys.stderr)
         return 1
 
