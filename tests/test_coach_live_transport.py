@@ -426,6 +426,36 @@ def test_cli_live_selects_coach_live_backend(tmp_path, monkeypatch):
     assert seen["call"][0] == "query_metric"
 
 
+def test_cli_live_missing_project_fails_before_http(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("CHESSLAB_XAI_API_KEY", KEY)
+    monkeypatch.delenv("CHESSLAB_OPENAI_API_KEY", raising=False)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("provider HTTP started before the live project was opened")
+
+    monkeypatch.setattr("urllib.request.urlopen", forbidden)
+    cases = tmp_path / "cases.json"
+    cases.write_text(json.dumps(FIXTURE["cases"][:1]))
+    code = CLI(
+        [
+            "--mode",
+            "live",
+            "--cases",
+            str(cases),
+            "--project",
+            str(tmp_path / "missing-project"),
+            "--max-run-usd",
+            "5",
+            "--acknowledge-personal-account",
+            "--output-dir",
+            str(tmp_path / "reports/coach"),
+        ]
+    )
+    assert code != 0
+    assert "coach eval:" in capsys.readouterr().err
+    assert not (tmp_path / "reports").exists()
+
+
 class _UrlResponse(BytesIO):
     def __enter__(self):
         return self

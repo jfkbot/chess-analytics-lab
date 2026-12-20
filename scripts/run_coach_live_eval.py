@@ -11,20 +11,7 @@ from chess_analytics.coach import CoachTools, RecordedToolBackend
 from chess_analytics.coach.budget import FIRST_LIVE_COACH_MODEL
 from chess_analytics.coach.transport import ReplayTransport
 from chess_analytics.coach_live_runner import run_coach_eval
-
-
-class _LazyLiveBackend:
-    """Open the warehouse backend only when a live tool actually runs."""
-
-    def __init__(self, project: Path):
-        self._project = project
-        self._inner = None
-
-    def execute(self, name: str, args: dict) -> dict:
-        if self._inner is None:
-            self._inner = coach_backends.CoachLiveBackend(self._project)
-        return self._inner.execute(name, args)
-
+from chess_analytics.coach_live_transport import require_live_key
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/coach_offline.json"
@@ -57,7 +44,10 @@ def _tools(args, backend: str):
     if backend == "live":
         if args.mode != "live":
             raise ValueError("live tool backend requires --mode live")
-        return CoachTools(_LazyLiveBackend(_project(args)))
+        if not args.acknowledge_personal_account:
+            raise ValueError("personal-account acknowledgement required")
+        require_live_key(args.model)
+        return CoachTools(coach_backends.CoachLiveBackend(_project(args)))
     return CoachTools(RecordedToolBackend(_items(args.recordings, "recordings")))
 
 
