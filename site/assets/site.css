@@ -2153,8 +2153,7 @@ body.page-portfolio {
   position: absolute;
   top: 14px;
   bottom: 14px;
-  /* Padding-edge origin sits inside the 3px li border; 30px centers the rail. */
-  left: 30px;
+  left: 32px;
   width: 2px;
   background: var(--line);
 }
@@ -2365,7 +2364,7 @@ body.page-portfolio {
     padding: 14px 14px 14px 40px;
   }
   .portfolio-timeline-rail::before {
-    left: 26px;
+    left: 28px;
   }
   .portfolio-timeline-rail li::before {
     left: 12px;
