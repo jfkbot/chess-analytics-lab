@@ -251,5 +251,14 @@ def test_instructions_hash() -> None:
     assert loop_instructions_sha256() == instructions_sha256(COACH_LOOP_INSTRUCTIONS)
     assert loop_instructions_sha256() != instructions_sha256()
     assert loop_instructions_sha256() == (
-        "cc422171c7ad06c942e7bd0677056da713170e464ca405886a53700179e48321"
+        "55e2fc5a4bec5df530a8c7116d2df95296b48e0701eb6793b8f05fb7df184747"
     )
+    for tool in (
+        "query_metric",
+        "compare_openings",
+        "analyze_clock_pressure",
+        "evaluate_position",
+        "compare_candidate_moves",
+        "predict_human_moves",
+    ):
+        assert tool in COACH_LOOP_INSTRUCTIONS
