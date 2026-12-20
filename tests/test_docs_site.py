@@ -80,7 +80,7 @@ def test_header_uses_desktop_rows_tablet_grids_and_swipeable_phone_rows():
     assert "flex-wrap: nowrap" in phone
     assert "display: grid" in tablet and "border: 1px solid var(--line)" in tablet
     assert re.search(r"\.nav-primary\s*{[^}]*repeat\(5, minmax\(0, 1fr\)\)", tablet)
-    assert re.search(r"\.nav-lab nav\s*{[^}]*repeat\(8, minmax\(0, 1fr\)\)", tablet)
+    assert re.search(r"\.nav-lab nav\s*{[^}]*repeat\(5, minmax\(0, 1fr\)\)", tablet)
     assert ".cards.preview-cards" in css
     assert "grid-template-columns: minmax(0, 1fr);" in css
     assert "Analyze games" in (ROOT / "scripts/build_docs_site.py").read_text()
@@ -233,7 +233,7 @@ def built_site(tmp_path_factory):
 
 def test_site_publishes_guides(built_site):
     output, result = built_site
-    assert len(result["pages"]) == 11
+    assert len(result["pages"]) == 12
     assert "portfolio.html" in result["pages"]
     assert "dashboard.html" in result["pages"]
     sources = result["sources"]
@@ -296,6 +296,7 @@ def test_site_publishes_guides(built_site):
         ("AI comparison", "comparison.html"),
         ("Opening learning", "opening-learning.html"),
         ("Live eval", "live-eval.html"),
+        ("Trace explorer", "trace-explorer.html"),
         ("Portfolio", "portfolio.html"),
     )
     descriptions = set()
@@ -766,6 +767,75 @@ def test_import_page_has_bounded_checked_reference_and_local_runtime(built_site)
         ROOT / "tests/fixtures/imports/authored-games.pgn"
     ).read_bytes()
     assert "local_user_opening_analysis" in (output / "metrics.html").read_text()
+
+
+def test_trace_explorer_publishes_fixture_traces(built_site):
+    output, manifest = built_site
+    page = (output / "trace-explorer.html").read_text()
+    assert '<a href="trace-explorer.html" aria-current="page">Trace explorer</a>' in page
+    assert "trace-explorer.html" in (output / "sitemap.xml").read_text()
+    paths = sorted((ROOT / "tests/fixtures/traces").glob("*.jsonl"))
+    assert len(paths) == 2
+    for path in paths:
+        records = [json.loads(line) for line in path.read_text().splitlines()]
+        trace_id = records[0]["trace_id"]
+        assert f'href="#trace-{trace_id}"' in page and f'id="trace-{trace_id}"' in page
+        assert trace_id[:8] in page and path.name in page and records[0]["name"] in page
+        assert manifest["sources"][path.relative_to(ROOT).as_posix()] == site.digest(
+            path.read_bytes()
+        )
+    assert 'aria-label="Choose a trace"' in page
+    assert '<label>Status <select name="status">' in page
+    assert '<label>Kind <select name="kind">' in page and 'aria-live="polite"' in page
+    assert page.count('class="trace-row"') == page.count('class="trace-inspector"') == 29
+    assert page.count('style="--depth: 0"') == 4
+    assert page.count('style="--depth: 1"') == 25
+    for kind in ("agent", "llm", "tool", "eval"):
+        assert f'<span class="badge">{kind}</span>' in page
+    assert '<span class="badge trace-ok">ok</span>' in page
+    assert '<span class="badge trace-error">error</span>' in page
+    assert 'data-status="error" data-kind="tool"' in page
+    assert "1db848e1516f9215" in page and "DuckDB query exceeded the fixture timeout" in page
+    assert "evidence_id" in page and "tool.name" in page and "No events." in page
+
+
+def test_trace_explorer_build_is_deterministic(built_site, tmp_path):
+    first, _ = built_site
+    second = tmp_path / "second"
+    site.build(ROOT, second)
+    for name in ("trace-explorer.html", "site-build.json"):
+        assert (first / name).read_bytes() == (second / name).read_bytes()
+
+
+def test_trace_explorer_empty_sources(tmp_path):
+    page, paths = site.trace_explorer(tmp_path)
+    assert "No traces to display." in page and paths == []
+    source = tmp_path / "reports/coach/traces/empty.jsonl"
+    source.parent.mkdir(parents=True)
+    source.touch()
+    page, paths = site.trace_explorer(tmp_path)
+    assert "No traces to display." in page and "No spans recorded in" in page
+    assert paths == [source]
+
+
+def test_trace_explorer_prefers_reports_and_escapes_span_fields(tmp_path):
+    fixture = ROOT / "tests/fixtures/traces/coach_sample_a.jsonl"
+    fallback = tmp_path / fixture.relative_to(ROOT)
+    fallback.parent.mkdir(parents=True)
+    shutil.copy2(fixture, fallback)
+    report = tmp_path / "reports/coach/traces/report.jsonl"
+    report.parent.mkdir(parents=True)
+    record = json.loads(fixture.read_text().splitlines()[0])
+    record.update(name="<b>span</b>", start_ms=0, end_ms=0)
+    record["events"] = [{"name": "<b>event</b>", "timestamp_ms": 0, "attributes": {"z": "<b>"}}]
+    report.write_text(json.dumps(record) + "\n")
+    page, paths = site.trace_explorer(tmp_path)
+    assert paths == [report] and fixture.name not in page
+    assert "&lt;b&gt;span&lt;/b&gt;" in page and "&lt;b&gt;event&lt;/b&gt;" in page
+    assert "&#34;&lt;b&gt;&#34;" in page and "width: 0.000000%" in page
+    report.write_text("{}\n")
+    with pytest.raises(ValueError, match=r"Invalid trace source .*report\.jsonl: line 1:"):
+        site.trace_explorer(tmp_path)
 
 
 def test_import_publication_rejects_changed_vendor(tmp_path):

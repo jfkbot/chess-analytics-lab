@@ -8,7 +8,9 @@ import json
 import re
 import shutil
 import subprocess
+from collections import defaultdict
 from decimal import Decimal
+from functools import partial
 from html.parser import HTMLParser
 from itertools import pairwise
 from pathlib import Path
@@ -21,6 +23,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from chess_analytics.dashboard_export import CUBE, EXTRACT, export_dashboard
 from chess_analytics.eval_report import build_page, discover_receipts, load_cases
+from chess_analytics.trace import Span, read_trace_jsonl, summarize_trace, validate_trace
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 ENV = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=False, undefined=StrictUndefined)
@@ -100,6 +103,7 @@ LAB_NAV = (
     ("AI comparison", "comparison.html"),
     ("Opening learning", "opening-learning.html"),
     ("Live eval", "live-eval.html"),
+    ("Trace explorer", "trace-explorer.html"),
     ("Portfolio", "portfolio.html"),
 )
 
@@ -1131,6 +1135,92 @@ def live_eval(repo):
     return view.title, view.description, body
 
 
+def trace_sources(repo: Path) -> list[Path]:
+    for directory in ("reports/coach/traces", "tests/fixtures/traces"):
+        paths = sorted(path for path in (repo / directory).glob("*.jsonl") if path.is_file())
+        if paths:
+            return paths
+    return []
+
+
+def trace_waterfall(spans: list[Span], elapsed: int | float):
+    children: dict[str | None, list[Span]] = defaultdict(list)
+    for span in sorted(spans, key=lambda span: (span.start_ms, span.span_id)):
+        children[span.parent_span_id].append(span)
+    start = min(span.start_ms for span in spans)
+    pending = [(span, 0) for span in reversed(children[None])]
+    while pending:
+        span, depth = pending.pop()
+        duration = span.end_ms - span.start_ms
+        offset = (span.start_ms - start) / elapsed * 100 if elapsed else 0
+        width = duration / elapsed * 100 if elapsed else 0
+        yield span, depth, f"{duration:.9g}", f"{offset:.6f}%", f"{width:.6f}%"
+        pending.extend((child, depth + 1) for child in reversed(children[span.span_id]))
+
+
+def trace_explorer(repo: Path) -> tuple[str, list[Path]]:
+    sources = trace_sources(repo)
+    groups: dict[str, list[Span]] = defaultdict(list)
+    files: dict[str, list[Path]] = defaultdict(list)
+    empty = []
+    root = repo.resolve()
+    for path in sources:
+        relative = path.relative_to(repo)
+        if path.resolve() != root / relative:
+            raise ValueError(f"Refusing symlink trace source: {relative}")
+        try:
+            spans = read_trace_jsonl(path)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"Invalid trace source {relative}: {exc}") from exc
+        if not spans:
+            empty.append(relative)
+            continue
+        trace_id = spans[0].trace_id
+        groups[trace_id].extend(spans)
+        files[trace_id].append(relative)
+
+    traces = []
+    for trace_id, spans in groups.items():
+        if len(files[trace_id]) > 1:
+            try:
+                validate_trace(spans)
+            except ValueError as exc:
+                names = ", ".join(map(str, files[trace_id]))
+                raise ValueError(f"Invalid trace {trace_id} in {names}: {exc}") from exc
+        summary = summarize_trace(spans)
+        totals = summary["overall"]
+        models = {
+            model
+            for span in spans
+            if isinstance(model := span.attributes.get("model.label"), str) and model.strip()
+        }
+        traces.append(
+            dict(
+                id=trace_id,
+                model=", ".join(sorted(models)) or "Unlabelled model",
+                sources=files[trace_id],
+                cases=summary["cases"],
+                stats=(
+                    ("Spans", totals["span_count"]),
+                    ("Elapsed", f"{totals['total_ms']:.9g} ms"),
+                    ("LLM calls", sum(span.kind == "llm" for span in spans)),
+                    ("Tool calls", totals["tool_calls"]),
+                    ("Input tokens", totals["input_tokens"]),
+                    ("Output tokens", totals["output_tokens"]),
+                    ("Cost (USD)", f"${totals['cost_usd']:.9g}"),
+                    ("Errors", totals["error_count"]),
+                ),
+                rows=trace_waterfall(spans, totals["total_ms"]),
+            )
+        )
+    return render(
+        "trace_explorer.html.j2",
+        traces=traces,
+        empty=empty,
+        compact_json=partial(json.dumps, separators=(",", ":"), sort_keys=True),
+    ), sources
+
+
 def build(repo, output):
     repo, output = repo.resolve(), output.resolve()
     if output == repo or (output.is_relative_to(repo) and not output.is_relative_to(repo / "work")):
@@ -1233,6 +1323,7 @@ def build(repo, output):
             demo_images += render("demo_figure.html.j2", name=name, caption=caption)
     dashboard_sources = export_dashboard(repo, output / "assets", commit)
     live_title, live_description, live_body = live_eval(repo)
+    trace_body, trace_paths = trace_explorer(repo)
     learning_html = md(repo, "TRANSPOSITION_LEARNING.md")
     bodies = {
         "dashboard.html": (
@@ -1309,6 +1400,11 @@ def build(repo, output):
             render("learning_banner.html.j2") + transpositions() + learning_html,
         ),
         "live-eval.html": (live_title, live_description, live_body),
+        "trace-explorer.html": (
+            "Trace & Eval Explorer",
+            "Inspect coach evaluation timelines, tool evidence and errors from recorded traces.",
+            trace_body,
+        ),
         "portfolio.html": (
             "Portfolio overview",
             "The lab's data and analytics engineering surfaces, tools, and evaluation evidence.",
@@ -1386,6 +1482,8 @@ def build(repo, output):
     source_files.add(repo / "src/chess_analytics/dashboard_cube.py")
     source_files.add(repo / "evals/cases/analyst_live_v1.json")
     source_files.update(discover_receipts(repo / "reports"))
+    source_files.update(trace_paths)
+    source_files.add(repo / "src/chess_analytics/trace.py")
     source_files.add(repo / "site/assets/favicon.ico")
     source_files.update((repo / "contracts").glob("*.json"))
     source_files.update(
