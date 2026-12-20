@@ -566,6 +566,25 @@ def test_portfolio_timeline_renders_maintained_table(tmp_path):
     assert f'href="{site.REPO_URL}docs/FEATURES.md"' in content
 
 
+@pytest.mark.parametrize(
+    ("body", "match"),
+    [
+        ("<p>No table.</p>", "Feature timeline requires a Markdown table"),
+        (
+            "<table><tr><th>When</th><th>Milestone</th></tr></table>",
+            "Feature timeline rows must contain When, Milestone, and Outcome",
+        ),
+        (
+            "<table><tr><th>When</th><th>Milestone</th><th>Outcome</th></tr></table>",
+            "Feature timeline table has no milestone rows",
+        ),
+    ],
+)
+def test_portfolio_timeline_rejects_invalid_tables(body, match):
+    with pytest.raises(ValueError, match=match):
+        site.portfolio_timeline("<h2>Feature timeline</h2>", body)
+
+
 @pytest.mark.parametrize("target", ["missing.md", "missing/", "../outside.md"])
 def test_portfolio_rejects_missing_or_outside_relative_targets(tmp_path, target):
     (tmp_path / "PORTFOLIO.md").write_text(f"[Invalid]({target})")

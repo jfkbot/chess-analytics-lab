@@ -10,7 +10,7 @@ The site is static: it cannot run the analyst, contact a model or download games
 
 | Published page | Maintained sources | What HTML adds |
 | --- | --- | --- |
-| [Homepage](https://jfkbot.github.io/chess-analytics-lab/) | [Portfolio introduction](HOME.md), [feature overview](FEATURES.md), corpus, Elite position, and Decisions routing reports | Preview cards for the pipeline, transpositions, analyst routes, and local PGN import, plus the earlier outcome grid |
+| [Homepage](https://jfkbot.github.io/chess-analytics-lab/) | [Portfolio introduction](HOME.md), corpus, Elite position, and Decisions routing reports | Preview cards for the pipeline, transpositions, analyst routes, and local PGN import, plus the earlier outcome grid |
 | [Comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html) | [Classifier summary](CLASSIFIER_COMPARISON.md), frozen reports and cases | Question-level routing and threshold exploration |
 | [Architecture](https://jfkbot.github.io/chess-analytics-lab/architecture.html) | [Architecture guide](ARCHITECTURE.md), stage descriptions in the builder | Clickable pipeline stages and implementation links |
 | [Metrics and data](https://jfkbot.github.io/chess-analytics-lab/metrics.html) | [Metrics](METRICS.md), [dictionary](DATA_DICTIONARY.md), versioned contracts | Searchable contracts/schemas and a denominator illustration |
