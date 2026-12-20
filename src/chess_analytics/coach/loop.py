@@ -61,7 +61,7 @@ def _execute(call: ToolCallRequest, tools: CoachTools, seen: set[str]) -> dict:
         return error("invalid_call", "tool arguments must be an object")
     try:
         return {**feedback, "result": tools.execute(call.tool, call.args)}
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         return error("tool_failed", str(exc))
 
 
@@ -112,30 +112,34 @@ def run_coach_loop(
             "feedback": feedback,
         }
         stop = False
-        for call in response.tool_calls:
-            if counts["tool_calls"] == max_tool_calls:
-                stop = True
-                break
-            counts["tool_calls"] += 1
-            item = _execute(call, tools, seen)
-            feedback.append(item)
-            if "error" in item:
-                counts["tool_errors"] += 1
-                if counts["tool_errors"] > max_tool_errors:
+        if response.tool_calls and response.status is not None:
+            exchange["error"] = "Provide either tool calls or a final status, not both"
+        elif response.tool_calls:
+            for call in response.tool_calls:
+                if counts["tool_calls"] == max_tool_calls:
                     stop = True
                     break
-            else:
-                evidence.append(item["result"])
-                if counts["tool_errors"]:
-                    counts["recoveries"] += 1
-        if not response.tool_calls:
-            if response.status in ("answered", "refused", "unsupported") and isinstance(
-                response.text, str
-            ):
-                status, answer = response.status, response.text
-                stop = True
-            else:
-                exchange["error"] = "Provide tool calls or a valid final status and text"
+                counts["tool_calls"] += 1
+                item = _execute(call, tools, seen)
+                feedback.append(item)
+                if "error" in item:
+                    counts["tool_errors"] += 1
+                    if counts["tool_errors"] >= max_tool_errors:
+                        stop = True
+                        break
+                else:
+                    evidence.append(item["result"])
+                    if counts["tool_errors"]:
+                        counts["recoveries"] += 1
+        elif (
+            response.status in ("answered", "refused", "unsupported")
+            and isinstance(response.text, str)
+            and response.text.strip()
+        ):
+            status, answer = response.status, response.text
+            stop = True
+        else:
+            exchange["error"] = "Provide tool calls or a valid final status and text"
         history.append(exchange)
         elapsed = (time.perf_counter() - start) * 1000
         steps.append({**exchange, "usage": _snapshot(response.usage), "duration_ms": elapsed})
