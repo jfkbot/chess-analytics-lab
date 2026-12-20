@@ -1,0 +1,82 @@
+name: Coach live eval
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Coach model"
+        type: choice
+        required: true
+        default: grok-4.7
+        options:
+          - gpt-6-luna
+          - gpt-6-sol
+          - grok-4.7
+      max_run_usd:
+        description: "Explicit gross cap in USD, at most 5"
+        type: string
+        required: true
+      acknowledge_personal_account:
+        description: "Confirm use of a personal-account budget key for this run"
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: live-eval
+  cancel-in-progress: false
+jobs:
+  coach-live-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment: live-eval
+    env:
+      COACH_MODEL: "${{ inputs.model }}"
+      COACH_MAX_RUN_USD: "${{ inputs.max_run_usd }}"
+      COACH_ACKNOWLEDGE: "${{ inputs.acknowledge_personal_account }}"
+    steps:
+      - name: Refuse a ref other than main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          echo "Coach live eval runs only from refs/heads/main." >&2
+          exit 1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.18"
+      - name: Install the locked project
+        run: |
+          set -euo pipefail
+          uv sync --locked --no-editable
+      - name: Check acknowledgement and print the dry-run reservation
+        run: |
+          set -euo pipefail
+          if [ "$COACH_ACKNOWLEDGE" != "true" ]; then
+            echo "Personal-account acknowledgement required." >&2
+            exit 1
+          fi
+          uv run --locked --offline --no-editable python scripts/run_coach_live_eval.py \
+            --mode live --model "$COACH_MODEL" --max-run-usd "$COACH_MAX_RUN_USD" \
+            --acknowledge-personal-account --output-dir work/coach-eval --dry-run
+      - name: Run the live eval
+        env:
+          CHESSLAB_OPENAI_API_KEY: "${{ inputs.model != 'grok-4.7' && secrets.CHESSLAB_OPENAI_API_KEY || '' }}"
+          CHESSLAB_XAI_API_KEY: "${{ inputs.model == 'grok-4.7' && secrets.CHESSLAB_XAI_API_KEY || '' }}"
+        run: |
+          set -euo pipefail
+          uv run --locked --no-editable python scripts/run_coach_live_eval.py \
+            --mode live --model "$COACH_MODEL" --max-run-usd "$COACH_MAX_RUN_USD" \
+            --acknowledge-personal-account --output-dir work/coach-eval --run-id "$GITHUB_RUN_ID"
+      - name: Upload the coach receipt and traces
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: "coach-eval-${{ github.run_id }}"
+          path: work/coach-eval/
+          retention-days: 90
+          if-no-files-found: warn
