@@ -2153,6 +2153,7 @@ body.page-portfolio {
   position: absolute;
   top: 14px;
   bottom: 14px;
+  /* ::before uses content-box (16px with borders) so the 32px/28px offsets stay clear. */
   left: 32px;
   width: 2px;
   background: var(--line);
