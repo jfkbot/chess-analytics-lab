@@ -29,6 +29,8 @@ METRIC_IDS = frozenset(
 )
 _BUCKETS = {"under_10", "10_to_29", "30_to_59", "60_plus"}
 _COHORT = {"color", "rating_min", "rating_max_exclusive", "base_seconds", "increment_seconds"}
+CLOCK_BUCKETS = frozenset(_BUCKETS)
+COHORT_FILTER_KEYS = frozenset(_COHORT)
 EVIDENCE_ID = re.compile(r"[a-z][a-z0-9_-]*")
 ENGINE_MIN_DEPTH = 1
 ENGINE_MAX_DEPTH = 16
@@ -37,6 +39,11 @@ _POSITION_ARGS = {
     "evaluate_position": ({"fen"}, {"depth"}),
     "compare_candidate_moves": ({"fen", "candidates"}, {"cohort", "depth"}),
     "predict_human_moves": ({"fen", "rating_self", "rating_opp"}, {"top_k"}),
+}
+_METRIC_FILTERS = {
+    "opening_usage": frozenset({"family"}),
+    "opening_player_score": frozenset(_COHORT | {"family"}),
+    "clock_pressure_error_proxy": frozenset({"bucket"}),
 }
 _FEN = re.compile(r"(?:[^/\s]+/){7}[^/\s]+(?: \S+){5}")
 _UCI = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
@@ -103,11 +110,7 @@ def validate_call(name: str, args: dict) -> None:
         if not isinstance(metric, str) or metric not in METRIC_IDS:
             raise ValueError("unsupported coach metric")
         filters = args["filters"]
-        keys = {
-            "opening_usage": {"family"},
-            "opening_player_score": _COHORT | {"family"},
-            "clock_pressure_error_proxy": {"bucket"},
-        }.get(metric, set())
+        keys = set(_METRIC_FILTERS.get(metric, ()))
     elif name == "compare_openings" and set(args) == {"filters"}:
         filters, keys = args["filters"], _COHORT | {"families"}
     elif name == "analyze_clock_pressure" and set(args) == {"bucket"}:
@@ -135,6 +138,41 @@ def validate_call(name: str, args: dict) -> None:
             or not filters["rating_min"] < filters["rating_max_exclusive"] <= 4000
         ):
             raise ValueError("invalid opening cohort")
+
+
+def coach_tool_contracts() -> dict:
+    """Exact argument contracts for the six coach tools, sourced from validate_call."""
+    position = {}
+    for name, (required, optional) in _POSITION_ARGS.items():
+        position[name] = {
+            "required": sorted(required),
+            "optional": sorted(optional),
+        }
+    return {
+        "query_metric": {
+            "required": ["filters", "metric_id"],
+            "metric_id": sorted(METRIC_IDS),
+            "filters": {
+                metric: sorted(_METRIC_FILTERS.get(metric, ())) for metric in sorted(METRIC_IDS)
+            },
+        },
+        "compare_openings": {
+            "required": ["filters"],
+            "filters": sorted(_COHORT | {"families"}),
+            "families": "two distinct opening family names",
+        },
+        "analyze_clock_pressure": {
+            "required": ["bucket"],
+            "bucket": sorted(_BUCKETS),
+        },
+        **position,
+        "clock_buckets": sorted(_BUCKETS),
+        "cohort_filter_keys": sorted(_COHORT),
+        "compare_candidate_moves_cohort": ["elite_reference", "rated_public"],
+        "engine_depth": [ENGINE_MIN_DEPTH, ENGINE_MAX_DEPTH],
+        "predict_human_moves_ratings": [0, 5000],
+        "predict_human_moves_top_k": [1, 20],
+    }
 
 
 class PayloadBackend(Protocol):

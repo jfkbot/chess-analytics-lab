@@ -53,6 +53,14 @@ jobs:
         run: |
           set -euo pipefail
           uv sync --locked --no-editable
+      - name: Stage the live tool project
+        run: |
+          set -euo pipefail
+          uv run --locked --offline --no-editable python -c '
+          from pathlib import Path
+          from chess_analytics.analyst.live_eval import stage_live_fixture
+          stage_live_fixture(Path("."), Path("work/coach-eval-project"))
+          '
       - name: Check acknowledgement and print the dry-run reservation
         run: |
           set -euo pipefail
@@ -62,7 +70,8 @@ jobs:
           fi
           uv run --locked --offline --no-editable python scripts/run_coach_live_eval.py \
             --mode live --model "$COACH_MODEL" --max-run-usd "$COACH_MAX_RUN_USD" \
-            --acknowledge-personal-account --output-dir work/coach-eval --dry-run
+            --acknowledge-personal-account --project work/coach-eval-project/project \
+            --output-dir work/coach-eval --dry-run
       - name: Run the live eval
         env:
           CHESSLAB_OPENAI_API_KEY: "${{ inputs.model != 'grok-4.7' && secrets.CHESSLAB_OPENAI_API_KEY || '' }}"
@@ -90,7 +99,8 @@ jobs:
           fi
           uv run --locked --no-editable python scripts/run_coach_live_eval.py \
             --mode live --model "$COACH_MODEL" --max-run-usd "$COACH_MAX_RUN_USD" \
-            --acknowledge-personal-account --output-dir work/coach-eval --run-id "$GITHUB_RUN_ID"
+            --acknowledge-personal-account --project work/coach-eval-project/project \
+            --output-dir work/coach-eval --run-id "$GITHUB_RUN_ID"
       - name: Upload the coach receipt and traces
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

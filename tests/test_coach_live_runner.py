@@ -146,22 +146,34 @@ def test_refuse_unsafe_destinations_and_unpriced_model(tmp_path):
 
 
 def test_redact_nested_tool_arguments_and_answer(tmp_path):
-    bad = ["sk-fake", "xai-fake", "/home/test/name", "Authorization", "Bearer", "opaque"]
+    secrets = ["sk-fake", "xai-fake", "/home/test/name"]
     turns = [
         {
             "tool_calls": [
                 {
                     "call_id": "x",
                     "tool": "query_metric",
-                    "args": {"filters": bad[:-1], "apiKey": "opaque", "Authorization": "opaque"},
+                    "args": {
+                        "filters": [*secrets, "Authorization", "Bearer"],
+                        "apiKey": "opaque",
+                        "Authorization": "opaque",
+                    },
                 }
             ]
         },
-        {"status": "answered", "text": " ".join(bad)},
+        {
+            "status": "answered",
+            "text": "ordinary secret wording stays; " + " ".join([*secrets, "Bearer token-value"]),
+        },
     ]
     result = evaluate(tmp_path, transport_factory=lambda _: ReplayTransport(turns))
+    answer = result["cases"][0]["answer"]
+    assert "ordinary secret wording stays" in answer
     for path in artifacts(tmp_path, result):
-        assert all(token not in path.read_text() for token in bad)
+        blob = path.read_text()
+        assert all(token not in blob for token in secrets)
+        assert "token-value" not in blob
+        assert "opaque" not in blob
 
 
 def test_partial_replay_exhaustion_and_custom_prices(tmp_path):

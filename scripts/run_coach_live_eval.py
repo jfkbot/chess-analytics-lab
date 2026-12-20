@@ -2,13 +2,29 @@
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
+from chess_analytics import coach_backends
 from chess_analytics.coach import CoachTools, RecordedToolBackend
 from chess_analytics.coach.budget import FIRST_LIVE_COACH_MODEL
 from chess_analytics.coach.transport import ReplayTransport
 from chess_analytics.coach_live_runner import run_coach_eval
+
+
+class _LazyLiveBackend:
+    """Open the warehouse backend only when a live tool actually runs."""
+
+    def __init__(self, project: Path):
+        self._project = project
+        self._inner = None
+
+    def execute(self, name: str, args: dict) -> dict:
+        if self._inner is None:
+            self._inner = coach_backends.CoachLiveBackend(self._project)
+        return self._inner.execute(name, args)
+
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/coach_offline.json"
@@ -22,12 +38,37 @@ def _items(path, field):
     return items
 
 
+def _tool_backend(args) -> str:
+    if args.tool_backend:
+        return args.tool_backend
+    return "live" if args.mode == "live" else "recorded"
+
+
+def _project(args) -> Path:
+    if args.project is not None:
+        return args.project
+    env = os.environ.get("CHESSLAB_PROJECT")
+    return Path(env) if env else ROOT
+
+
+def _tools(args, backend: str):
+    if args.dry_run:
+        return CoachTools(RecordedToolBackend([]))
+    if backend == "live":
+        if args.mode != "live":
+            raise ValueError("live tool backend requires --mode live")
+        return CoachTools(_LazyLiveBackend(_project(args)))
+    return CoachTools(RecordedToolBackend(_items(args.recordings, "recordings")))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--mode", choices=["replay", "fixture", "live"], default="replay")
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--cases", type=Path, default=FIXTURE)
     parser.add_argument("--recordings", type=Path, default=FIXTURE)
+    parser.add_argument("--tool-backend", choices=["recorded", "live"])
+    parser.add_argument("--project", type=Path)
     parser.add_argument("--model", default=FIRST_LIVE_COACH_MODEL)
     parser.add_argument("--max-run-usd", type=float, required=True)
     parser.add_argument("--acknowledge-personal-account", action="store_true")
@@ -38,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         cases = _items(args.cases, "cases")
-        tools = CoachTools(RecordedToolBackend(_items(args.recordings, "recordings")))
+        tools = _tools(args, _tool_backend(args))
         factory = None
         if args.mode != "live":
             if args.replay is None:

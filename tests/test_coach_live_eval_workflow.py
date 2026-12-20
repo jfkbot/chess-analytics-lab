@@ -34,7 +34,10 @@ def check_workflow(text):
     assert '--max-run-usd "$COACH_MAX_RUN_USD"' in run["run"]
     assert "--mode live" in run["run"]
     assert "--acknowledge-personal-account" in run["run"]
+    assert "--project work/coach-eval-project/project" in run["run"]
+    assert "--tool-backend recorded" not in run["run"]
     assert "--output-dir work/coach-eval" in run["run"]
+    assert "stage_live_fixture" in WORKFLOW
     assert "CHESSLAB_XAI_API_KEY is empty" in run["run"]
     assert "CHESSLAB_OPENAI_API_KEY is empty" in run["run"]
     assert upload["uses"].startswith("actions/upload-artifact@") and upload["if"] == "always()"
