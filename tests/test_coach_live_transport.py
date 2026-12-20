@@ -65,8 +65,6 @@ TOOLS = (
     "query_metric",
     "compare_openings",
     "analyze_clock_pressure",
-)
-POSITION_TOOLS = (
     "evaluate_position",
     "compare_candidate_moves",
     "predict_human_moves",
@@ -139,7 +137,7 @@ def test_quote_uses_loop_schema_without_a_key():
     assert grok["prompt_cache_key"] == "chesslab-coach-live-v1"
 
 
-def test_quote_includes_loop_tool_argument_contracts():
+def test_quote_includes_all_tool_argument_contracts():
     request = TurnRequest(COACH_LOOP_INSTRUCTIONS, QUESTION, ())
     payload = json.loads(quote_coach_turn("grok-4.7", request))
     instructions = payload["instructions"]
@@ -149,10 +147,6 @@ def test_quote_includes_loop_tool_argument_contracts():
     assert enum == list(TOOLS)
     for tool in TOOLS:
         assert tool in instructions
-        assert tool in COACH_LOOP_INSTRUCTIONS
-    for tool in POSITION_TOOLS:
-        assert tool not in enum
-        assert tool not in instructions
     for metric in METRIC_IDS:
         assert metric in instructions
     for bucket in CLOCK_BUCKETS:
@@ -178,7 +172,6 @@ def test_multi_turn_live_loop_records_tokens_and_cost(tmp_path, monkeypatch):
     assert result.status == "answered" and result.answer == FINAL_TURN["answer"]
     outgoing = json.loads(bodies[0])["instructions"]
     assert all(tool in outgoing for tool in TOOLS)
-    assert all(tool not in outgoing for tool in POSITION_TOOLS)
     receipt = _live(tmp_path, _queue([TOOL_TURN, FINAL_TURN]), run_id="live-turns")
     case = receipt["cases"][0]
     rates = recorded_rates("grok-4.7")

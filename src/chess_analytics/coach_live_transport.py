@@ -18,24 +18,27 @@ from chess_analytics.coach.tools import coach_tool_contracts
 from chess_analytics.coach.transport import ToolCallRequest, TurnRequest, TurnResponse
 
 COACH_PROMPT_CACHE_KEY = "chesslab-coach-live-v1"
-LOOP_TOOLS = ("query_metric", "compare_openings", "analyze_clock_pressure")
+COACH_TOOLS = (
+    "query_metric",
+    "compare_openings",
+    "analyze_clock_pressure",
+    "evaluate_position",
+    "compare_candidate_moves",
+    "predict_human_moves",
+)
 
 
 def turn_format() -> str:
-    """Structured-turn instructions plus the three loop-tool argument contracts."""
-    contracts = coach_tool_contracts()
-    loop_contracts = {
-        name: contracts[name] for name in (*LOOP_TOOLS, "clock_buckets", "cohort_filter_keys")
-    }
+    """Structured-turn instructions plus the exact six-tool argument contracts."""
+    contracts = json.dumps(coach_tool_contracts(), sort_keys=True)
     return (
         "Return one JSON object with tool_calls, status, and answer. "
         "Call tools with call_id, tool, and args_json. "
         "args_json must be a JSON object string whose keys match the named tool. "
-        "Use only query_metric, compare_openings, and analyze_clock_pressure. "
         "When finished, use an empty tool_calls list and status answered, refused, "
         "or unsupported, with the explanation in answer. "
         "Tool argument contracts, valid metric_id values, clock bucket names, "
-        f"and cohort filter keys: {json.dumps(loop_contracts, sort_keys=True)}"
+        f"and cohort filter keys: {contracts}"
     )
 
 
@@ -51,7 +54,7 @@ TURN_SCHEMA = {
                     "call_id": {"type": "string"},
                     "tool": {
                         "type": "string",
-                        "enum": list(LOOP_TOOLS),
+                        "enum": list(COACH_TOOLS),
                     },
                     "args_json": {"type": "string"},
                 },
