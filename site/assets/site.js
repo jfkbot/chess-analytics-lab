@@ -171,3 +171,24 @@ if (openingCohort) {
   openingCohort.addEventListener('change', updateCorpus);
   updateCorpus();
 }
+
+document.querySelectorAll('[data-trace]').forEach((trace) => {
+  const filters = trace.querySelector('.trace-filters');
+  const status = filters.querySelector('[name="status"]');
+  const kind = filters.querySelector('[name="kind"]');
+  const count = filters.querySelector('[aria-live]');
+  const rows = trace.querySelectorAll('.trace-row');
+  function updateTrace() {
+    let shown = 0;
+    rows.forEach((row) => {
+      row.hidden =
+        (status.value !== '' && row.dataset.status !== status.value) ||
+        (kind.value !== '' && row.dataset.kind !== kind.value);
+      if (!row.hidden) shown++;
+    });
+    count.textContent = `${shown} of ${rows.length} spans shown`;
+  }
+  filters.addEventListener('change', updateTrace);
+  updateTrace();
+  filters.hidden = false;
+});

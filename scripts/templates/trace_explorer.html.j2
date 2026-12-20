@@ -1,0 +1,74 @@
+{% autoescape true %}
+{% macro attributes(values) %}
+{% if values %}
+<dl class="trace-attributes">
+{% for key, value in values | dictsort(true) %}
+  <dt><code>{{ key }}</code></dt><dd><code>{{ compact_json(value) }}</code></dd>
+{% endfor %}
+</dl>
+{% else %}<p>No attributes.</p>{% endif %}
+{% endmacro %}
+<div class="trace-explorer">
+{% if traces %}
+<nav class="trace-selector" aria-label="Choose a trace">
+  {% for trace in traces %}
+  <a href="#trace-{{ trace.id }}"><strong>{{ trace.model }}</strong>
+    <span><code>{{ trace.id[:8] }}</code> · {{ trace.sources | map(attribute='name') | join(', ') }}</span>
+  </a>
+  {% endfor %}
+</nav>
+{% else %}<p>No traces to display.</p>{% endif %}
+{% for path in empty %}<p>No spans recorded in <code>{{ path }}</code>.</p>{% endfor %}
+
+{% for trace in traces %}
+<section class="trace-panel" id="trace-{{ trace.id }}" data-trace>
+  <h2>{{ trace.model }}</h2>
+  <p class="trace-source"><code>{{ trace.id }}</code><br>
+  {{ 'Synthetic fixture' if trace.sources[0].parts[0] == 'tests' else 'Coach report' }} ·
+  {{ trace.sources | join(', ') }}</p>
+  <dl class="trace-stats">
+    {% for label, value in trace.stats %}
+    <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+    {% endfor %}
+  </dl>
+  <p><strong>Cases ({{ trace.cases | length }})</strong> · {{ trace.cases | join(', ') }}</p>
+  <h3>Span waterfall</h3>
+  <fieldset class="trace-filters" hidden>
+    <legend>Filter spans</legend>
+    <label>Status <select name="status"><option value="">All statuses</option><option>ok</option><option>error</option></select></label>
+    <label>Kind <select name="kind"><option value="">All kinds</option><option>agent</option><option>llm</option><option>tool</option><option>eval</option></select></label>
+    <p aria-live="polite"></p>
+  </fieldset>
+  <ul class="trace-waterfall">
+  {% for span, depth, duration, offset, width in trace.rows %}
+    <li class="trace-row" data-status="{{ span.status }}" data-kind="{{ span.kind }}">
+      <details class="trace-inspector">
+        <summary style="--depth: {{ depth }}">{{ span.name }}
+          <span class="badge">{{ span.kind }}</span>
+          <span class="badge trace-{{ span.status }}">{{ span.status }}</span>
+        </summary>
+        <dl class="trace-attributes">
+          <dt>Span ID</dt><dd><code>{{ span.span_id }}</code></dd>
+          <dt>Parent span ID</dt><dd><code>{{ span.parent_span_id if span.parent_span_id is not none else 'null' }}</code></dd>
+          <dt>Start</dt><dd>{{ span.start_ms }} ms</dd>
+          <dt>End</dt><dd>{{ span.end_ms }} ms</dd>
+        </dl>
+        <h4>Attributes</h4>
+        {{ attributes(span.attributes) }}
+        <h4>Events</h4>
+        {% for event in span.events %}
+        <p><strong>{{ event.name }}</strong> · {{ event.timestamp_ms }} ms</p>
+        {{ attributes(event.get('attributes', {})) }}
+        {% else %}<p>No events.</p>{% endfor %}
+      </details>
+      <div class="trace-timing">
+        <span class="trace-track" aria-hidden="true"><span style="left: {{ offset }}; width: {{ width }}"></span></span>
+        <span>{{ duration }} ms</span>
+      </div>
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+</div>
+{% endautoescape %}
