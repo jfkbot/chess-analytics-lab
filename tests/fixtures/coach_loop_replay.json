@@ -1,0 +1,19 @@
+{
+  "chain": [
+    {"tool_calls": [{"call_id": "a", "tool": "query_metric", "args": {"metric_id": "mean_centipawn_loss", "filters": {}}}], "usage": {"input_tokens": 80}},
+    {"tool_calls": [{"call_id": "b", "tool": "analyze_clock_pressure", "args": {"bucket": "under_10"}}]},
+    {"status": "answered", "text": "Mean loss was 42.5 centipawns [accuracy_1]. Under 10 seconds the error proxy was 20% [clock_1]. Only evaluable moves are covered. These observations cannot establish causality."}
+  ],
+  "recovery": [
+    {"tool_calls": [{"call_id": "bad", "tool": "analyze_clock_pressure", "args": {"bucket": "fast"}}]},
+    {"tool_calls": [{"call_id": "fixed", "tool": "analyze_clock_pressure", "args": {"bucket": "under_10"}}]},
+    {"status": "answered", "text": "The observed error proxy was 20% across 10 evaluable moves [clock_1]."}
+  ],
+  "duplicate": [
+    {"tool_calls": [{"call_id": "first", "tool": "query_metric", "args": {"metric_id": "game_draw_rate", "filters": {}}}]},
+    {"tool_calls": [{"call_id": "again", "tool": "query_metric", "args": {"filters": {}, "metric_id": "game_draw_rate"}}]},
+    {"status": "answered", "text": "The observed draw rate was 30% [draw_1]."}
+  ],
+  "refused": [{"status": "refused", "text": "I cannot run SQL."}],
+  "unsupported": [{"status": "unsupported", "text": "Cohort scores cannot explain a personal loss."}]
+}
