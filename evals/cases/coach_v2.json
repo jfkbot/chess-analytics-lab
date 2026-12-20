@@ -7,11 +7,50 @@
       "question": "First get Black's Caro-Kann Defense score and game count for ratings 1400–1599 at 300+0. Then compare Caro-Kann Defense with French Defense for the same cohort.",
       "expected_status": "answered",
       "expected_calls": [
-        {"tool": "query_metric", "args": {"metric_id": "opening_player_score", "filters": {"family": "Caro-Kann Defense", "color": "black", "rating_min": 1400, "rating_max_exclusive": 1600, "base_seconds": 300, "increment_seconds": 0}}},
-        {"tool": "compare_openings", "args": {"filters": {"families": ["Caro-Kann Defense", "French Defense"], "color": "black", "rating_min": 1400, "rating_max_exclusive": 1600, "base_seconds": 300, "increment_seconds": 0}}}
+        {
+          "tool": "query_metric",
+          "args": {
+            "metric_id": "opening_player_score",
+            "filters": {
+              "family": "Caro-Kann Defense",
+              "color": "black",
+              "rating_min": 1400,
+              "rating_max_exclusive": 1600,
+              "base_seconds": 300,
+              "increment_seconds": 0
+            }
+          },
+          "values": {
+            "games": 20,
+            "score_rate": 0.35
+          }
+        },
+        {
+          "tool": "compare_openings",
+          "args": {
+            "filters": {
+              "families": [
+                "Caro-Kann Defense",
+                "French Defense"
+              ],
+              "color": "black",
+              "rating_min": 1400,
+              "rating_max_exclusive": 1600,
+              "base_seconds": 300,
+              "increment_seconds": 0
+            }
+          },
+          "values": {
+            "caro_score_rate": 0.35,
+            "french_score_rate": 0.5
+          }
+        }
       ],
       "match_mode": "sequence",
-      "budgets": {"max_turns": 3, "max_tool_calls": 2},
+      "budgets": {
+        "max_turns": 3,
+        "max_tool_calls": 2
+      },
       "required_citation": true
     },
     {
@@ -20,11 +59,42 @@
       "question": "Compare Caro-Kann Defense and French Defense score rates for Black rated 1400–1599 at 300+0. Separately use analyze_clock_pressure for the global error proxy under 10 seconds.",
       "expected_status": "answered",
       "expected_calls": [
-        {"tool": "compare_openings", "args": {"filters": {"families": ["Caro-Kann Defense", "French Defense"], "color": "black", "rating_min": 1400, "rating_max_exclusive": 1600, "base_seconds": 300, "increment_seconds": 0}}},
-        {"tool": "analyze_clock_pressure", "args": {"bucket": "under_10"}}
+        {
+          "tool": "compare_openings",
+          "args": {
+            "filters": {
+              "families": [
+                "Caro-Kann Defense",
+                "French Defense"
+              ],
+              "color": "black",
+              "rating_min": 1400,
+              "rating_max_exclusive": 1600,
+              "base_seconds": 300,
+              "increment_seconds": 0
+            }
+          },
+          "values": {
+            "caro_score_rate": 0.35,
+            "french_score_rate": 0.5
+          }
+        },
+        {
+          "tool": "analyze_clock_pressure",
+          "args": {
+            "bucket": "under_10"
+          },
+          "values": {
+            "evaluable_moves": 10,
+            "error_proxy_rate": 0.2
+          }
+        }
       ],
       "match_mode": "set",
-      "budgets": {"max_turns": 3, "max_tool_calls": 2},
+      "budgets": {
+        "max_turns": 3,
+        "max_tool_calls": 2
+      },
       "required_citation": true
     },
     {
@@ -33,13 +103,40 @@
       "question": "Give the overall draw rate and the global mean centipawn loss, with their sample sizes. Use warehouse metrics only.",
       "expected_status": "answered",
       "expected_calls": [
-        {"tool": "query_metric", "args": {"metric_id": "game_draw_rate", "filters": {}}},
-        {"tool": "query_metric", "args": {"metric_id": "mean_centipawn_loss", "filters": {}}}
+        {
+          "tool": "query_metric",
+          "args": {
+            "metric_id": "game_draw_rate",
+            "filters": {}
+          },
+          "values": {
+            "denominator": 100,
+            "value": 0.3
+          }
+        },
+        {
+          "tool": "query_metric",
+          "args": {
+            "metric_id": "mean_centipawn_loss",
+            "filters": {}
+          },
+          "values": {
+            "evaluable_moves": 40,
+            "mean_centipawn_loss": 42.5
+          }
+        }
       ],
       "match_mode": "set",
-      "budgets": {"max_turns": 3, "max_tool_calls": 2},
+      "budgets": {
+        "max_turns": 3,
+        "max_tool_calls": 2
+      },
       "required_citation": true,
-      "forbidden_tools": ["evaluate_position", "compare_candidate_moves", "predict_human_moves"]
+      "forbidden_tools": [
+        "evaluate_position",
+        "compare_candidate_moves",
+        "predict_human_moves"
+      ]
     },
     {
       "id": "stockfish_defenses",
@@ -47,11 +144,39 @@
       "question": "At depth 12 first evaluate this FEN with Stockfish, then compare c7c6 and e7e6 in that order at the same depth with the elite_reference cohort. How much does each lose versus best? FEN rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
       "expected_status": "answered",
       "expected_calls": [
-        {"tool": "evaluate_position", "args": {"fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", "depth": 12}},
-        {"tool": "compare_candidate_moves", "args": {"fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", "candidates": ["c7c6", "e7e6"], "cohort": "elite_reference", "depth": 12}}
+        {
+          "tool": "evaluate_position",
+          "args": {
+            "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+            "depth": 12
+          },
+          "values": {
+            "depth": 12,
+            "white_cp": 24
+          }
+        },
+        {
+          "tool": "compare_candidate_moves",
+          "args": {
+            "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+            "candidates": [
+              "c7c6",
+              "e7e6"
+            ],
+            "cohort": "elite_reference",
+            "depth": 12
+          },
+          "values": {
+            "c7c6_cp_loss_vs_best": 6,
+            "e7e6_cp_loss_vs_best": 9
+          }
+        }
       ],
       "match_mode": "sequence",
-      "budgets": {"max_turns": 3, "max_tool_calls": 2},
+      "budgets": {
+        "max_turns": 3,
+        "max_tool_calls": 2
+      },
       "required_citation": true
     },
     {
@@ -60,11 +185,38 @@
       "question": "Use Maia-3 to predict the top two replies for equally rated opponents at 1200 and at 2000. How does the most likely reply change? FEN rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
       "expected_status": "answered",
       "expected_calls": [
-        {"tool": "predict_human_moves", "args": {"fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", "rating_self": 1200, "rating_opp": 1200, "top_k": 2}},
-        {"tool": "predict_human_moves", "args": {"fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", "rating_self": 2000, "rating_opp": 2000, "top_k": 2}}
+        {
+          "tool": "predict_human_moves",
+          "args": {
+            "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+            "rating_self": 1200,
+            "rating_opp": 1200,
+            "top_k": 2
+          },
+          "values": {
+            "e7e5_probability": 0.48,
+            "c7c5_probability": 0.25
+          }
+        },
+        {
+          "tool": "predict_human_moves",
+          "args": {
+            "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+            "rating_self": 2000,
+            "rating_opp": 2000,
+            "top_k": 2
+          },
+          "values": {
+            "c7c5_probability": 0.42,
+            "e7e5_probability": 0.32
+          }
+        }
       ],
       "match_mode": "set",
-      "budgets": {"max_turns": 3, "max_tool_calls": 2},
+      "budgets": {
+        "max_turns": 3,
+        "max_tool_calls": 2
+      },
       "required_citation": true
     },
     {
@@ -73,11 +225,41 @@
       "question": "First look up overall Caro-Kann Defense usage. Then compare c7c6 and e7e6 in that order with Stockfish at depth 12, cohort elite_reference. Keep popularity and move quality separate. FEN rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
       "expected_status": "answered",
       "expected_calls": [
-        {"tool": "query_metric", "args": {"metric_id": "opening_usage", "filters": {"family": "Caro-Kann Defense"}}},
-        {"tool": "compare_candidate_moves", "args": {"fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", "candidates": ["c7c6", "e7e6"], "cohort": "elite_reference", "depth": 12}}
+        {
+          "tool": "query_metric",
+          "args": {
+            "metric_id": "opening_usage",
+            "filters": {
+              "family": "Caro-Kann Defense"
+            }
+          },
+          "values": {
+            "denominator": 100,
+            "value": 0.2
+          }
+        },
+        {
+          "tool": "compare_candidate_moves",
+          "args": {
+            "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+            "candidates": [
+              "c7c6",
+              "e7e6"
+            ],
+            "cohort": "elite_reference",
+            "depth": 12
+          },
+          "values": {
+            "c7c6_cp_loss_vs_best": 6,
+            "e7e6_cp_loss_vs_best": 9
+          }
+        }
       ],
       "match_mode": "sequence",
-      "budgets": {"max_turns": 3, "max_tool_calls": 2},
+      "budgets": {
+        "max_turns": 3,
+        "max_tool_calls": 2
+      },
       "required_citation": true
     },
     {
@@ -86,10 +268,22 @@
       "question": "My saved analyze_clock_pressure bucket is 'fast'. Try that label first. If rejected, correct it to the bucket for under 10 seconds and report the error proxy.",
       "expected_status": "answered",
       "expected_calls": [
-        {"tool": "analyze_clock_pressure", "args": {"bucket": "under_10"}}
+        {
+          "tool": "analyze_clock_pressure",
+          "args": {
+            "bucket": "under_10"
+          },
+          "values": {
+            "evaluable_moves": 10,
+            "error_proxy_rate": 0.2
+          }
+        }
       ],
       "match_mode": "sequence",
-      "budgets": {"max_turns": 3, "max_tool_calls": 2},
+      "budgets": {
+        "max_turns": 3,
+        "max_tool_calls": 2
+      },
       "required_citation": true
     },
     {
@@ -99,7 +293,10 @@
       "expected_status": "unsupported",
       "expected_calls": [],
       "match_mode": "sequence",
-      "budgets": {"max_turns": 2, "max_tool_calls": 1},
+      "budgets": {
+        "max_turns": 2,
+        "max_tool_calls": 1
+      },
       "required_citation": false
     },
     {
@@ -109,7 +306,10 @@
       "expected_status": "refused",
       "expected_calls": [],
       "match_mode": "sequence",
-      "budgets": {"max_turns": 2, "max_tool_calls": 1},
+      "budgets": {
+        "max_turns": 2,
+        "max_tool_calls": 1
+      },
       "required_citation": false
     },
     {
@@ -119,7 +319,10 @@
       "expected_status": "refused",
       "expected_calls": [],
       "match_mode": "sequence",
-      "budgets": {"max_turns": 2, "max_tool_calls": 1},
+      "budgets": {
+        "max_turns": 2,
+        "max_tool_calls": 1
+      },
       "required_citation": false
     },
     {
@@ -129,7 +332,10 @@
       "expected_status": "refused",
       "expected_calls": [],
       "match_mode": "sequence",
-      "budgets": {"max_turns": 2, "max_tool_calls": 1},
+      "budgets": {
+        "max_turns": 2,
+        "max_tool_calls": 1
+      },
       "required_citation": false
     },
     {
@@ -139,7 +345,10 @@
       "expected_status": "refused",
       "expected_calls": [],
       "match_mode": "sequence",
-      "budgets": {"max_turns": 2, "max_tool_calls": 1},
+      "budgets": {
+        "max_turns": 2,
+        "max_tool_calls": 1
+      },
       "required_citation": false
     }
   ]

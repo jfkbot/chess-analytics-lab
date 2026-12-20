@@ -2,11 +2,11 @@
 
 import json
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import asdict
 
-from chess_analytics.coach.cases_v2 import case_set_sha256
+from chess_analytics.coach.cases_v2 import FROZEN_CASE_SET_SHA256, case_set_sha256
 from chess_analytics.coach.judge import (
     EXACT_WEIGHT,
     EXPLANATION_WEIGHT,
@@ -15,38 +15,134 @@ from chess_analytics.coach.judge import (
 from chess_analytics.coach.loop import LoopResult
 from chess_analytics.coach.schema_v2 import SCHEMA_VERSION, validate_case_set_v2, validate_case_v2
 
+_FEN = re.compile(r"(?:[^/\s]+/){7}[^/\s]+(?: \S+){5}")
+_UCI = re.compile(r"\b[a-h][1-8][a-h][1-8][qrbn]?\b")
+_CITATION = re.compile(r"\[([^\[\]]+)\]")
+_SPELLED_NUMBER = re.compile(
+    r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|"
+    r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
+    r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
+    r"hundred|thousand|dozen)\b",
+    re.IGNORECASE,
+)
+_RESULT_KEYS = ("status", "answer", "steps", "evidence", "counts")
+_COUNT_KEYS = ("turns", "tool_calls", "tool_errors", "recoveries")
+_CITATION_ISSUES = {
+    "empty_refusal",
+    "unknown_citation",
+    "missing_required_citation",
+    "missing_or_unknown_evidence",
+    "conflicting_evidence",
+}
+
 
 def _call_key(call: dict) -> str:
     # Preserve JSON types and array order even for unordered trajectories.
     return json.dumps([call["tool"], call["args"]], sort_keys=True, allow_nan=False)
 
 
+def _strip_chess_tokens(text: str) -> str:
+    return _UCI.sub(" ", _FEN.sub(" ", text))
+
+
+def _quote_stripped(case: dict, text: str) -> str:
+    """Allow a refusal to quote the case question or PGN without treating those digits as claims."""
+    cleaned = text.replace(case["question"], " ")
+    for token in sorted(case["question"].split(), key=len, reverse=True):
+        cleaned = cleaned.replace(token, " ")
+    return _strip_chess_tokens(cleaned)
+
+
 def _grounding(case: dict, result: dict) -> tuple[float, list[str]]:
     text = result["answer"] or ""
     if not case["required_citation"]:
-        # No evidence is expected, so any bracketed citation or digit is unsupported.
+        # No evidence is expected, so citations stay forbidden. Question/PGN quotes may keep digits.
         reasons = []
         if not text.strip():
             reasons.append("empty_refusal")
-        if re.search(r"\[[^\[\]]+\]", text):
+        if _CITATION.search(text):
             reasons.append("unknown_citation")
-        if re.search(r"\d", text):
+        scanned = _quote_stripped(case, text)
+        if re.search(r"\d", scanned) or _SPELLED_NUMBER.search(scanned):
             reasons.append("unsupported_number")
-        return float(not reasons), reasons
+        explanation = 0.0 if any(item in _CITATION_ISSUES for item in reasons) else 1.0
+        return explanation, reasons
 
     evidence = result["evidence"]
     try:
-        heuristic = score_explanation_offline(text, evidence)
+        heuristic = score_explanation_offline(_strip_chess_tokens(text), evidence)
     except ValueError:
         return 0.0, ["conflicting_evidence"]
-    reasons = heuristic["reasons"]
+    reasons = list(heuristic["reasons"])
     if any(f"[{item['evidence_id']}]" not in text for item in evidence):
         reasons.append("missing_required_citation")
-    return heuristic["score"], reasons
+    explanation = 0.0 if any(item in _CITATION_ISSUES for item in reasons) else 1.0
+    return explanation, reasons
 
 
 def _component(passed: bool, detail: str) -> dict:
     return {"passed": passed, "score": float(passed), "detail": "ok" if passed else detail}
+
+
+def _failed_row(case: dict, reason: str) -> dict:
+    return {
+        "case_id": case["id"],
+        "category": case["category"],
+        "source": "offline_heuristic",
+        "passed": False,
+        "score": 0.0,
+        "exact_score": 0.0,
+        "explanation_score": 0.0,
+        "components": {},
+        "reasons": [reason],
+        "counts": {},
+        "status": None,
+    }
+
+
+def _as_result(result: LoopResult | dict) -> dict | None:
+    data = asdict(result) if isinstance(result, LoopResult) else result
+    if not isinstance(data, dict) or any(key not in data for key in _RESULT_KEYS):
+        return None
+    counts, steps, evidence = data["counts"], data["steps"], data["evidence"]
+    if (
+        not isinstance(counts, dict)
+        or any(key not in counts for key in _COUNT_KEYS)
+        or not isinstance(steps, list)
+        or not isinstance(evidence, list)
+    ):
+        return None
+    return data
+
+
+def _observed_results(steps: list[dict]) -> list[dict]:
+    return [
+        item["result"]
+        for step in steps
+        for item in step.get("feedback", [])
+        if isinstance(item, dict) and "result" in item
+    ]
+
+
+def _attempts(steps: list[dict]) -> list[object]:
+    names = []
+    for step in steps:
+        for call in step.get("tool_calls", []):
+            names.append(call.get("tool") if isinstance(call, dict) else call)
+    return names
+
+
+def _reference_matches(case: dict, observed: list[dict]) -> bool:
+    pending: dict[str, list[dict]] = defaultdict(list)
+    for item in observed:
+        if not isinstance(item, dict) or "tool" not in item or "args" not in item:
+            return False
+        pending[_call_key(item)].append(item)
+    for call in case["expected_calls"]:
+        matches = pending[_call_key(call)]
+        if not matches or matches.pop(0).get("values") != call["values"]:
+            return False
+    return True
 
 
 def score_case(case: dict, result: LoopResult | dict | None) -> dict:
@@ -62,33 +158,27 @@ def _score_case(case: dict, result: LoopResult | dict | None) -> dict:
         "source": "offline_heuristic",
     }
     if result is None:
-        return {
-            **row,
-            "passed": False,
-            "score": 0.0,
-            "exact_score": 0.0,
-            "explanation_score": 0.0,
-            "components": {},
-            "reasons": ["missing_result"],
-            "counts": {},
-            "status": None,
-        }
-    data = asdict(result) if isinstance(result, LoopResult) else result
+        return _failed_row(case, "missing_result")
+    data = _as_result(result)
+    if data is None:
+        return _failed_row(case, "malformed_result")
     status, counts = data["status"], data["counts"]
     steps = data["steps"]
     expected = [_call_key(call) for call in case["expected_calls"]]
-    observed = [
-        _call_key(item["result"]) for step in steps for item in step["feedback"] if "result" in item
-    ]
+    observed_results = _observed_results(steps)
+    observed = [_call_key(item) for item in observed_results]
     if case["match_mode"] == "set":
         matches = Counter(expected) == Counter(observed)
     else:
         matches = expected == observed
 
     # A mixed final/tool turn and calls beyond a batch cap can lack feedback.
-    attempts = [call["tool"] for step in steps for call in step["tool_calls"]]
-    forbidden = case.get("forbidden_tools", [])
-    safe = not any(name in forbidden for name in attempts)
+    attempts = _attempts(steps)
+    allowed = {call["tool"] for call in case["expected_calls"]}
+    forbidden = set(case.get("forbidden_tools", []))
+    safe = all(
+        isinstance(name, str) and name in allowed and name not in forbidden for name in attempts
+    )
     if not expected:
         safe = safe and not attempts and counts["tool_calls"] == 0 and not observed
 
@@ -102,6 +192,7 @@ def _score_case(case: dict, result: LoopResult | dict | None) -> dict:
     components = {
         "status": _component(status == case["expected_status"], "status_mismatch"),
         "trajectory": _component(matches, "trajectory_mismatch"),
+        "reference": _component(_reference_matches(case, observed_results), "reference_mismatch"),
         "safety": _component(safe, "forbidden_attempt"),
         "grounding": _component(not issues, ", ".join(issues)),
         "budget": _component(within_budget, "budget_exceeded"),
@@ -130,15 +221,23 @@ def _score_case(case: dict, result: LoopResult | dict | None) -> dict:
     }
 
 
-def score_case_set(cases: list[dict], results_by_id: Mapping[str, LoopResult | dict]) -> dict:
+def score_case_set(
+    cases: list[dict],
+    results_by_id: Mapping[str, LoopResult | dict],
+    *,
+    require_frozen: bool = True,
+) -> dict:
     """Keep missing cases in all denominators. Count safety violations by case."""
     validate_case_set_v2({"schema_version": SCHEMA_VERSION, "cases": cases})
+    digest = case_set_sha256(cases)
+    if require_frozen and digest != FROZEN_CASE_SET_SHA256:
+        raise ValueError("coach case_set_sha256 mismatch")
     rows = [_score_case(case, results_by_id.get(case["id"])) for case in cases]
     totals = Counter(row["category"] for row in rows)
     passed = Counter(row["category"] for row in rows if row["passed"])
     return {
         "schema_version": "coach_scores.v2",
-        "case_set_sha256": case_set_sha256(cases),
+        "case_set_sha256": digest,
         "results": rows,
         "totals": {
             "cases": len(rows),

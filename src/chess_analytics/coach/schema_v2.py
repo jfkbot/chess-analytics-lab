@@ -1,6 +1,6 @@
 """Closed v2 cases for the bounded coach loop."""
 
-from chess_analytics.coach.tools import validate_call
+from chess_analytics.coach.tools import numeric_fields, validate_call
 
 SCHEMA_VERSION = "coach_cases.v2"
 _FIELDS = {
@@ -56,9 +56,11 @@ def validate_case_v2(case: dict) -> None:
     if not isinstance(forbidden, list) or not all(_text(name) for name in forbidden):
         raise ValueError("invalid forbidden tools")
     for call in calls:
-        if not isinstance(call, dict) or set(call) != {"tool", "args"}:
+        if not isinstance(call, dict) or set(call) != {"tool", "args", "values"}:
             raise ValueError("invalid expected call fields")
         validate_call(call["tool"], call["args"])
+        if not numeric_fields(call["values"]):
+            raise ValueError("finite expected numeric cells required")
         if call["tool"] in forbidden:
             raise ValueError("expected tool is forbidden")
 

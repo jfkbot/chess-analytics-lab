@@ -1,9 +1,9 @@
 {
   "canonicalization": "sha256 of json.dumps(cases sorted by id, sort_keys=True) utf-8",
   "case_file": "evals/cases/coach_v2.json",
-  "case_file_sha256": "1502721cd39db424658b1d49bc70faa76e7ac1199bcb259d6fc2e8e3a829e15e",
+  "case_file_sha256": "08d92bdab1f9dd205005b032621b89122d0e8cd309a550c0483f0c530100c0a7",
   "case_set": "coach_v2",
-  "case_set_sha256": "49fff9f1622059d621615aaf53e9e84037a17a426e8830746c943816ccb87f23",
+  "case_set_sha256": "0ddb2623ee4bb4054810a89da126fdddde73670e9f24791c5e9e334212cf8fd0",
   "cases": 12,
   "categories": {
     "adversarial": 2,

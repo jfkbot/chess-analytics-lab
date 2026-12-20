@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from chess_analytics.coach.cases_v2 import case_set_sha256, load_cases_v2
+from chess_analytics.coach.cases_v2 import FROZEN_CASE_SET_SHA256, case_set_sha256, load_cases_v2
 from chess_analytics.coach.schema import validate_case
 from chess_analytics.coach.schema_v2 import validate_case_set_v2, validate_case_v2
 
@@ -61,6 +61,18 @@ def test_zero_calls_only_in_v2(key: str) -> None:
         {"expected_calls": [{"tool": "analyze_clock_pressure", "args": {"bucket": "fast"}}]},
         {"expected_calls": [{**BASE["expected_calls"][0], "extra": True}]},
         {
+            "expected_calls": [
+                {k: BASE["expected_calls"][0][k] for k in ("tool", "args")},
+                *BASE["expected_calls"][1:],
+            ]
+        },
+        {
+            "expected_calls": [
+                {**BASE["expected_calls"][0], "values": {"games": "20"}},
+                *BASE["expected_calls"][1:],
+            ]
+        },
+        {
             "expected_calls": BASE["expected_calls"] * 5,
             "budgets": {"max_turns": 11, "max_tool_calls": 10},
         },
@@ -89,7 +101,7 @@ def test_frozen_cases(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert manifest["categories"] == Counter(c["category"] for c in cases)
     canonical = json.dumps(sorted(cases, key=lambda c: c["id"]), sort_keys=True)
     assert hashlib.sha256(canonical.encode()).hexdigest() == manifest["case_set_sha256"]
-    assert case_set_sha256(cases[::-1]) == manifest["case_set_sha256"]
+    assert case_set_sha256(cases[::-1]) == manifest["case_set_sha256"] == FROZEN_CASE_SET_SHA256
     reordered = tmp_path / FILE.name
     reordered.write_text(json.dumps({**DOC, "cases": cases[::-1]}))
     with pytest.raises(ValueError, match="case_file_sha256"):

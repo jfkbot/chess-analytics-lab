@@ -9,7 +9,9 @@ from chess_analytics.coach.schema_v2 import validate_case_set_v2
 
 _ROOT = Path(__file__).resolve().parents[3]
 _FILE = "evals/cases/coach_v2.json"
+_MANIFEST = "evals/cases/coach_v2_manifest.json"
 _CANONICAL = "sha256 of json.dumps(cases sorted by id, sort_keys=True) utf-8"
+FROZEN_CASE_SET_SHA256 = "0ddb2623ee4bb4054810a89da126fdddde73670e9f24791c5e9e334212cf8fd0"
 
 
 def case_set_sha256(cases: list[dict]) -> str:
@@ -17,9 +19,14 @@ def case_set_sha256(cases: list[dict]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def frozen_case_set_sha256() -> str:
+    """Return the pinned frozen v2 case-set hash."""
+    return FROZEN_CASE_SET_SHA256
+
+
 def load_cases_v2(
     cases_path: Path = _ROOT / _FILE,
-    manifest_path: Path = _ROOT / "evals/cases/coach_v2_manifest.json",
+    manifest_path: Path = _ROOT / _MANIFEST,
 ) -> list[dict]:
     """Verify the raw file and the order-independent case set before use."""
     raw = cases_path.read_bytes()
