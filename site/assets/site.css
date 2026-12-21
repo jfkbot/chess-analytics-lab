@@ -2185,6 +2185,7 @@ body.page-portfolio {
 }
 .portfolio-timeline-stage {
   display: inline-flex;
+  align-self: start;
   align-items: center;
   width: fit-content;
   max-width: 100%;
