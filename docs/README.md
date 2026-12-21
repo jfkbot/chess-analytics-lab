@@ -1,6 +1,6 @@
 # Documentation guide
 
-**HTML version:** [Read this guide on the documentation site](https://jfkbot.github.io/chess-analytics-lab/).
+**Live website:** [Documentation site](https://jfkbot.github.io/chess-analytics-lab/).
 
 Start here if this is your first visit. Chess Analytics Lab is a local learning
 and portfolio project combining a reliable data pipeline, opening/clock analytics,
@@ -8,30 +8,42 @@ an evaluated analyst, and a tool-calling coach agent. You can explore the pipeli
 dashboard, and analyst replay without credentials or real archive downloads. The
 default demo uses authored synthetic games; historical live evaluations are
 recorded separately. The [feature overview](FEATURES.md) maps capabilities and
-dates.
+build stages.
 
 ## Choose a path
 
+### Live views & demos
+
 | Your goal | Read / do next | What you will get |
 |---|---|---|
+| See the visitor overview | [Portfolio overview](../PORTFOLIO.md) and [portfolio.html](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) | Data and analytics engineering surfaces, tools, and evaluation evidence |
 | Run something immediately | [Offline demo](DEMO.md) | Install, build four unique fixture games, explore six dashboard views, replay checked answers |
-| Explore the published cube | [Pages dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) and [site runbook](SITE.md#dashboard-acceptance-before-pr-3) | Filters, KPI deltas, opening drills, clock samples and scoped provenance |
-| Read the public aggregate dashboard | [Pages dashboard](HOSTED_DASHBOARD.md) | Static interactive page built from the committed cube and extract; no warehouse |
-| Understand the system | [Architecture](ARCHITECTURE.md) → [data dictionary](DATA_DICTIONARY.md) | Pipeline, code boundaries, table grain and provenance |
-| Understand an analysis | [Metric contracts](METRICS.md) → [opening memo](M4-OPENINGS.md) / [clock memo](M4-CLOCK.md) | Denominators, cohort filters, missingness and limits |
+| Explore the published cube | [Pages dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) and [dashboard guide](HOSTED_DASHBOARD.md) | Filters, KPI deltas, opening drills, clock samples and scoped provenance; static page built from the committed cube and extract |
 | Explore measured positions | [Transpositions](TRANSPOSITIONS.md) | [Interactive analytics](https://jfkbot.github.io/chess-analytics-lab/transpositions.html), route balance, coverage and public lenses |
 | Analyze local game exports | [Local PGN guide](GAME_IMPORT.md) | Select Chess.com/Lichess files and a player per provider; inspect White-game recurrence and selected public-set coverage |
 | Explore opening learning | [Transposition learning](TRANSPOSITION_LEARNING.md) | [Interactive HTML](https://jfkbot.github.io/chess-analytics-lab/opening-learning.html), illustrative walkthrough, learning rationale and evaluation design |
+| See capabilities and build stages | [Feature overview](FEATURES.md) | Pillar map, live Pages links, and the major build-stage timeline |
+
+### Data & analytics
+
+| Your goal | Read / do next | What you will get |
+|---|---|---|
+| Understand the system | [Architecture](ARCHITECTURE.md) → [data dictionary](DATA_DICTIONARY.md) | Pipeline, code boundaries, table grain and provenance |
+| Understand an analysis | [Metric contracts](METRICS.md) → [opening memo](M4-OPENINGS.md) / [clock memo](M4-CLOCK.md) | Denominators, cohort filters, missingness and limits |
+| Operate or extend the pipeline | [Runbook](RUNBOOK.md) → [sources](DATA_SOURCES.md) | Bounded acquisition, recovery, optional dbt |
+
+### AI evals, tools & operations
+
+| Your goal | Read / do next | What you will get |
+|---|---|---|
 | Assess the AI evidence | [Evaluation guide](EVALUATION.md) → [evidence index](EVIDENCE_INDEX.md) | Fixture tests versus actual responses; frozen references and retained failures |
 | Read the live analyst scores | [Live eval page](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Raw pass rate, intervals, hard fail, and per-case chart from the committed receipts |
 | Inspect coach traces | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Span waterfall, status and kind filters, and expandable span details from committed traces or synthetic fixtures |
-| See capabilities and dates | [Feature overview](FEATURES.md) | Pillar map, live Pages links, and the major milestone timeline |
 | Read the coach-agent plan | [ADR 0130](adr/0130-coach-agent-and-trace-explorer.md) | Multi-turn loop, six-tool backends, `coach_v2` trajectory evals, live runner, Trace Explorer |
 | Call the checked tools from another client | [MCP guide](MCP.md) | Optional stdio server; per-call evidence; planner scores do not transfer. [Real August prefix](MCP_EXAMPLE.md) |
 | Score a position locally | [Engine checks](ENGINE.md) | Configured local engine and opening continuations; not a new accuracy claim |
 | Compare rules, Jev and Decisions | [Classifier comparison](CLASSIFIER_COMPARISON.md) | Shared-case scores, cost and conclusions readable directly on GitHub |
 | Reproduce optional classifier exercises | [Jev routing](JEV_ROUTING_RUNBOOK.md), [paired answers](JEV_END_TO_END.md), [Decisions](DECISIONS_ROUTING_RUNBOOK.md) | Offline harness/replay commands and separate live spending gates |
-| Operate or extend the pipeline | [Runbook](RUNBOOK.md) → [sources](DATA_SOURCES.md) | Bounded acquisition, recovery, optional dbt |
 | Continue development | [Contributing](../CONTRIBUTING.md) → [current status](STATUS.md) → [decision records](DECISIONS.md) | Completed phases, next gates and choices; new decisions are ADRs only |
 
 ## Repository map
@@ -43,7 +55,7 @@ dates.
 | `src/chess_analytics/corpus/`, `src/chess_analytics/dashboard/` | Analytical source/moves, parameterized metrics, Streamlit dashboard |
 | `src/chess_analytics/analyst/` | Checked read-only tools, typed plans, provider adapter, evaluation harness, and optional stdio MCP server |
 | `src/chess_analytics/coach/`, `coach_backends.py`, `coach_live_runner.py` | Offline coach facade, multi-turn loop, six-tool backends, v2 cases, trajectory scoring, and the manual live runner |
-| `src/chess_analytics/trace.py`, `reports/coach/traces/` | OpenTelemetry-shaped JSONL spans for the Trace Explorer |
+| `src/chess_analytics/trace.py` (`reports/coach/traces/` on live runs) | OpenTelemetry-shaped JSONL spans for the Trace Explorer; directory not present in this checkout |
 | `evals/cases/coach_v2.json` | Frozen 12-case coach v2 set: trajectory, refusal, adversarial, and recovery |
 | `docs/FEATURES.md` | Capability map and major feature timeline |
 | `docs/MCP.md` | How to run the optional stdio MCP server from Claude Desktop or Cursor |

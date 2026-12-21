@@ -4,8 +4,7 @@
 Decisions classifier are measured, with no production promotion. Portfolio hardening is
 verified locally and in a fresh export. ADR 0130 coach work is merged; no live coach
 receipt is recorded. Original project code is GPL-3.0-or-later.**
-Projects 1–3 remain in https://github.com/jfkbot/chess-analytics-lab. Decisions:
-[DECISIONS.md](DECISIONS.md). Counts and retained failures: [evidence index](EVIDENCE_INDEX.md).
+Decisions: [DECISIONS.md](DECISIONS.md). Counts and retained failures: [evidence index](EVIDENCE_INDEX.md).
 Measurement logs live in the linked ADRs, `reports/`, and Git history. Refreshed 2026-12-20.
 
 ## Checkout structure
@@ -21,11 +20,7 @@ Trace Explorer reads committed traces or synthetic fixtures.
 
 Required checks stay `offline` and `portfolio`. CI selection, `offline-core` split,
 13 dbt-marked tests, timeouts, and uncancelled `main` runs are ADRs 0100, 0112, 0113,
-and 0122. On 2026-10-10 the dashboard and docs suite passed 121 tests and skipped 15.
-Tiny snapshot `bcdba5157163d9fd032a50fa` kept source hash
-`130df65e85d18e78bbafd89daf6696c2596e03abf939adf47f2dcbdc4d33e75b`. On Node 24, `node
---test tests/js` failed with `MODULE_NOT_FOUND`; the catalogued explicit-file command
-passed.
+and 0122.
 
 The site is https://jfkbot.github.io/chess-analytics-lab/. John deleted the Community
 Cloud app. Local six-view Streamlit remains. The 2026-11-23 preview review at 1280px
@@ -49,6 +44,8 @@ Prefect adapters are retired ([ADR 0119](adr/0119-deduplicate-workflows-and-prun
 | M8 Decisions extension | Measured optional classifier; no production promotion | [Checkpoint](../reports/decisions-checkpoint.json), [runbook](DECISIONS_ROUTING_RUNBOOK.md) |
 | Portfolio readiness | Verified locally; repository public | [Evidence](EVIDENCE_INDEX.md), [review](FINAL_RELEASE_REVIEW.md), [handoff](PORTFOLIO_HANDOFF.md) |
 | Documentation website | Published | [Runbook](SITE.md), [checkpoint](../reports/docs-site-checkpoint.json) |
+| Static Pages dashboard | Published | [dashboard.html](https://jfkbot.github.io/chess-analytics-lab/dashboard.html), [ADR 0120](adr/0120-replace-hosted-streamlit-with-static-dashboard.md) |
+| Semantic layer & ML | First slices merged | [ADR 0115](adr/0115-metrics-layer.md), [ADR 0116](adr/0116-mistake-classifier.md) |
 | Coach agent | Merged; `coach_v2`; no live receipt | [ADR 0130](adr/0130-coach-agent-and-trace-explorer.md) |
 | Trace Explorer | Published | [trace-explorer.html](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) |
 | Personalized recommender | Backlog | Outside first-release scope |

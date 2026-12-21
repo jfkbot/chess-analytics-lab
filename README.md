@@ -7,17 +7,19 @@ replay on synthetic games without API keys or real-data downloads. Recurring
 infrastructure target: **$0**; paid experiments are optional and have separately
 recorded spending caps.
 
-New here? Start with the portfolio overview: [PORTFOLIO.md](PORTFOLIO.md) or the
-capability map: [docs/FEATURES.md](docs/FEATURES.md).
+## Live site (static, zero-setup)
 
-**Website:** [documentation homepage](https://jfkbot.github.io/chess-analytics-lab/)
-· [published comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html)
-· [live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html)
-· [trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html).
+| Surface | Evidence tier |
+| --- | --- |
+| [Portfolio overview](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) | Maintained Markdown overview of the lab; not a measurement |
+| [Pages dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) | Committed cube and extract from the August 1 prefix; no warehouse |
+| [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Committed live analyst receipts |
+| [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Committed traces or synthetic fixtures; no live coach receipt |
+| [Comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html) | Measured routing studies; no production promotion |
 
-**Start here:** [documentation guide](docs/README.md) · [feature overview](docs/FEATURES.md)
-· [offline demo](docs/DEMO.md) · [classifier results](docs/CLASSIFIER_COMPARISON.md)
-· [current status](docs/STATUS.md).
+**Key docs:** [documentation guide](docs/README.md) · [feature overview](docs/FEATURES.md)
+· [portfolio](PORTFOLIO.md) · [offline demo](docs/DEMO.md)
+· [classifier results](docs/CLASSIFIER_COMPARISON.md) · [current status](docs/STATUS.md).
 
 What you can explore: opening frequency and player score, descriptive opening
 comparisons, clock-bucket error proxies and evaluation coverage. The analyst
@@ -28,14 +30,44 @@ multi-turn loop over six checked tools, with frozen `coach_v2` trajectory cases
 and a manual live-eval runner. This checkout records no live coach receipt.
 This is chess data analysis, not a playing engine or a live-game assistant.
 
-```text
-Lichess archive / tiny synthetic PGN
-  → bounded ingestion + source hash + quarantine
-  → immutable Parquet/DuckDB snapshot → dbt marts (optional)
-  → opening and clock metrics → Streamlit dashboard / Pages extract
-  → allowlisted analyst tools → evidence IDs → frozen evaluation
-  → coach loop + six tools → coach_v2 trajectory evals → JSONL traces
+```mermaid
+%%{init: {'themeVariables': {'fontFamily': 'Inter, system-ui, -apple-system, sans-serif'}}}%%
+flowchart LR
+  src[Lichess archive / synthetic PGN]
+  ingest[ingest: caps, parse, dedup, quarantine]
+  snap[warehouse: immutable DuckDB / Parquet]
+  marts[dbt marts + MetricFlow]
+  corpus[corpus: sampled moves, openings, clock]
+  surfaces[Streamlit / Pages extract]
+  agents[analyst + coach tools]
+  evals[offline gate + live-eval receipts]
+
+  src --> ingest --> snap --> marts
+  snap --> corpus
+  marts --> surfaces
+  marts --> agents
+  corpus --> surfaces
+  corpus --> agents
+  agents --> evals
 ```
+
+## Measured evidence and scope
+
+The M7 accepted checkpoint used a frozen 50-case December 1 archive-prefix
+holdout with independent references. Three live repetitions each scored 50/50;
+all 150 evidence/access audits passed. The three complete runs cost $0.1778959
+gross; cumulative accounted M7 gross, including prior attempts and an unknown-cost
+reservation, was $0.35392836. Earlier failed and stopped experiments are retained.
+This is a fixed-case result, not general model accuracy. The [evaluation guide](docs/EVALUATION.md)
+separates fixture harnesses, replay and live results.
+
+The dashboard analysis used an ordered August 2026 archive prefix covering
+August 1 only; the accepted M7 analyst used a separate December 2025 prefix
+covering December 1 only. Neither prefix represents a full month. Opening labels
+are provider tags. Source engine evaluations are sparse and selected, so the clock proxy is exploratory;
+no causal or full-month claim follows. The complete 2013 archive establishes
+reliable ingestion, not contemporary chess behavior. See [data sources](docs/DATA_SOURCES.md),
+[metric contracts](docs/METRICS.md), and the two checked [analysis memos](docs/M4-M5.md).
 
 ## Five-minute offline demo
 
@@ -69,32 +101,13 @@ for replay and verification commands.
 
 Explore the [Pages dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) for filters,
 opening drills, clock samples and scoped provenance; see the
-[preview and accepted deployment record](docs/SITE.md#dashboard-acceptance-before-pr-3).
+[Pages dashboard guide](docs/HOSTED_DASHBOARD.md) and [site runbook](docs/SITE.md).
 The public page is built from the committed cube and extract, without opening
 a warehouse. The six-view Streamlit dashboard above remains available locally.
-See the [Pages dashboard guide](docs/HOSTED_DASHBOARD.md).
 
 The existing `chesslab demo` remains the smaller foundation fixture path:
 26 records seen, 22 accepted, 4/20 eligible draws. `chesslab demo --scope all`
 uses ignored `work/portfolio-demo` and never changes the real `data/` pointers.
-
-## Measured evidence and scope
-
-The M7 accepted checkpoint used a frozen 50-case December 1 archive-prefix
-holdout with independent references. Three live repetitions each scored 50/50;
-all 150 evidence/access audits passed. The three complete runs cost $0.1778959
-gross; cumulative accounted M7 gross, including prior attempts and an unknown-cost
-reservation, was $0.35392836. Earlier failed and stopped experiments are retained.
-This is a fixed-case result, not general model accuracy. The [evaluation guide](docs/EVALUATION.md)
-separates fixture harnesses, replay and live results.
-
-The dashboard analysis used an ordered August 2026 archive prefix covering
-August 1 only; the accepted M7 analyst used a separate December 2025 prefix
-covering December 1 only. Neither prefix represents a full month. Opening labels
-are provider tags. Source engine evaluations are sparse and selected, so the clock proxy is exploratory;
-no causal or full-month claim follows. The complete 2013 archive establishes
-reliable ingestion, not contemporary chess behavior. See [data sources](docs/DATA_SOURCES.md),
-[metric contracts](docs/METRICS.md), and the two checked [analysis memos](docs/M4-M5.md).
 
 ## Explore next
 
@@ -107,7 +120,7 @@ reliable ingestion, not contemporary chess behavior. See [data sources](docs/DAT
 | Explore measured transpositions | [Interactive HTML](https://jfkbot.github.io/chess-analytics-lab/transpositions.html); public position rankings, route balance, coverage, fianchetto lenses and [definitions](docs/TRANSPOSITIONS.md) |
 | Evaluate the AI claims | [Evaluation guide](docs/EVALUATION.md), [evidence index](docs/EVIDENCE_INDEX.md), [live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) |
 | Inspect coach traces | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html), [feature overview](docs/FEATURES.md), [ADR 0130](docs/adr/0130-coach-agent-and-trace-explorer.md) |
-| See capabilities and dates | [Feature overview](docs/FEATURES.md) |
+| See capabilities and build stages | [Feature overview](docs/FEATURES.md) |
 | Call checked tools from another client | [MCP guide](docs/MCP.md): optional stdio server; per-call evidence; planner scores do not transfer |
 | Estimate what a rating would play | [Maia guide](docs/MAIA.md): local Maia-3 probabilities; not an engine score |
 | Compare rules, Jev and Decisions | [GitHub-readable results](docs/CLASSIFIER_COMPARISON.md) |

@@ -4,7 +4,8 @@ Chess Analytics Lab turns chess game records into reproducible opening, clock-pr
 
 ## Live
 
-- Pages dashboard (committed cube, browser filters, scoped provenance; no warehouse): https://jfkbot.github.io/chess-analytics-lab/dashboard.html
+- Pages dashboard: https://jfkbot.github.io/chess-analytics-lab/dashboard.html
+- Live eval receipts: https://jfkbot.github.io/chess-analytics-lab/live-eval.html
 - Trace explorer: https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html
 - Documentation site: https://jfkbot.github.io/chess-analytics-lab/
 - Repository: https://github.com/jfkbot/chess-analytics-lab
@@ -12,6 +13,7 @@ Chess Analytics Lab turns chess game records into reproducible opening, clock-pr
 ## Architecture
 
 ```mermaid
+%%{init: {'themeVariables': {'fontFamily': 'Inter, system-ui, -apple-system, sans-serif'}}}%%
 flowchart LR
   src[Lichess archive / synthetic PGN]
   ingest[ingest: caps, parse, dedup, quarantine]
@@ -37,15 +39,15 @@ Where: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [src/chess_analytics/ingest
 
 ## Feature timeline
 
-| When | Milestone | Outcome |
+| Stage | Milestone | Outcome |
 | --- | --- | --- |
-| 2026-10-03 | M0 bootstrap | Offline environment and fixtures. [ADR 0001](docs/adr/0001-scope-and-repository.md) |
-| 2026-10-03 | M1–M2 platform | Ingestion, snapshots, dbt marts. [Architecture](https://jfkbot.github.io/chess-analytics-lab/architecture.html) |
-| 2026-10-03 | M3–M4 corpus and dashboard | Analytical prefix and dashboard. [Dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) |
-| 2026-10-03 to 2026-10-04 | M5–M7 analyst and depth | Checked tools, M6 release, M7 checkpoint. [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) |
-| 2026-10-05 to 2026-10-07 | M8 Jev and Decisions routing | Measured routing; no production promotion. [Comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html) |
-| 2026-10-09 to 2026-11-23 | Portfolio hardening and static Pages | Docs site, transpositions, PGN import, Pages dashboard. [Transpositions](https://jfkbot.github.io/chess-analytics-lab/transpositions.html) |
-| 2026-12-20 | ADR 0130 coach agent and Trace Explorer | Loop, v2 evals, live runner, Trace Explorer. [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html), [ADR 0130](docs/adr/0130-coach-agent-and-trace-explorer.md) |
+| Foundation | M0 · Bootstrap | Offline environment and fixtures. [ADR 0001](docs/adr/0001-scope-and-repository.md) |
+| Platform | M1–M2 · Ingestion and marts | Ingestion, snapshots, dbt marts. [Architecture](https://jfkbot.github.io/chess-analytics-lab/architecture.html) |
+| Corpus & dashboard | M3–M4 · Analytical corpus and dashboard | Analytical prefix and dashboard. [Dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) |
+| Analyst & evals | M5–M7 · Typed analyst and depth | Checked tools, M6 release, M7 checkpoint. [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) |
+| Routing studies | M8 · Jev and Decisions routing | Measured routing; no production promotion. [Comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html) |
+| Static Pages | Portfolio · Docs site and Pages dashboard | Docs site, transpositions, PGN import, Pages dashboard. [Transpositions](https://jfkbot.github.io/chess-analytics-lab/transpositions.html) |
+| Coach & traces | ADR 0130 · Coach agent and Trace Explorer | Loop, v2 evals, live runner, Trace Explorer. [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html), [ADR 0130](docs/adr/0130-coach-agent-and-trace-explorer.md) |
 
 Where: [docs/FEATURES.md](docs/FEATURES.md), [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -86,11 +88,11 @@ Where: [src/chess_analytics/mistake_training.py](src/chess_analytics/mistake_tra
 
 ## AI agents and evals
 
-- Typed analyst: allowlisted read-only tools (`query_metric`, `compare_openings`, clock tools, and others), evidence IDs, frozen case sets, offline fixture replay, and a manual live-eval workflow with per-run USD caps and committed receipts.
+- Typed analyst: allowlisted read-only tools (`query_metric`, `compare_openings`, clock tools, and others), evidence IDs, frozen case sets, offline fixture replay, and a manual live-eval workflow with per-run USD caps and committed receipts. The accepted M7 checkpoint scored 50/50 across three live repetitions on the frozen December 1 holdout (150/150 evidence/access audits; $0.18 for the three runs, $0.35 cumulative gross). See the [live eval report](https://jfkbot.github.io/chess-analytics-lab/live-eval.html). This is a fixed-case result, not general model accuracy.
 - Coach package (ADR 0117, extended by ADR 0130): bounded multi-turn loop, six checked tools, frozen `coach_v2` cases, and trajectory scoring. Metric allowlist includes `mean_centipawn_loss`. No free-form SQL. This checkout records no live coach receipt.
 - Trace Explorer: static Pages view of OpenTelemetry-shaped JSONL spans. Committed traces are preferred; synthetic fixtures fill the page when `reports/coach/traces/` is empty.
 - Live-eval discipline: frozen file hashes, instructions hash, Doppler-synced secret names `CHESSLAB_OPENAI_API_KEY` and `CHESSLAB_XAI_API_KEY` on the `live-eval` environment only. Offline CI stays secret-free. Coach receipts, when a later authorized run writes them, belong under `reports/coach/`.
-- **Next:** a first authorized coach live run under an explicit cap. ADR 0117 named Grok 4.7, a $5 USD cap, and fixed `gpt-6-luna` as explanation judge. A Sol comparison requires a later authorized dispatch.
+- **Next:** a first authorized coach live run under an explicit cap. ADR 0117 named Grok 4.7, a $5 USD cap, and fixed `gpt-6-luna` as explanation judge. A gpt-6-sol comparison requires a later authorized dispatch.
 
 Where: [src/chess_analytics/analyst/tools.py](src/chess_analytics/analyst/tools.py), [src/chess_analytics/analyst/live_runner.py](src/chess_analytics/analyst/live_runner.py), [src/chess_analytics/coach/](src/chess_analytics/coach/), [src/chess_analytics/coach_backends.py](src/chess_analytics/coach_backends.py), [src/chess_analytics/coach_live_runner.py](src/chess_analytics/coach_live_runner.py), [docs/adr/0117-coach-agent-evals.md](docs/adr/0117-coach-agent-evals.md), [docs/adr/0130-coach-agent-and-trace-explorer.md](docs/adr/0130-coach-agent-and-trace-explorer.md), [evals/cases/coach_v2.json](evals/cases/coach_v2.json), [docs/EVALUATION.md](docs/EVALUATION.md), [.github/workflows/live-eval.yml](.github/workflows/live-eval.yml), [.github/workflows/coach-live-eval.yml](.github/workflows/coach-live-eval.yml), [docs/adr/0114-doppler-secrets-source-of-truth.md](docs/adr/0114-doppler-secrets-source-of-truth.md).
 
