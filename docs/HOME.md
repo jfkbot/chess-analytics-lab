@@ -6,39 +6,40 @@ snapshot-bound evidence, and a tool-calling coach agent. Local DuckDB and Parque
 keep the system reproducible; dbt models and recovery checks demonstrate how
 the data is validated before publication.
 
-The [Pages dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) filters the
-published cube with opening drills, clock samples and separate cube/extract
-provenance. The local six-view dashboard remains available.
-The [live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) page
-shows committed analyst receipts. The [trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html)
-shows recorded coach spans from committed traces or synthetic fixtures.
-The website also lets you inspect recorded results,
-explore measured opening positions and move orders, try illustrative controls,
-and follow the offline demo. The [feature overview](FEATURES.md) maps capabilities
-and the dated milestone timeline.
+Start with the [portfolio overview](https://jfkbot.github.io/chess-analytics-lab/portfolio.html).
 
-## What the comparison teaches
+| Live surface | What it shows |
+| --- | --- |
+| [Portfolio overview](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) | Maintained Markdown overview of the lab |
+| [Pages dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) | Cube filters, opening drills, clock samples, and scoped provenance |
+| [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Committed analyst receipts |
+| [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Recorded coach spans from committed traces or synthetic fixtures |
+| [Comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html) | Measured routing studies with no production promotion |
 
-Jev is TypeSafe AI's typed decision model. OpenAI Decisions is the optional
-classifier studied alongside it. Both select task routes; neither replaces
-the checked calculations that produce a chess metric.
+The local six-view dashboard remains available. The website also lets you inspect
+recorded results, explore measured opening positions and move orders, try
+illustrative controls, and follow the offline demo. The [feature overview](FEATURES.md)
+maps capabilities and delivery stages.
 
-Better routing did not establish better final answers. The retained paired
-experiment found equal correctness and a higher cost with the Jev gate.
-The later Decisions final-answer comparison uses saved-answer replay rather
-than a new live pairing. These are small, dated experiments, with failures
-and limitations retained alongside their results.
+## Evidence at a glance
+
+- **M7 typed analyst.** Three live repetitions each scored 50/50 on the frozen December 1 holdout, and all 150/150 evidence/access audits passed. See the [live eval report](https://jfkbot.github.io/chess-analytics-lab/live-eval.html). This is a fixed-case result, not general model accuracy.
+- **M8 routing.** Better routing did not establish better final answers: the retained paired experiment found equal correctness and a higher cost with the Jev gate. Details and retained failures are in the [classifier comparison](CLASSIFIER_COMPARISON.md).
+- **Static dashboard and transpositions.** The [Pages dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) filters the published cube with opening drills, clock samples, and separate cube/extract provenance. Measured opening-position rankings live on the transpositions view.
+- **Coach agent and Trace Explorer.** The `coach_v2` trajectory harness scores frozen cases offline. Trace Explorer prefers committed traces and falls back to synthetic fixtures. This checkout records no live coach receipt. Inspect spans on the [trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html).
 
 ## Read further
 
 | Question | Evidence and guide |
 |---|---|
+| What is the visitor overview? | [Portfolio overview](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) and [PORTFOLIO.md](../PORTFOLIO.md) |
+| How do I filter the published cube? | [Pages dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) |
 | How does the pipeline work? | [Architecture](ARCHITECTURE.md) |
 | How are metrics defined? | [Definitions and denominators](METRICS.md) |
 | What do the models demonstrate? | [Measured comparison](CLASSIFIER_COMPARISON.md) |
 | How did the live analyst score? | [Live eval report](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) |
 | How do I inspect coach traces? | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) |
-| What can the lab do, and when did it land? | [Feature overview](FEATURES.md) |
+| What can the lab do, and in which build stages? | [Feature overview](FEATURES.md) |
 | How does the coach agent work? | [ADR 0130](adr/0130-coach-agent-and-trace-explorer.md), [ADR 0117](adr/0117-coach-agent-evals.md) |
 | Which study boards occur in my games? | [Local PGN analysis](GAME_IMPORT.md), with explicit player selection and a bounded public reference |
 | Which opening positions recur across move orders? | [Transposition analysis](TRANSPOSITIONS.md) and [learning design](TRANSPOSITION_LEARNING.md) |

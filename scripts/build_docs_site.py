@@ -167,13 +167,13 @@ def portfolio_timeline(heading, body):
     for row in re.findall(r"<tr>(.*?)</tr>", table.group(0), flags=re.DOTALL):
         cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.DOTALL)
         if len(cells) != 3:
-            raise ValueError("Feature timeline rows must contain When, Milestone, and Outcome")
-        when, title, outcome = (cell.strip() for cell in cells)
-        if when == "When":
+            raise ValueError("Feature timeline rows must contain Stage, Milestone, and Outcome")
+        stage, title, outcome = (cell.strip() for cell in cells)
+        if stage in {"When", "Stage"}:
             continue
         items.append(
             {
-                "when": html.escape(html.unescape(re.sub(r"<[^>]+>", "", when))),
+                "stage": html.escape(html.unescape(re.sub(r"<[^>]+>", "", stage))),
                 "title": html.escape(html.unescape(re.sub(r"<[^>]+>", "", title))),
                 "outcome": outcome,
             }

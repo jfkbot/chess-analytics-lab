@@ -260,7 +260,10 @@ def test_each_docs_invariant_fails_when_mutated():
             ),
         ),
         "file-size": ("file-size", check_tracked_file_sizes({"big.bin": MAX_TRACKED_BYTES + 1})),
-        "status-words": ("status-words", check_status_word_count(f"{status} extra")),
+        "status-words": (
+            "status-words",
+            check_status_word_count(f"{status} {'extra ' * (STATUS_MAX_WORDS + 1)}"),
+        ),
     }
     seen: set[str] = set()
     for name, (code, problems) in cases.items():

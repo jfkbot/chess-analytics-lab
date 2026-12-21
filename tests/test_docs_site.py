@@ -374,7 +374,7 @@ def test_site_publishes_guides(built_site):
     assert '<body class="page-portfolio">' in portfolio
     assert 'class="portfolio-intro"' in portfolio
     assert 'class="portfolio-lead"' in portfolio
-    assert portfolio.count('class="portfolio-live-pill"') == 4
+    assert portfolio.count('class="portfolio-live-pill"') == 5
     assert "https://jfkbot.github.io/chess-analytics-lab/dashboard.html" in portfolio
     assert "https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html" in portfolio
     assert "chess-analytics-lab.streamlit.app" not in portfolio
@@ -383,7 +383,7 @@ def test_site_publishes_guides(built_site):
     assert 'class="portfolio-timeline-rail"' in portfolio
     timeline = portfolio.split('class="portfolio-timeline-rail"', 1)[1].split("</ol>", 1)[0]
     assert timeline.count("<li>") == 7
-    assert timeline.count('class="portfolio-timeline-date"') == 7
+    assert timeline.count('class="portfolio-timeline-stage"') == 7
     for href in (
         "https://jfkbot.github.io/chess-analytics-lab/dashboard.html",
         "https://jfkbot.github.io/chess-analytics-lab/transpositions.html",
@@ -394,8 +394,8 @@ def test_site_publishes_guides(built_site):
         f"{site.REPO_URL}docs/FEATURES.md",
     ):
         assert f'href="{href}"' in portfolio
-    assert "2026-10-03" in timeline and "2026-12-20" in timeline
-    assert "ADR 0130 coach agent and Trace Explorer" in timeline
+    assert "Foundation" in timeline and "Coach &amp; traces" in timeline
+    assert "ADR 0130 · Coach agent and Trace Explorer" in timeline
     assert 'class="portfolio-sources"' in portfolio
     assert 'class="portfolio-source"' in portfolio
     assert 'class="portfolio-next"' in portfolio
@@ -550,16 +550,16 @@ def test_portfolio_timeline_renders_maintained_table(tmp_path):
         "# Root portfolio\n\n"
         "Lead sentence. Rest of the introduction.\n\n"
         "## Feature timeline\n\n"
-        "| When | Milestone | Outcome |\n"
+        "| Stage | Milestone | Outcome |\n"
         "| --- | --- | --- |\n"
-        "| 2026-10-03 | M0 bootstrap | Offline fixtures. |\n"
-        "| 2026-12-20 | Trace Explorer | Inspect spans. |\n\n"
+        "| Foundation | M0 · Bootstrap | Offline fixtures. |\n"
+        "| Coach & traces | Trace Explorer | Inspect spans. |\n\n"
         "Where: [docs/FEATURES.md](docs/FEATURES.md)\n"
     )
     content = site.md(tmp_path, "PORTFOLIO.md")
     assert 'class="portfolio-timeline-rail"' in content
-    assert content.count('class="portfolio-timeline-date"') == 2
-    assert "M0 bootstrap" in content and "Trace Explorer" in content
+    assert content.count('class="portfolio-timeline-stage"') == 2
+    assert "M0 · Bootstrap" in content and "Trace Explorer" in content
     timeline = content.split("portfolio-timeline", 1)[1]
     assert "<table>" not in timeline
     assert 'class="portfolio-timeline-rail"' in timeline
@@ -571,11 +571,11 @@ def test_portfolio_timeline_renders_maintained_table(tmp_path):
     [
         ("<p>No table.</p>", "Feature timeline requires a Markdown table"),
         (
-            "<table><tr><th>When</th><th>Milestone</th></tr></table>",
-            "Feature timeline rows must contain When, Milestone, and Outcome",
+            "<table><tr><th>Stage</th><th>Milestone</th></tr></table>",
+            "Feature timeline rows must contain Stage, Milestone, and Outcome",
         ),
         (
-            "<table><tr><th>When</th><th>Milestone</th><th>Outcome</th></tr></table>",
+            "<table><tr><th>Stage</th><th>Milestone</th><th>Outcome</th></tr></table>",
             "Feature timeline table has no milestone rows",
         ),
     ],
@@ -881,12 +881,21 @@ def test_portfolio_timeline_build_is_deterministic(built_site, tmp_path):
         )
     ]
     assert "min-width: 0;" in rail
-    date = css[
-        css.index(".portfolio-timeline-date {") : css.index(
-            "}", css.index(".portfolio-timeline-date {")
+    stage = css[
+        css.index(".portfolio-timeline-stage {") : css.index(
+            "}", css.index(".portfolio-timeline-stage {")
         )
     ]
-    assert "white-space: nowrap;" in date
+    assert "white-space: nowrap;" in stage
+    rail_desktop = css[
+        css.index(".portfolio-timeline-rail::before {") : css.index(
+            "}", css.index(".portfolio-timeline-rail::before {")
+        )
+    ]
+    assert "left: 32px;" in rail_desktop
+    mobile = css[css.index("/* Mobile: separate single-column design") :]
+    phone = _media_block(mobile, r"@media\s*\(\s*max-width:\s*600px\s*\)\s*\{")
+    assert ".portfolio-timeline-rail::before {\n    left: 28px;" in phone
 
 
 def test_trace_explorer_empty_sources(tmp_path):
