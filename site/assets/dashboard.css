@@ -4,7 +4,7 @@
 }
 .dash-filters {
   padding: 20px;
-  background: var(--paper);
+  background: var(--card);
   border: 1px solid var(--line);
 }
 .dash-filters fieldset {
@@ -27,8 +27,8 @@
 .dashboard button {
   font: inherit;
   color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--field-line);
   border-radius: 4px;
   padding: 8px;
   min-width: 0;
@@ -39,7 +39,7 @@
 }
 .dashboard button:hover,
 .dashboard button:focus-visible {
-  border-color: var(--teal);
+  border-color: var(--accent-hover);
 }
 .dash-grid {
   display: grid;
@@ -52,7 +52,7 @@
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--paper);
+  background: var(--card);
   overflow-wrap: anywhere;
 }
 .dash-card h2,
@@ -109,7 +109,7 @@
   height: 20px;
   display: block;
   border-left: 1px solid var(--line);
-  background: var(--paper);
+  background: var(--soft);
 }
 .dash-bar {
   height: 100%;
