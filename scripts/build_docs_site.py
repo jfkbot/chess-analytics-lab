@@ -5,6 +5,7 @@ import csv
 import hashlib
 import html
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -21,6 +22,7 @@ import chess.svg
 import markdown
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+from chess_analytics import cascade_report
 from chess_analytics.dashboard_export import CUBE, EXTRACT, export_dashboard
 from chess_analytics.eval_report import build_page, discover_receipts, load_cases
 from chess_analytics.retrieval import (
@@ -934,6 +936,73 @@ def routing(repo):
     )
 
 
+def cascade(report: dict) -> str:
+    points = report["sweep"]
+    baseline = report["all_frontier"]
+    cohorts = ("overall", "answerable", "boundary")
+    tradeoffs = ("overall", "gross_usd_per_1000", "escalation_rate")
+    frontier = [p for p in points if p["pareto_optimal"]]
+    best = min(
+        frontier,
+        key=lambda p: (-p["overall"]["accuracy"], p["gross_usd_per_1000"], p["escalation_rate"]),
+    )
+    band = [
+        f"{p['threshold']:.2f}" for p in frontier if all(p[key] == best[key] for key in tradeoffs)
+    ]
+    columns = {
+        **{key: key.title() for key in cohorts},
+        "cost": "Gross USD / 1,000",
+        "tier1": "Tier 1 share",
+        "escalation": "Tier 2 escalated",
+        "latency": "Mean latency (s)",
+        "pareto": "Pareto",
+    }
+    rows = []
+    positions = defaultdict(list)
+    for p in points:
+        reference = p["threshold"] == baseline["threshold"]
+        threshold = f"{p['threshold']:.2f}"
+        cost, accuracy = p["gross_usd_per_1000"], p["overall"]["accuracy"]
+        flag = "yes" if p["pareto_optimal"] else "no"
+        cells = {key: f"{p[key]['passed']}/{p[key]['total']}" for key in cohorts}
+        cells.update(
+            cost=f"${cost:.8f}",
+            tier1=f"{p['tiers']['tier1']['fraction']:.3%}",
+            escalation=f"{p['escalation_rate']:.3%}",
+            latency=f"{p['mean_latency_seconds']:.3f}",
+            pareto=flag,
+        )
+        rows.append({"threshold": threshold, "reference": reference, "cells": cells})
+        kind = "reference" if reference else "pareto" if p["pareto_optimal"] else "dominated"
+        positions[cost, accuracy, kind].append(threshold)
+
+    cost_steps = max(1, math.ceil(max(p["gross_usd_per_1000"] for p in points) / 0.02))
+    accuracy_floor = min(39, int(min(p["overall"]["accuracy"] for p in points) * 40))
+
+    def x(cost: float) -> str:
+        return f"{62 + 330 * cost / (0.02 * cost_steps):.2f}"
+
+    def y(accuracy: float) -> str:
+        return f"{37 + 134 * (1 - accuracy) * 40 / (40 - accuracy_floor):.2f}"
+
+    return render(
+        "cascade.html.j2",
+        kind=report["kind"],
+        provenance=report["provenance"],
+        rows=rows,
+        columns=columns,
+        selected=rows[points.index(best)],
+        baseline=next(row for row in rows if row["reference"]),
+        band=band[0] if len(band) == 1 else f"{band[0]}–{band[-1]}",
+        x_ticks=[(x(i * 0.02), f"${i * 0.02:.2f}") for i in range(cost_steps + 1)],
+        y_ticks=[(y(i / 40), f"{i * 2.5:g}%") for i in range(accuracy_floor, 41)],
+        marks=[
+            (x(cost), y(accuracy), kind, thresholds, f"{accuracy:.3%}", f"${cost:.8f}")
+            for (cost, accuracy, kind), thresholds in positions.items()
+        ],
+    )
+
+
 def definitions(repo):
     cards = []
     contract_files = (
@@ -1334,6 +1403,7 @@ def build(repo, output):
     # Rendering these sections validates the evidence used on the homepage.
     corpus_html = opening_corpus(repo)
     routing_html = routing(repo)
+    cascade_results = cascade_report.generate(repo)
     home = render(
         "home_cards.html.j2",
         cards=[
@@ -1455,7 +1525,10 @@ def build(repo, output):
                 "Shared questions, recorded costs and clear evidence boundaries fo"
                 "r rules, Jev and OpenAI Decisions."
             ),
-            md(repo, "CLASSIFIER_COMPARISON.md") + routing_html + render("report_link.html.j2"),
+            md(repo, "CLASSIFIER_COMPARISON.md")
+            + routing_html
+            + cascade(cascade_results)
+            + render("report_link.html.j2"),
         ),
         "transpositions.html": (
             "Opening positions, across move orders",
@@ -1571,6 +1644,22 @@ def build(repo, output):
     source_files.update(retrieval_sources)
     source_files.update(
         repo / f"src/chess_analytics/retrieval/{name}.py" for name in ("corpus", "eval", "index")
+    )
+    provenance = cascade_results["provenance"]
+    tier1, tier2 = provenance["tier1"], provenance["tier2"]
+    source_files.update(
+        repo / name
+        for name in (
+            provenance["case_file"],
+            tier1["file"],
+            tier1["reference"],
+            tier1["source"],
+            tier2["file"],
+        )
+    )
+    source_files.update(
+        repo / "src/chess_analytics" / name
+        for name in ("cascade_policy.py", "cascade_replay.py", "cascade_report.py")
     )
     source_files.add(repo / "src/chess_analytics/trace.py")
     source_files.add(repo / "site/assets/favicon.ico")

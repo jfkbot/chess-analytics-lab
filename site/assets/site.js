@@ -93,6 +93,21 @@ if (raw) {
   update();
 }
 
+const cascadePicker = document.getElementById('cascade-picker');
+if (cascadePicker) {
+  const select = cascadePicker.querySelector('select');
+  const values = cascadePicker.querySelectorAll('dd');
+  function updateCascade() {
+    const row = document.getElementById(`cascade-row-${select.value}`);
+    values.forEach((value, index) => {
+      value.textContent = row.cells[index + 1].textContent;
+    });
+  }
+  select.addEventListener('change', updateCascade);
+  updateCascade();
+  cascadePicker.hidden = false;
+}
+
 const openingRaw = document.getElementById('opening-data');
 if (openingRaw) {
   const example = JSON.parse(openingRaw.textContent);

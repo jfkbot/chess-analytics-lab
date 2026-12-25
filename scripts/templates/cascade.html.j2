@@ -1,0 +1,112 @@
+{% autoescape true %}
+<section id="local-frontier-cascade" aria-labelledby="cascade-heading">
+  <h2 id="cascade-heading">Local vs frontier cascade</h2>
+  <p>This offline <strong>REPLAY</strong> (kind <code>{{ kind }}</code>) uses committed
+    Tier 1 fixture plans (<code>{{ provenance.tier1.kind }}</code>) scored on
+    <code>{{ provenance.tier1.scoring_dataset }}</code> and retained Tier 2 outcomes from
+    the <code>{{ provenance.tier2.model }}</code> baseline on
+    <code>{{ provenance.tier2.scoring_dataset }}</code>.</p>
+  <p>{{ provenance.sweep_accuracy }} Tier 1 latencies are simulated, and escalations
+    include both tiers’ latency. No new frontier calls were made. The report generator
+    supports saved local Ollama measurements via <code>cascade_report --tier1-source local</code>.
+    No local Ollama run is published here.</p>
+
+  <div class="cascade-summary">
+    {% for title, row in [("Pareto thresholds " ~ band, selected), ("All-frontier baseline", baseline)] %}
+    <div class="card cascade-kpi">
+      <h3>{{ title }}</h3>
+      <strong>{{ row.cells.overall }} passed</strong>
+      <p>{{ row.cells.cost }} per 1,000<br>{{ row.cells.escalation }} escalated</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <figure class="cascade-figure">
+    <svg class="cascade-scatter" viewBox="0 0 424 218" role="img"
+         aria-labelledby="cascade-plot-title cascade-plot-desc">
+      <title id="cascade-plot-title">Cascade Pareto scatter</title>
+      <desc id="cascade-plot-desc">Overall accuracy versus gross USD per 1,000 requests.
+        Thresholds with the same accuracy and cost share a location. Exact values are in the sweep table.</desc>
+      <text x="62" y="19" class="cascade-axis-title">Overall accuracy</text>
+      <g class="cascade-ticks">
+        {% for y, label in y_ticks %}
+        <line x1="62" x2="392" y1="{{ y }}" y2="{{ y }}"></line>
+        <text x="54" y="{{ y }}" text-anchor="end" dominant-baseline="middle">{{ label }}</text>
+        {% endfor %}
+        {% for x, label in x_ticks %}
+        <line x1="{{ x }}" x2="{{ x }}" y1="37" y2="171"></line>
+        <text x="{{ x }}" y="188" text-anchor="middle">{{ label }}</text>
+        {% endfor %}
+      </g>
+      <text x="227" y="210" text-anchor="middle" class="cascade-axis-title">Gross USD per 1,000 requests</text>
+      {% for x, y, style, thresholds, accuracy, cost in marks %}
+      <g class="cascade-mark {{ style }}" transform="translate({{ x }} {{ y }})"
+         data-thresholds="{{ thresholds | join(' ') }}">
+        <title>Thresholds {{ thresholds | join(', ') }} · {{ accuracy }} · {{ cost }} per 1,000</title>
+        {% if style == "reference" %}
+        <path d="M 0 -7 L 7 0 L 0 7 L -7 0 Z"></path>
+        {% else %}
+        <circle r="{{ 5 if style == 'pareto' else 3.5 }}"></circle>
+        {% endif %}
+      </g>
+      {% endfor %}
+    </svg>
+    <figcaption>
+      <ul class="cascade-legend">
+        <li><span class="cascade-mark pareto" aria-hidden="true"></span>Pareto-optimal</li>
+        <li><span class="cascade-mark dominated" aria-hidden="true"></span>Dominated</li>
+        <li><span class="cascade-mark reference" aria-hidden="true"></span>All-frontier baseline ({{ baseline.threshold }})</li>
+      </ul>
+      <p>Thresholds with the same accuracy and cost share a location. The Pareto flag also
+        accounts for escalation rate and retains ties.</p>
+    </figcaption>
+  </figure>
+
+  <h3 id="cascade-sweep-heading">Threshold sweep</h3>
+  <div id="cascade-picker" hidden>
+    <label for="cascade-threshold">Confidence threshold</label>
+    <select id="cascade-threshold">
+      {% for row in rows %}
+      <option value="{{ row.threshold }}"{% if row == selected %} selected{% endif %}>
+        {{ row.threshold }}{% if row.reference %} (all-frontier){% endif %}
+      </option>
+      {% endfor %}
+    </select>
+    <dl class="cascade-selection" aria-live="polite" aria-atomic="true">
+      {% for key, label in columns.items() %}
+      <div><dt>{{ label }}</dt><dd>{{ selected.cells[key] }}</dd></div>
+      {% endfor %}
+    </dl>
+  </div>
+  <div class="scroll" tabindex="0" role="region" aria-labelledby="cascade-sweep-heading">
+    <table class="cascade-table">
+      <thead>
+        <tr><th scope="col">Threshold</th>{% for label in columns.values() %}<th scope="col">{{ label }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr id="cascade-row-{{ row.threshold }}">
+          <th scope="row">{{ row.threshold }}{% if row.reference %} (all-frontier){% endif %}</th>
+          {% for key in columns %}<td>{{ row.cells[key] }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <details class="cascade-provenance" open>
+    <summary>Replay provenance</summary>
+    <p>Case file <code>{{ provenance.case_file }}</code> · SHA-256 <code>{{ provenance.case_sha256 }}</code>
+      · Rubric <code>{{ provenance.rubric }}</code></p>
+    {% for tier in [provenance.tier1, provenance.tier2] %}
+    <h3>Tier {{ loop.index }}</h3>
+    <ul>
+      {% for key, label in [("kind", "Kind"), ("scoring_dataset", "Scoring dataset"),
+                            ("dataset_id", "Dataset ID"), ("file", "File"), ("sha256", "SHA-256")] %}
+      <li>{{ label }} <code>{{ tier[key] }}</code></li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+  </details>
+</section>
+{% endautoescape %}

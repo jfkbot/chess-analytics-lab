@@ -612,6 +612,130 @@ button:hover {
 .routing-table td {
   overflow-wrap: anywhere;
 }
+.cascade-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--grid-gap);
+  max-width: var(--image-width);
+  margin: 24px 0;
+}
+.cascade-kpi {
+  padding: clamp(12px, 2vw, 24px);
+}
+.cascade-kpi h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.cascade-kpi p {
+  margin-bottom: 0;
+}
+.cascade-figure {
+  max-width: var(--image-width);
+  padding: clamp(12px, 2vw, 24px);
+}
+.cascade-scatter {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-size: 13px;
+  fill: var(--muted);
+}
+.cascade-ticks line {
+  stroke: var(--line);
+}
+.cascade-axis-title {
+  fill: var(--ink);
+  font-weight: 600;
+}
+.cascade-mark.pareto {
+  --cascade-mark-color: var(--teal);
+}
+.cascade-mark.dominated {
+  --cascade-mark-color: var(--chart-neutral);
+}
+.cascade-mark.reference {
+  --cascade-mark-color: var(--chart-secondary);
+}
+.cascade-scatter .cascade-mark {
+  fill: var(--cascade-mark-color);
+  stroke: var(--card);
+  stroke-width: 1;
+}
+.cascade-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.cascade-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cascade-legend .cascade-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cascade-mark-color);
+}
+.cascade-legend .dominated {
+  width: 8px;
+  height: 8px;
+}
+.cascade-legend .reference {
+  width: 8px;
+  height: 8px;
+  border-radius: 0;
+  transform: rotate(45deg);
+}
+.cascade-figure figcaption p {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 0;
+}
+.cascade-selection {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px var(--grid-gap);
+  max-width: var(--image-width);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.cascade-selection dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.cascade-selection dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.cascade-table {
+  min-width: 760px;
+}
+.cascade-table :is(th, td):not(:first-child) {
+  text-align: right;
+  white-space: nowrap;
+}
+.cascade-provenance {
+  max-width: var(--reading-width);
+  overflow-wrap: anywhere;
+}
+.cascade-provenance h3 {
+  margin-bottom: 0;
+}
+.cascade-provenance ul {
+  margin-top: 6px;
+}
+@media (max-width: 550px) {
+  .cascade-selection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .definition pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
