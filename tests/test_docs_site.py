@@ -8,8 +8,17 @@ import shutil
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 import pytest
+
+from chess_analytics.retrieval import (
+    build_index,
+    check_ablation_gate,
+    connect,
+    evaluate_benchmark,
+    load_qrels,
+)
 
 pytest.importorskip("markdown", reason="Documentation build uses the optional docs extra")
 ROOT = Path(__file__).resolve().parents[1]
@@ -233,7 +242,7 @@ def built_site(tmp_path_factory):
 
 def test_site_publishes_guides(built_site):
     output, result = built_site
-    assert len(result["pages"]) == 12
+    assert len(result["pages"]) == 13
     assert "portfolio.html" in result["pages"]
     assert "dashboard.html" in result["pages"]
     sources = result["sources"]
@@ -297,6 +306,7 @@ def test_site_publishes_guides(built_site):
         ("Opening learning", "opening-learning.html"),
         ("Live eval", "live-eval.html"),
         ("Trace explorer", "trace-explorer.html"),
+        ("Retrieval", "retrieval.html"),
         ("Portfolio", "portfolio.html"),
     )
     descriptions = set()
@@ -860,12 +870,82 @@ def test_trace_explorer_publishes_fixture_traces(built_site):
     assert "evidence_id" in page and "tool.name" in page and "No events." in page
 
 
-def test_trace_explorer_build_is_deterministic(built_site, tmp_path):
+def test_trace_and_retrieval_builds_are_deterministic(built_site, tmp_path):
     first, _ = built_site
     second = tmp_path / "second"
     site.build(ROOT, second)
-    for name in ("trace-explorer.html", "site-build.json"):
+    for name in ("trace-explorer.html", "retrieval.html", "site-build.json"):
         assert (first / name).read_bytes() == (second / name).read_bytes()
+
+
+def _retrieval_table_rows(page: str, table_id: str) -> list[tuple[str, ...]]:
+    table = re.search(rf'<table id="{table_id}"[^>]*>.*?</table>', page, re.S)
+    assert table is not None, table_id
+    return [
+        tuple("".join(cell.itertext()).strip() for cell in row)
+        for row in ElementTree.fromstring(table[0]).findall("./*/tr")
+    ]
+
+
+def test_retrieval_publishes_frozen_benchmark(built_site):
+    output, manifest = built_site
+    page = (output / "retrieval.html").read_text()
+    assert '<a href="retrieval.html" aria-current="page">Retrieval</a>' in page
+    assert f"<loc>{site.SITE_URL}retrieval.html</loc>" in (output / "sitemap.xml").read_text()
+    assert f'href="{site.REPO_URL}docs/adr/0131-duckdb-hybrid-retrieval-evals.md"' in page
+    assert "latency" not in page.lower()
+
+    qrels_path = "evals/retrieval/qrels_v1.json"
+    with connect() as conn:
+        build_index(conn, ROOT)
+        report = evaluate_benchmark(conn, load_qrels(ROOT / qrels_path))
+    gate = check_ablation_gate(report)
+    assert f"<code>{qrels_path}</code>" in page
+    assert f"<code>{report['qrels_sha256']}</code>" in page
+    assert manifest["sources"][qrels_path] == report["qrels_sha256"]
+    for label, expected in (
+        ("Documents", report["corpus_docs"]),
+        ("Chunks", report["corpus_chunks"]),
+        ("Dev queries", report["query_counts"]["dev"]),
+        ("Test queries", report["query_counts"]["test"]),
+        ("Total queries", report["query_counts"]["overall"]),
+    ):
+        assert f"<dt>{label}</dt><dd>{expected}</dd>" in page
+
+    arms = {"bm25": "BM25", "vector": "Hashed vector", "hybrid": "Hybrid RRF"}
+    metrics = {
+        "recall_at_5": "Recall@5",
+        "recall_at_10": "Recall@10",
+        "mrr_at_10": "MRR@10",
+        "ndcg_at_5": "NDCG@5",
+        "ndcg_at_10": "NDCG@10",
+    }
+    for split in ("dev", "test"):
+        expected_rows = [("Arm", *metrics.values())]
+        for mode, label in arms.items():
+            scores = report["metrics"][split][mode]
+            expected_rows.append((label, *(f"{scores[key]:.3f}" for key in metrics)))
+        assert _retrieval_table_rows(page, f"retrieval-{split}") == expected_rows
+
+    heading = re.search(r'<h2 id="retrieval-gate-title"[^>]*>.*?</h2>', page, re.S)
+    assert heading is not None
+    overall = "Pass" if gate["passed"] else "Fail"
+    assert "".join(ElementTree.fromstring(heading[0]).itertext()) == f"Ablation gate {overall}"
+    checks = _retrieval_table_rows(page, "retrieval-gate")[1:]
+    assert checks == [
+        (
+            check["split"].capitalize(),
+            metrics[check["metric"]],
+            f"{check['hybrid']:.3f}",
+            f"{check['floor']:.3f}",
+            arms[check["baseline"]],
+            f"{check['baseline_score']:.3f}",
+            f"{check['loss']:.3f}",
+            f"{check['margin']:.2f}",
+            "Pass" if check["passed"] else "Fail",
+        )
+        for check in gate["checks"]
+    ]
 
 
 def test_portfolio_timeline_build_is_deterministic(built_site, tmp_path):

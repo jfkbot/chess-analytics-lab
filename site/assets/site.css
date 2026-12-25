@@ -1489,6 +1489,53 @@ figure .full-size {
   }
 }
 
+.retrieval-overview h2 {
+  margin: 0 0 12px;
+}
+.retrieval-overview dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0 0 16px;
+}
+.retrieval-overview dt {
+  color: var(--muted);
+}
+.retrieval-overview dd {
+  font-size: 24px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.retrieval-overview p:last-child {
+  margin-bottom: 0;
+}
+.retrieval-results .scroll {
+  margin-top: 12px;
+}
+.retrieval-results table :is(th, td) {
+  white-space: nowrap;
+}
+.retrieval-results th[scope="row"] {
+  background: var(--card);
+  font-size: inherit;
+  text-transform: none;
+  letter-spacing: inherit;
+}
+.retrieval-gate-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.retrieval-pass {
+  color: var(--success);
+  background: var(--soft);
+}
+.retrieval-fail {
+  color: var(--error);
+  background: var(--soft);
+}
+
 .page-live-eval main {
   max-width: 1200px;
 }

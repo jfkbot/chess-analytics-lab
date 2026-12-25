@@ -23,6 +23,13 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from chess_analytics.dashboard_export import CUBE, EXTRACT, export_dashboard
 from chess_analytics.eval_report import build_page, discover_receipts, load_cases
+from chess_analytics.retrieval import (
+    build_index,
+    check_ablation_gate,
+    connect,
+    evaluate_benchmark,
+    load_qrels,
+)
 from chess_analytics.trace import Span, read_trace_jsonl, summarize_trace, validate_trace
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
@@ -36,6 +43,7 @@ def render(template_name: str, **context: object) -> str:
 
 REPO_URL = "https://github.com/jfkbot/chess-analytics-lab/blob/main/"
 SITE_URL = "https://jfkbot.github.io/chess-analytics-lab/"
+RETRIEVAL_QRELS = Path("evals/retrieval/qrels_v1.json")
 PAGES = {
     "HOME.md": "index.html",
     "CLASSIFIER_COMPARISON.md": "comparison.html",
@@ -104,6 +112,7 @@ LAB_NAV = (
     ("Opening learning", "opening-learning.html"),
     ("Live eval", "live-eval.html"),
     ("Trace explorer", "trace-explorer.html"),
+    ("Retrieval", "retrieval.html"),
     ("Portfolio", "portfolio.html"),
 )
 
@@ -1264,6 +1273,33 @@ def trace_explorer(repo: Path) -> tuple[str, list[Path]]:
     ), sources
 
 
+def retrieval_page(repo: Path) -> tuple[str, list[Path]]:
+    qrels_path = repo / RETRIEVAL_QRELS
+    with connect() as conn:
+        build_index(conn, repo)
+        report = evaluate_benchmark(conn, load_qrels(qrels_path))
+        corpus = conn.execute("SELECT DISTINCT source_path FROM retrieval_chunks").fetchall()
+    gate = check_ablation_gate(report)
+    metrics = report["metrics"]
+    bm25_leads = all(
+        metrics[split]["bm25"][metric] > metrics[split]["hybrid"][metric]
+        for split in ("dev", "test")
+        for metric in ("recall_at_10", "ndcg_at_10")
+    )
+    body = render(
+        "retrieval.html.j2",
+        corpus_docs=report["corpus_docs"],
+        corpus_chunks=report["corpus_chunks"],
+        query_counts=report["query_counts"],
+        qrels_sha256=report["qrels_sha256"],
+        benchmark=RETRIEVAL_QRELS.as_posix(),
+        metrics=metrics,
+        gate=gate,
+        bm25_leads=bm25_leads,
+    )
+    return body, [qrels_path, *(repo / path for (path,) in corpus)]
+
+
 def build(repo, output):
     repo, output = repo.resolve(), output.resolve()
     if output == repo or (output.is_relative_to(repo) and not output.is_relative_to(repo / "work")):
@@ -1367,6 +1403,7 @@ def build(repo, output):
     dashboard_sources = export_dashboard(repo, output / "assets", commit)
     live_title, live_description, live_body = live_eval(repo)
     trace_body, trace_paths = trace_explorer(repo)
+    retrieval_body, retrieval_sources = retrieval_page(repo)
     learning_html = md(repo, "TRANSPOSITION_LEARNING.md")
     bodies = {
         "dashboard.html": (
@@ -1448,6 +1485,11 @@ def build(repo, output):
             "Inspect coach evaluation timelines, tool evidence and errors from recorded traces.",
             trace_body,
         ),
+        "retrieval.html": (
+            "Retrieval benchmark",
+            "Compare BM25, hashed vectors and Hybrid RRF on the lab's docs and contracts.",
+            retrieval_body,
+        ),
         "portfolio.html": (
             "Portfolio overview",
             "The lab's data and analytics engineering surfaces, tools, and evaluation evidence.",
@@ -1526,6 +1568,10 @@ def build(repo, output):
     source_files.add(repo / "evals/cases/analyst_live_v1.json")
     source_files.update(discover_receipts(repo / "reports"))
     source_files.update(trace_paths)
+    source_files.update(retrieval_sources)
+    source_files.update(
+        repo / f"src/chess_analytics/retrieval/{name}.py" for name in ("corpus", "eval", "index")
+    )
     source_files.add(repo / "src/chess_analytics/trace.py")
     source_files.add(repo / "site/assets/favicon.ico")
     source_files.update((repo / "contracts").glob("*.json"))

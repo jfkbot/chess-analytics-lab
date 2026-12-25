@@ -1,0 +1,100 @@
+{% autoescape true %}
+{% set arms = {'bm25': 'BM25', 'vector': 'Hashed vector', 'hybrid': 'Hybrid RRF'} %}
+{% set labels = {'recall_at_5': 'Recall@5', 'recall_at_10': 'Recall@10', 'mrr_at_10': 'MRR@10', 'ndcg_at_5': 'NDCG@5', 'ndcg_at_10': 'NDCG@10'} %}
+{% macro status(passed) -%}
+<span class="badge {{ 'retrieval-pass' if passed else 'retrieval-fail' }}">{{ 'Pass' if passed else 'Fail' }}</span>
+{%- endmacro %}
+<div class="retrieval-results">
+  {% if bm25_leads %}
+  <div class="callout">
+    <p><strong>BM25 alone beats Hybrid RRF on Recall@10 and NDCG@10 on both dev and test.</strong></p>
+    <p>Several queries use exact contract IDs or strings unique to the corpus, pushing BM25 Recall@10 close to its ceiling.</p>
+  </div>
+  {% endif %}
+
+  <div class="cards retrieval-overview">
+    <section class="card">
+      <h2>Corpus</h2>
+      <dl>
+        <div><dt>Documents</dt><dd>{{ corpus_docs }}</dd></div>
+        <div><dt>Chunks</dt><dd>{{ corpus_chunks }}</dd></div>
+      </dl>
+      <p>The index covers the lab’s guides, decision records and JSON contracts.</p>
+    </section>
+    <section class="card">
+      <h2>Frozen benchmark</h2>
+      <dl>
+        <div><dt>Dev queries</dt><dd>{{ query_counts.dev }}</dd></div>
+        <div><dt>Test queries</dt><dd>{{ query_counts.test }}</dd></div>
+        <div><dt>Total queries</dt><dd>{{ query_counts.overall }}</dd></div>
+      </dl>
+      <p><code>{{ benchmark }}</code></p>
+      <p>Qrels SHA-256<br><code>{{ qrels_sha256 }}</code></p>
+    </section>
+  </div>
+
+  <section aria-labelledby="retrieval-scores">
+    <h2 id="retrieval-scores">Benchmark scores</h2>
+    <p>The vector arm measures lexical overlap using a deterministic 512-dimensional hash of token counts.
+      Hybrid RRF combines the BM25 and hashed-vector rankings through reciprocal rank fusion.
+      ADR 0131 reserves semantic embeddings for an optional ablation.
+      Scores are averaged across queries in each split at the document level.</p>
+    {% for split, name in [('dev', 'Dev'), ('test', 'Test')] %}
+    <h3 id="retrieval-{{ split }}-title">{{ name }} split</h3>
+    <div class="scroll" role="region" aria-labelledby="retrieval-{{ split }}-title" tabindex="0">
+      <table id="retrieval-{{ split }}" aria-labelledby="retrieval-{{ split }}-title">
+        <thead><tr>
+          <th scope="col">Arm</th>
+          {% for label in labels.values() %}<th scope="col" class="number">{{ label }}</th>{% endfor %}
+        </tr></thead>
+        <tbody>
+          {% for arm, label in arms.items() %}
+          <tr>
+            <th scope="row">{{ label }}</th>
+            {% for metric in labels %}<td class="number">{{ '%.3f' | format(metrics[split][arm][metric]) }}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+  </section>
+
+  <section aria-labelledby="retrieval-gate-title">
+    <h2 id="retrieval-gate-title" class="retrieval-gate-heading">Ablation gate {{ status(gate.passed) }}</h2>
+    <p>{% if gate.passed %}Hybrid RRF meets the metric floors and stays{% else %}To pass, Hybrid RRF must meet the metric floors and stay{% endif %}
+      within the {{ '%.2f' | format(gate.checks[0].margin) }} regression margin of the stronger baseline on both splits.
+      The test split is scored as a regression check alongside dev.</p>
+    <div class="scroll" role="region" aria-label="Ablation gate checks" tabindex="0">
+      <table id="retrieval-gate" aria-label="Ablation gate checks">
+        <thead><tr>
+          <th scope="col">Split</th>
+          <th scope="col">Metric</th>
+          <th scope="col" class="number">Hybrid</th>
+          <th scope="col" class="number">Floor</th>
+          <th scope="col">Baseline arm</th>
+          <th scope="col" class="number">Baseline score</th>
+          <th scope="col" class="number">Loss</th>
+          <th scope="col" class="number">Margin</th>
+          <th scope="col">Status</th>
+        </tr></thead>
+        <tbody>
+          {% for check in gate.checks %}
+          <tr>
+            <th scope="row">{{ check.split | capitalize }}</th>
+            <td>{{ labels[check.metric] }}</td>
+            <td class="number">{{ '%.3f' | format(check.hybrid) }}</td>
+            <td class="number">{{ '%.3f' | format(check.floor) }}</td>
+            <td>{{ arms[check.baseline] }}</td>
+            <td class="number">{{ '%.3f' | format(check.baseline_score) }}</td>
+            <td class="number">{{ '%.3f' | format(check.loss) }}</td>
+            <td class="number">{{ '%.2f' | format(check.margin) }}</td>
+            <td>{{ status(check.passed) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endautoescape %}
