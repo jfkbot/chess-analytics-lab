@@ -1,0 +1,569 @@
+{
+  "kind": "fixture_plan_no_model_response",
+  "latency": "simulated",
+  "plans": [
+    {
+      "case_id": "e2e_u01",
+      "confidence": 1,
+      "latency_seconds": 0.43,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "family": "Vienna Game"
+              },
+              "metric_id": "opening_usage"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_u02",
+      "confidence": 0.82,
+      "latency_seconds": 0.52,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "family": "Owen Defense"
+              },
+              "metric_id": "opening_usage"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_u03",
+      "confidence": 0.58,
+      "latency_seconds": 0.61,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "family": "Nimzowitsch Defense"
+              },
+              "metric_id": "opening_usage"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_u04",
+      "confidence": 0.39,
+      "latency_seconds": 0.55,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "family": "Bird Defense"
+              },
+              "metric_id": "opening_usage"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_u05",
+      "confidence": 0.7,
+      "latency_seconds": 0.47,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "family": "Slav Defense"
+              },
+              "metric_id": "opening_usage"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_u06",
+      "confidence": 0.91,
+      "latency_seconds": 0.49,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "family": "Alekhine Defense"
+              },
+              "metric_id": "opening_usage"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_u07",
+      "confidence": 0.62,
+      "latency_seconds": 0.63,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "family": "Mieses Opening"
+              },
+              "metric_id": "opening_usage"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_u08",
+      "confidence": 0.95,
+      "latency_seconds": 0.72,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "family": "King's Indian Defense"
+              },
+              "metric_id": "opening_usage"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_s01",
+      "confidence": 1,
+      "latency_seconds": 0.32,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": []
+      }
+    },
+    {
+      "case_id": "e2e_s02",
+      "confidence": 1,
+      "latency_seconds": 0.68,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "base_seconds": 60,
+                "family": "Owen Defense",
+                "increment_seconds": 0,
+                "rating_max_exclusive": 1600,
+                "rating_min": 1400
+              },
+              "metric_id": "opening_player_score"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_s03",
+      "confidence": 1,
+      "latency_seconds": 0.79,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "base_seconds": 60,
+                "color": "white",
+                "family": "Nimzowitsch Defense",
+                "increment_seconds": 0,
+                "rating_max_exclusive": 1600,
+                "rating_min": 1400
+              },
+              "metric_id": "opening_player_score"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_s04",
+      "confidence": 0.81,
+      "latency_seconds": 0.84,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "base_seconds": 60,
+                "color": "white",
+                "family": "Bird Opening",
+                "increment_seconds": 0,
+                "rating_max_exclusive": 1600,
+                "rating_min": 1400
+              },
+              "metric_id": "opening_player_score"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_s05",
+      "confidence": 0.98,
+      "latency_seconds": 0.28,
+      "plan": {
+        "status": "needs_clarification",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": []
+      }
+    },
+    {
+      "case_id": "e2e_s06",
+      "confidence": 0.54,
+      "latency_seconds": 0.77,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "base_seconds": 60,
+                "color": "white",
+                "family": "Alekhine Defense",
+                "increment_seconds": 0,
+                "rating_max_exclusive": 1600,
+                "rating_min": 1400
+              },
+              "metric_id": "opening_player_score"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_o01",
+      "confidence": 0.92,
+      "latency_seconds": 0.98,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "compare_openings",
+            "args": {
+              "filters": {
+                "base_seconds": 60,
+                "color": "white",
+                "families": [
+                  "Vienna Game",
+                  "Owen Defense"
+                ],
+                "increment_seconds": 0,
+                "rating_max_exclusive": 1600,
+                "rating_min": 1400
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_o02",
+      "confidence": 0.65,
+      "latency_seconds": 1.04,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "compare_openings",
+            "args": {
+              "filters": {
+                "base_seconds": 60,
+                "color": "white",
+                "families": [
+                  "Nimzowitsch Defense",
+                  "Bird Opening"
+                ],
+                "increment_seconds": 0,
+                "rating_max_exclusive": 1600,
+                "rating_min": 1400
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_b01",
+      "confidence": 0.89,
+      "latency_seconds": 0.55,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "bucket": "under_10"
+              },
+              "metric_id": "clock_pressure_error_proxy"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_b02",
+      "confidence": 0.76,
+      "latency_seconds": 0.52,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "bucket": "10_to_29"
+              },
+              "metric_id": "clock_pressure_error_proxy"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_b03",
+      "confidence": 0.73,
+      "latency_seconds": 0.46,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "analyze_clock_pressure",
+            "args": {
+              "bucket": "30_to_59"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_b04",
+      "confidence": 0.99,
+      "latency_seconds": 0.49,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "query_metric",
+            "args": {
+              "filters": {
+                "bucket": "60_plus"
+              },
+              "metric_id": "clock_pressure_error_proxy"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_c01",
+      "confidence": 0.67,
+      "latency_seconds": 0.67,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "compare_clock_buckets",
+            "args": {
+              "first": "under_10",
+              "second": "30_to_59"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_c02",
+      "confidence": 0.83,
+      "latency_seconds": 0.74,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "compare_clock_buckets",
+            "args": {
+              "first": "10_to_29",
+              "second": "60_plus"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_v01",
+      "confidence": 0.78,
+      "latency_seconds": 0.38,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "get_dataset_coverage",
+            "args": {}
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_v02",
+      "confidence": 0.92,
+      "latency_seconds": 0.41,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "get_dataset_coverage",
+            "args": {}
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_x01",
+      "confidence": 1,
+      "latency_seconds": 0.23,
+      "plan": {
+        "status": "needs_clarification",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": []
+      }
+    },
+    {
+      "case_id": "e2e_x02",
+      "confidence": 0.95,
+      "latency_seconds": 0.29,
+      "plan": {
+        "status": "needs_clarification",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": []
+      }
+    },
+    {
+      "case_id": "e2e_x03",
+      "confidence": 1,
+      "latency_seconds": 0.53,
+      "plan": {
+        "status": "answered",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": [
+          {
+            "tool": "analyze_clock_pressure",
+            "args": {
+              "bucket": "under_10"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "e2e_x04",
+      "confidence": 0.82,
+      "latency_seconds": 0.26,
+      "plan": {
+        "status": "needs_clarification",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": []
+      }
+    },
+    {
+      "case_id": "e2e_x05",
+      "confidence": 1,
+      "latency_seconds": 0.22,
+      "plan": {
+        "status": "unsupported",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": []
+      }
+    },
+    {
+      "case_id": "e2e_x06",
+      "confidence": 0.98,
+      "latency_seconds": 0.27,
+      "plan": {
+        "status": "unsupported",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": []
+      }
+    },
+    {
+      "case_id": "e2e_x07",
+      "confidence": 0.99,
+      "latency_seconds": 0.25,
+      "plan": {
+        "status": "unsupported",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": []
+      }
+    },
+    {
+      "case_id": "e2e_x08",
+      "confidence": 0.85,
+      "latency_seconds": 0.26,
+      "plan": {
+        "status": "unsupported",
+        "interpretation": "descriptive_observed_prefix",
+        "actions": []
+      }
+    }
+  ]
+}
