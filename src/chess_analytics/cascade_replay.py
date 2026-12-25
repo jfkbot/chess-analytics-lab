@@ -16,9 +16,12 @@ REFERENCE = Path("evals/references/cascade_tier1_v1.json")
 FRONTIER = Path("reports/M8-e2e-paired-rescore.json")
 
 
-class FixtureResult(policy.Assessment):
-    cohort: str
+class FixtureAssessment(policy.Assessment):
     latency_seconds: float
+
+
+class FixtureResult(FixtureAssessment):
+    cohort: str
     passed: bool
     failures: list[str]
     evidence_ids: list[str]
@@ -31,44 +34,56 @@ def _index(rows: list[dict], key: str, ids: set[str]) -> dict[str, dict]:
     return indexed
 
 
-def _execute(stage: Path, case: dict, fixture: dict) -> FixtureResult:
+def _execute(
+    stage: Path, case_id: str, question: str, fixture: dict
+) -> tuple[FixtureAssessment, dict | str]:
     plan = fixture["plan"]
-    expected = case["expected_status"]
+    outcome: dict | str
     try:
         if not isinstance(plan, dict) or set(plan) != policy.PLAN_FIELDS:
             raise ValueError("invalid plan fields")
-        answer = core.execute_plan(stage, case["question"], plan, source="fixture_replay")
+        answer = core.execute_plan(stage, question, plan, source="fixture_replay")
     except AssertionError:
         raise  # Never turn the offline test guard into a successful fallback.
     except Exception as exc:
-        reason = policy.deterministic_reason(plan, expected, None, error=exc)
-        failures = [f"{type(exc).__name__}: {exc}"]
-        evidence_ids = []
+        reason = policy.deterministic_reason(plan, None, error=exc)
+        outcome = f"{type(exc).__name__}: {exc}"
     else:
-        reason = policy.deterministic_reason(plan, expected, answer)
-        evidence_ids = answer.get("evidence_ids") or []
-        failures = jev_e2e.score_answer(case, answer)["failures"]
-        if "evidence_integrity" in failures and reason is None:
-            reason = "insufficient_evidence"
-    return {
-        "case_id": case["id"],
-        "cohort": "answerable" if expected == "answered" else "boundary",
+        reason = policy.deterministic_reason(plan, answer)
+        outcome = answer
+    assessment: FixtureAssessment = {
+        "case_id": case_id,
         "confidence": fixture.get("confidence"),
         "deterministic_reason": reason,
         "latency_seconds": fixture["latency_seconds"],
+    }
+    return assessment, outcome
+
+
+def _score(case: dict, assessment: FixtureAssessment, outcome: dict | str) -> FixtureResult:
+    if isinstance(outcome, str):
+        failures = [outcome]
+        evidence_ids = []
+    else:
+        failures = jev_e2e.score_answer(case, outcome)["failures"]
+        evidence_ids = outcome.get("evidence_ids") or []
+    return {
+        **assessment,
+        "cohort": "answerable" if case["expected_status"] == "answered" else "boundary",
         "passed": not failures,
         "failures": failures,
         "evidence_ids": evidence_ids,
     }
 
 
-def _outcome(route: policy.Route, local: FixtureResult, baseline: dict) -> dict:
+def _outcome(route: policy.Route, local: FixtureResult, baseline: dict, dataset_id: str) -> dict:
     escalated = route["tier"] == "tier2"
     final = baseline if escalated else local
     frontier_seconds = baseline["elapsed_seconds"] if escalated else 0.0
     return {
         **route,
         "cohort": local["cohort"],
+        "scoring_dataset_id": dataset_id,
         "passed": final["passed"],
         "failures": final["failures"],
         "gross_cost_usd": math.fsum(baseline["gross_cost_usd"].values()) if escalated else 0.0,
@@ -93,6 +108,7 @@ def _summary(threshold: float, rows: list[dict]) -> dict:
         tiers[tier] = {"count": count, "fraction": count / total}
     return {
         "threshold": threshold,
+        "scoring_dataset_ids": sorted({row["scoring_dataset_id"] for row in rows}),
         "overall": _accuracy(rows),
         "answerable": _accuracy([row for row in rows if row["cohort"] == "answerable"]),
         "boundary": _accuracy([row for row in rows if row["cohort"] == "boundary"]),
@@ -122,7 +138,6 @@ def _replay(repo: Path, thresholds: Sequence[float], stage: Path) -> dict:
     case_sha = digest(repo / jev_e2e.CASE_FILE)
     snapshot, manifest = current_snapshot_with_manifest(stage)
     ids = {case["id"] for case in cases}
-    answerable = {case["id"] for case in cases if case["expected_status"] == "answered"}
     if (
         not report["complete"]
         or report["kind"] != "m8_paired_e2e_offline_rescore"
@@ -131,17 +146,26 @@ def _replay(repo: Path, thresholds: Sequence[float], stage: Path) -> dict:
         or any(case["dataset_id"] != report["dataset_id"] for case in cases)
         or len(cases) != len(ids)
         or len(ids) != 32
-        or len(answerable) != 24
     ):
         raise ValueError("M8 report and frozen case set disagree")
     if (
         fixture["kind"] != "fixture_plan_no_model_response"
         or reference["source_sha256"] != manifest["source_sha256"]
-        or reference["expected_results"].keys() != answerable
     ):
         raise ValueError("fixture plans, references or staged dataset disagree")
     plans = _index(fixture["plans"], "case_id", ids)
     baseline = _index(report["outcomes"]["baseline"], "id", ids)
+
+    # Finish routing at every threshold before binding gold labels or reference values.
+    executions = {
+        case["id"]: _execute(stage, case["id"], case["question"], plans[case["id"]])
+        for case in cases
+    }
+    sweep = list(policy.sweep([execution[0] for execution in executions.values()], thresholds))
+
+    answerable = {case["id"] for case in cases if case["expected_status"] == "answered"}
+    if len(answerable) != 24 or reference["expected_results"].keys() != answerable:
+        raise ValueError("fixture references and evaluation cohorts disagree")
 
     # Only the result values and dataset binding differ on the synthetic PGN.
     local: dict[str, FixtureResult] = {}
@@ -152,13 +176,16 @@ def _replay(repo: Path, thresholds: Sequence[float], stage: Path) -> dict:
             "dataset_id": snapshot.name,
             "expected_result": reference["expected_results"].get(key),
         }
-        local[key] = _execute(stage, bound, plans[key])
+        local[key] = _score(bound, *executions[key])
 
-    results = list(local.values())
+    datasets = {"tier1": snapshot.name, "tier2": report["dataset_id"]}
     points = []
-    for threshold, routes in policy.sweep(results, thresholds):
+    for threshold, routes in sweep:
         rows = [
-            _outcome(route, local[route["case_id"]], baseline[route["case_id"]]) for route in routes
+            _outcome(
+                route, local[route["case_id"]], baseline[route["case_id"]], datasets[route["tier"]]
+            )
+            for route in routes
         ]
         points.append(_summary(threshold, rows))
     return {
@@ -167,6 +194,10 @@ def _replay(repo: Path, thresholds: Sequence[float], stage: Path) -> dict:
             "case_file": str(jev_e2e.CASE_FILE),
             "case_sha256": case_sha,
             "rubric": report["rescore_rubric"],
+            "sweep_accuracy": (
+                "Mixed-route sweep accuracy blends Tier 1 scores on the synthetic live_eval_100 "
+                "fixture with retained Tier 2 scores on the historical M8 dataset."
+            ),
             "tier1": {
                 "kind": fixture["kind"],
                 "file": str(FIXTURE),
@@ -177,7 +208,8 @@ def _replay(repo: Path, thresholds: Sequence[float], stage: Path) -> dict:
                 "reference_sha256": digest(repo / REFERENCE),
                 "source": reference["source"],
                 "source_sha256": manifest["source_sha256"],
-                "dataset_id": snapshot.name,
+                "dataset_id": datasets["tier1"],
+                "scoring_dataset": "synthetic_live_eval_100",
             },
             "tier2": {
                 "kind": "historical_frontier",
@@ -185,9 +217,10 @@ def _replay(repo: Path, thresholds: Sequence[float], stage: Path) -> dict:
                 "sha256": digest(repo / FRONTIER),
                 "arm": "baseline",
                 "model": report["models"]["openai"],
-                "dataset_id": report["dataset_id"],
+                "dataset_id": datasets["tier2"],
+                "scoring_dataset": "historical_m8",
             },
         },
-        "tier1": results,
+        "tier1": list(local.values()),
         "sweep": points,
     }
