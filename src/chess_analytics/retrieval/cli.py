@@ -1,4 +1,4 @@
-"""Run with python -m chess_analytics.retrieval build|query."""
+"""Run with python -m chess_analytics.retrieval build|query|eval."""
 
 import argparse
 import json
@@ -6,6 +6,7 @@ from pathlib import Path
 
 import duckdb
 
+from .eval import check_ablation_gate, evaluate_benchmark, load_qrels
 from .index import build_index, connect, search
 
 
@@ -21,15 +22,19 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     build = commands.add_parser("build", help="create or replace an index")
     query = commands.add_parser("query", help="search an index or build in memory")
-    for sub in (build, query):
+    benchmark = commands.add_parser("eval", help="evaluate BM25, hashed vectors and hybrid RRF")
+    benchmark.add_argument("--qrels", type=Path, default=Path("evals/retrieval/qrels_v1.json"))
+    benchmark.add_argument("--gate", action="store_true", help="exit 1 if ablation checks fail")
+    for sub in (build, query, benchmark):
         sub.add_argument("--db", default=":memory:", help="DuckDB file (default in memory)")
         sub.add_argument("--corpus-root", type=Path, default=Path.cwd(), help="root for builds")
+        sub.add_argument("--json", action="store_true")
+    for sub in (build, query):
         sub.add_argument(
             "--semantic-parquet",
             type=Path,
             help="local chunk_id and embedding list columns, one row per chunk",
         )
-        sub.add_argument("--json", action="store_true")
     query.add_argument("text")
     query.add_argument("--mode", choices=("bm25", "vector", "hybrid"), default="hybrid")
     query.add_argument("--top-k", type=int, default=10)
@@ -46,6 +51,12 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             if args.db == ":memory:":
                 build_index(conn, args.corpus_root)
+            if args.command == "eval":
+                report = evaluate_benchmark(conn, load_qrels(args.qrels))
+                if args.gate:
+                    report["gate"] = check_ablation_gate(report)
+                print(json.dumps(report, indent=None if args.json else 2))
+                return int(args.gate and not report["gate"]["passed"])
             hits = search(
                 conn,
                 args.text,
