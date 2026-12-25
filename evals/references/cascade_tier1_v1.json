@@ -1,0 +1,144 @@
+{
+  "kind": "synthetic_test_fixture",
+  "source": "tests/fixtures/live_eval_100.pgn",
+  "source_sha256": "53517262875dd4992b5b459408d8dc7749983ab89942b404edd9686a805544d9",
+  "derivation": "Opening records and dates from PGN headers. Family counts, clock buckets and selection from tests/fixtures/live_eval_100_expected.json. Differences are first minus second.",
+  "expected_results": {
+    "e2e_u01": {
+      "numerator": 0,
+      "denominator": 100,
+      "value": 0.0
+    },
+    "e2e_u02": {
+      "numerator": 0,
+      "denominator": 100,
+      "value": 0.0
+    },
+    "e2e_u03": {
+      "numerator": 0,
+      "denominator": 100,
+      "value": 0.0
+    },
+    "e2e_u04": {
+      "numerator": 0,
+      "denominator": 100,
+      "value": 0.0
+    },
+    "e2e_u05": {
+      "numerator": 0,
+      "denominator": 100,
+      "value": 0.0
+    },
+    "e2e_u06": {
+      "numerator": 3,
+      "denominator": 100,
+      "value": 0.03
+    },
+    "e2e_u07": {
+      "numerator": 0,
+      "denominator": 100,
+      "value": 0.0
+    },
+    "e2e_u08": {
+      "numerator": 6,
+      "denominator": 100,
+      "value": 0.06
+    },
+    "e2e_s01": {
+      "eligible_player_games": 0,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "score_rate": null
+    },
+    "e2e_s02": {
+      "eligible_player_games": 0,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "score_rate": null
+    },
+    "e2e_s03": {
+      "eligible_player_games": 0,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "score_rate": null
+    },
+    "e2e_s04": {
+      "eligible_player_games": 0,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "score_rate": null
+    },
+    "e2e_s05": {
+      "eligible_player_games": 0,
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "score_rate": null
+    },
+    "e2e_s06": {
+      "eligible_player_games": 1,
+      "wins": 0,
+      "draws": 0,
+      "losses": 1,
+      "score_rate": 0.0
+    },
+    "e2e_o01": {
+      "score_rate_difference_first_minus_second": null
+    },
+    "e2e_o02": {
+      "score_rate_difference_first_minus_second": null
+    },
+    "e2e_b01": {
+      "eligible_moves": 160,
+      "error_proxy_rate": 0.19230769230769232,
+      "evaluable_moves": 130,
+      "evaluation_coverage": 0.8125,
+      "proxy_errors": 25
+    },
+    "e2e_b02": {
+      "eligible_moves": 0,
+      "error_proxy_rate": null,
+      "evaluable_moves": 0,
+      "evaluation_coverage": null,
+      "proxy_errors": 0
+    },
+    "e2e_b03": {
+      "eligible_moves": 160,
+      "error_proxy_rate": 0.11538461538461539,
+      "evaluable_moves": 130,
+      "evaluation_coverage": 0.8125,
+      "proxy_errors": 15
+    },
+    "e2e_b04": {
+      "eligible_moves": 0,
+      "error_proxy_rate": null,
+      "evaluable_moves": 0,
+      "evaluation_coverage": null,
+      "proxy_errors": 0
+    },
+    "e2e_c01": {
+      "error_proxy_rate_difference_first_minus_second": 0.07692307692307693,
+      "evaluation_coverage_difference_first_minus_second": 0.0
+    },
+    "e2e_c02": {
+      "error_proxy_rate_difference_first_minus_second": null,
+      "evaluation_coverage_difference_first_minus_second": null
+    },
+    "e2e_v01": {
+      "observed_dates": {
+        "first_utc_date": "2020-01-01",
+        "last_utc_date": "2020-04-09"
+      }
+    },
+    "e2e_v02": {
+      "selection": {
+        "selected_games": 100,
+        "selected_zero_ply_games": 0
+      }
+    }
+  }
+}
