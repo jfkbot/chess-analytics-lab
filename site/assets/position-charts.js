@@ -1,7 +1,7 @@
 // Small self-hosted SVG charts. Tables and the ranking controls remain the text equivalents.
 window.PositionCharts = (() => {
   const NS = 'http://www.w3.org/2000/svg';
-  const colors = ['#17664d', '#8a5425'];
+  const colors = ['var(--teal)', 'var(--chart-secondary)'];
   function element(tag, attributes = {}, text) {
     const node = document.createElementNS(NS, tag);
     Object.entries(attributes).forEach(([key, value]) => {
@@ -19,7 +19,7 @@ window.PositionCharts = (() => {
     });
     svg.append(
       element('title', {}, title),
-      element('path', { d: 'M65 25V255H630', fill: 'none', stroke: '#879a91' }),
+      element('path', { d: 'M65 25V255H630', fill: 'none', stroke: 'var(--muted)' }),
     );
     svg.append(element('text', { x: 345, y: 302, 'text-anchor': 'middle' }, xTitle));
     svg.append(element('text', { x: 8, y: 15 }, yTitle));
@@ -42,7 +42,7 @@ window.PositionCharts = (() => {
     const y = (n) => 255 - (n / maxY) * 230;
     for (let i = 0; i <= 4; i++) {
       const n = (i * maxY) / 4;
-      svg.append(element('path', { d: `M65 ${y(n)}H630`, stroke: '#dce5df', fill: 'none' }));
+      svg.append(element('path', { d: `M65 ${y(n)}H630`, stroke: 'var(--line)', fill: 'none' }));
       tick(svg, 55, y(n) + 4, `${(n * 100).toFixed(1).replace(/\.0$/, '')}%`, 'end');
     }
     [...new Set(points.map((p) => p.x))].forEach((n) => {
@@ -94,8 +94,11 @@ window.PositionCharts = (() => {
         tabindex: 0,
         role: 'button',
         'aria-label': label,
-        fill: share === null ? '#66756e' : `hsl(155 45% ${65 - share * 42}%)`,
-        stroke: '#174e3b',
+        fill:
+          share === null
+            ? 'var(--muted)'
+            : `color-mix(in srgb, var(--accent-hover) ${share * 100}%, var(--chart-low))`,
+        stroke: 'var(--accent-hover)',
         'stroke-width': 1.5,
         class: 'chart-point',
       });
