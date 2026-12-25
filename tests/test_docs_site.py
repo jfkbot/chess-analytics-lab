@@ -495,7 +495,15 @@ def test_site_checks_positions_once_and_rebuild_preserves_source_evidence(tmp_pa
     assert evidence.read_bytes() == before
 
 
-def test_publication_rejects_changed_frozen_run(tmp_path):
+@pytest.mark.parametrize(
+    ("path", "reason"),
+    [
+        ("reports/decisions-fresh-pass-1.json", "Frozen comparison report hash changed"),
+        ("evals/cases/jev_routing_v1.tsv", "Frozen route case hash changed"),
+        ("evals/cases/decisions_routing_v1.json", "Frozen route case hash changed"),
+    ],
+)
+def test_publication_rejects_changed_frozen_run(tmp_path, path, reason):
     for folder in ("reports", "evals/cases"):
         (tmp_path / folder).mkdir(parents=True)
     for name in site.REPORTS:
@@ -508,11 +516,9 @@ def test_publication_rejects_changed_frozen_run(tmp_path):
     ):
         shutil.copy2(ROOT / "evals/cases" / name, tmp_path / "evals/cases" / name)
     site.routing(tmp_path)
-    frozen = tmp_path / "reports/decisions-fresh-pass-1.json"
-    obj = json.loads(frozen.read_text())
-    obj["predictions"][0]["route"] = "unsupported"
-    frozen.write_text(json.dumps(obj))
-    with pytest.raises(ValueError, match="Frozen comparison report hash changed"):
+    frozen = tmp_path / path
+    frozen.write_bytes(frozen.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match=reason):
         site.routing(tmp_path)
 
 
