@@ -149,3 +149,4 @@ unmerged after its timing improvement missed the keep gate.
 | 0129 | 2026-12-13 | [Plan fixes from the simplification audit](adr/0129-plan-audit-simplification-fixes.md) |
 | 0130 | 2026-12-20 | [Plan the coach agent loop and trace explorer](adr/0130-coach-agent-and-trace-explorer.md) |
 | 0131 | 2026-12-24 | [Plan hybrid retrieval evals in DuckDB](adr/0131-duckdb-hybrid-retrieval-evals.md) |
+| 0132 | 2026-12-24 | [Plan the local-versus-frontier cascading router](adr/0132-local-frontier-cascading-router.md) |
