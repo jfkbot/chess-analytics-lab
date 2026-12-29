@@ -12,27 +12,28 @@ _FIELDS["UTCDate"] = "UTCDate::VARCHAR"
 _FIELDS["UTCTime"] = "epoch_us(UTCTime::TIME)"
 _FINGERPRINT = f"sha256(json_array({MAPPING_VERSION}, {', '.join(_FIELDS.values())}))"
 
-# One temporary table serves the counts, quarantine and both output projections.
+# The offset counts all preceding rows, including quarantines and duplicates.
+HEADERS = rf"""
+    SELECT file_row_number + 1 + ?::BIGINT AS source_ordinal, ?::INTEGER AS shard,
+           right(Site, 8) AS game_id,
+           Result, UTCDate, UTCTime::TIME AS utc_time, TimeControl, Opening, ECO,
+           Termination, White, Black, WhiteElo::BIGINT AS white_rating,
+           BlackElo::BIGINT AS black_rating,
+           coalesce(WhiteTitle = 'BOT' OR BlackTitle = 'BOT', false) AS marked_bot,
+           {_FINGERPRINT} AS record_fingerprint,
+           CASE
+               WHEN Site IS NULL OR NOT regexp_full_match(
+                   Site, 'https?://lichess[.]org/[A-Za-z0-9]{{8}}') THEN 'invalid_site'
+               WHEN Result IS NULL OR Result NOT IN ('1-0','0-1','1/2-1/2','*')
+                   THEN 'invalid_result'
+               WHEN UTCDate IS NULL OR UTCTime IS NULL THEN 'invalid_utc'
+               WHEN WhiteElo < 0 OR BlackElo < 0 THEN 'invalid_rating'
+           END AS reason
+    FROM read_parquet(?, file_row_number=true, hive_partitioning=false)
+"""
+
 # Partition invalid rows separately so a bad header cannot poison a valid game.
-CLASSIFY = rf"""
-    CREATE TEMP TABLE hf_rows AS
-    WITH headers AS (
-        SELECT file_row_number + 1 AS source_ordinal, right(Site, 8) AS game_id,
-               Result, UTCDate, UTCTime::TIME AS utc_time, TimeControl, Opening, ECO,
-               Termination, White, Black, WhiteElo::BIGINT AS white_rating,
-               BlackElo::BIGINT AS black_rating,
-               coalesce(WhiteTitle = 'BOT' OR BlackTitle = 'BOT', false) AS marked_bot,
-               {_FINGERPRINT} AS record_fingerprint,
-               CASE
-                   WHEN Site IS NULL OR NOT regexp_full_match(
-                       Site, 'https?://lichess[.]org/[A-Za-z0-9]{{8}}') THEN 'invalid_site'
-                   WHEN Result IS NULL OR Result NOT IN ('1-0','0-1','1/2-1/2','*')
-                       THEN 'invalid_result'
-                   WHEN UTCDate IS NULL OR UTCTime IS NULL THEN 'invalid_utc'
-                   WHEN WhiteElo < 0 OR BlackElo < 0 THEN 'invalid_rating'
-               END AS reason
-        FROM read_parquet(?, file_row_number=true, hive_partitioning=false)
-    )
+CLASSIFY = """
     SELECT *, CASE
         WHEN reason IS NOT NULL THEN 'quarantine'
         WHEN min(record_fingerprint) OVER w != max(record_fingerprint) OVER w THEN 'conflict'
@@ -70,7 +71,7 @@ OUTPUTS = r"""
         FROM hf_rows WHERE disposition='accepted'
     )
     SELECT 'lichess' AS provider, game_id, color,
-           CASE WHEN name NOT IN ('', '?', 'Anonymous') THEN lower(name) END AS player_key,
+           CASE WHEN name NOT IN ('?', 'Anonymous') THEN lower(name) END AS player_key,
            rating, opponent_rating, score
     FROM accepted, LATERAL (VALUES
         ('white', White, white_rating, black_rating, white_score),

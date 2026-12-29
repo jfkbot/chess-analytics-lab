@@ -4,7 +4,7 @@ from pathlib import Path
 
 from duckdb import DuckDBPyConnection
 
-from .mapping import CLASSIFY, OUTPUTS
+from .mapping import CLASSIFY, HEADERS, OUTPUTS
 from .source import check_schema, verify_source
 
 DISPOSITIONS = ("accepted", "duplicate", "excluded", "quarantine", "conflict")
@@ -86,7 +86,10 @@ def load(
     check_schema(conn, path)
     conn.begin()
     try:
-        conn.execute(CLASSIFY, [str(path)])
+        conn.execute(
+            f"CREATE TEMP TABLE hf_rows AS WITH headers AS ({HEADERS}) {CLASSIFY}",
+            [0, 0, str(path)],
+        )
         counts: dict[str, int] = dict.fromkeys(DISPOSITIONS, 0)
         groups = conn.execute("SELECT disposition, count(*) FROM hf_rows GROUP BY ALL")
         counts.update(groups.fetchall())
