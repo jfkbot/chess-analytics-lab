@@ -19,11 +19,13 @@ from chess_analytics.common import (
 )
 
 from .loader import DISPOSITIONS, ConflictError, validate
-from .mapping import CLASSIFY, HEADERS, OUTPUTS
+from .mapping import HEADERS, OUTPUTS
 from .remote import DISK_BUDGET, Remote, Transport, partition, read_manifest
 from .source import check_schema
 
 ORDER = {"games": "game_id", "player_games": "game_id, color"}
+MEMORY_LIMIT = "4GB"
+THREADS = 4
 
 
 def _counts(shards: list[dict]) -> Counter:
@@ -33,65 +35,152 @@ def _counts(shards: list[dict]) -> Counter:
     return counts
 
 
-def _reserve(shards: list[dict]) -> int:
-    # Estimate both compressed projections at 20% of whole-shard bytes.
-    return max(4096, sum(s["bytes"] for s in shards) // 5)
+def _set_spill(conn: duckdb.DuckDBPyConnection, root: Path, scratch: Path, budget: int) -> None:
+    remaining = min(budget - disk_bytes(root), shutil.disk_usage(root).free - 100_000_000)
+    if remaining <= 0:
+        raise ValueError("no disk space remains for DuckDB spill within the disk budget")
+    # DuckDB's limit includes spill files it has already written.
+    conn.execute("SET max_temp_directory_size = ?", [f"{remaining + disk_bytes(scratch)}B"])
 
 
-def _month(root: Path, stage: Path, shards: list[dict], remote: Remote, budget: int) -> None:
+def _repeated_keys(conn: duckdb.DuckDBPyConnection, headers: list[str]) -> bool:
+    # First group only IDs. Read fingerprints only to resolve IDs that actually repeat.
+    conn.execute(
+        """CREATE TEMP TABLE repeated_ids AS
+        SELECT game_id FROM read_parquet(?, hive_partitioning=false)
+        WHERE reason IS NULL GROUP BY game_id HAVING count(*) > 1""",
+        [headers],
+    )
+    conn.execute(
+        """CREATE TEMP TABLE repeated_keys AS
+        SELECT game_id, min(source_ordinal) AS first_ordinal,
+               min(record_fingerprint) != max(record_fingerprint) AS conflicting
+        FROM read_parquet(?, hive_partitioning=false) JOIN repeated_ids USING (game_id)
+        WHERE reason IS NULL GROUP BY game_id""",
+        [headers],
+    )
+    conn.execute("DROP TABLE repeated_ids")
+    return conn.execute("SELECT EXISTS (FROM repeated_keys WHERE conflicting)").fetchall()[0][0]
+
+
+def _month(
+    root: Path,
+    stage: Path,
+    shards: list[dict],
+    remote: Remote,
+    budget: int,
+    memory_limit: str,
+    threads: int,
+) -> None:
     folder = stage / "months" / partition(shards[0]["month"])
     folder.mkdir(parents=True)
-    reserve = _reserve(shards)
-    peak = max(s["bytes"] for s in shards) + reserve
-    guard_disk(root, budget, peak)
-    available = min(budget - disk_bytes(root), shutil.disk_usage(root).free - 100_000_000)
-    config = {"max_temp_directory_size": f"{available - peak}B", "threads": 1}
+    config = {"memory_limit": memory_limit, "threads": threads}
     with (
-        TemporaryDirectory(dir=stage) as scratch,
-        duckdb.connect(config={**config, "temp_directory": scratch}) as conn,
+        TemporaryDirectory(dir=stage) as work,
+        duckdb.connect(config={**config, "temp_directory": str(Path(work) / "spill")}) as conn,
     ):
+        scratch = Path(work) / "spill"
+        source = stage / "source.parquet"
+        headers = [str(Path(work) / f"headers-{i}.parquet") for i in range(len(shards))]
         offset = 0
-        for i, shard in enumerate(shards):
-            source = stage / f"source-{i}.parquet"
-            guard_disk(root, budget, shard["bytes"] + reserve)
+        for i, (shard, header) in enumerate(zip(shards, headers, strict=True)):
+            guard_disk(root, budget, shard["bytes"])
             remote.download(shard, source, root=root, disk_budget_bytes=budget)
+            _set_spill(conn, root, scratch, budget)
             check_schema(conn, source)
-            append = "INSERT INTO headers" if i else "CREATE TEMP TABLE headers AS"
-            seen = conn.execute(f"{append} {HEADERS}", [offset, i, str(source)]).fetchall()[0][0]
+            seen = conn.execute(
+                f"CREATE TEMP TABLE headers AS SELECT * EXCLUDE (shard) FROM ({HEADERS})",
+                [offset, i, str(source)],
+            ).fetchall()[0][0]
+            source.unlink()
+            _set_spill(conn, root, scratch, budget)
+            conn.execute("COPY headers TO ? (FORMAT PARQUET, COMPRESSION ZSTD)", [header])
+            guard_disk(root, budget)
+            conn.execute("DROP TABLE headers")
             shard["counts"] = dict.fromkeys(DISPOSITIONS, 0) | {"seen": seen}
             offset += seen
-            source.unlink()
 
-        conn.execute(f"CREATE TEMP TABLE hf_rows AS {CLASSIFY}; DROP TABLE headers")
-        groups = conn.execute("SELECT shard, disposition, count(*) FROM hf_rows GROUP BY ALL")
-        for i, disposition, count in groups.fetchall():
-            shards[i]["counts"][disposition] = count
-        counts = _counts(shards)
-        if counts["conflict"]:
-            raise ConflictError(dict(counts))
-        conn.execute(OUTPUTS)
-        validate(conn, counts)
-        guard_disk(root, budget, reserve)
-        for table, order in ORDER.items():
+        _set_spill(conn, root, scratch, budget)
+        conflicting = _repeated_keys(conn, headers)
+        for i, (shard, header) in enumerate(zip(shards, headers, strict=True)):
+            _set_spill(conn, root, scratch, budget)
             conn.execute(
-                f"COPY (SELECT * FROM {table} ORDER BY {order}) TO ? "
-                "(FORMAT PARQUET, COMPRESSION ZSTD)",
-                [str(folder / f"{table}.parquet")],
+                """CREATE TEMP TABLE hf_rows AS
+                SELECT h.*, CASE
+                    WHEN reason IS NOT NULL THEN 'quarantine'
+                    WHEN conflicting THEN 'conflict'
+                    WHEN source_ordinal != first_ordinal THEN 'duplicate'
+                    ELSE 'accepted'
+                END AS disposition
+                FROM read_parquet(?, hive_partitioning=false) h
+                LEFT JOIN repeated_keys USING (game_id)""",
+                [header],
             )
-            guard_disk(root, budget)
+            Path(header).unlink()
+            groups = conn.execute("SELECT disposition, count(*) FROM hf_rows GROUP BY ALL")
+            shard["counts"].update(groups.fetchall())
+            if conflicting:
+                conn.execute("DROP TABLE hf_rows")
+                continue
+            conn.execute(OUTPUTS)
+            # Use a single ordered writer so row group boundaries are independent of threads.
+            conn.execute("SET threads = 1")
+            for table, order in ORDER.items():
+                _set_spill(conn, root, scratch, budget)
+                conn.execute(
+                    f"COPY (SELECT * FROM {table} ORDER BY {order}) TO ? "
+                    "(FORMAT PARQUET, COMPRESSION ZSTD)",
+                    [str(folder / f"{table}-{i:05}.parquet")],
+                )
+                guard_disk(root, budget)
+                conn.execute(f"DROP TABLE {table}")
+            conn.execute("SET threads = ?", [threads])
+
+        counts = _counts(shards)
+        if conflicting:
+            raise ConflictError(dict(counts))
+        conn.execute("DROP TABLE repeated_keys; DROP TABLE quarantine")
+        _set_spill(conn, root, scratch, budget)
+        for table in ORDER:
+            conn.read_parquet(
+                str(folder / f"{table}-*.parquet"), hive_partitioning=False
+            ).create_view(table)
+        validate(conn, counts)
 
 
-def _receipt(folder: Path, snapshot_id: str, loaded: dict, discovered: bool) -> dict:
+def _implementation_digest() -> str:
+    return hash_json({p.name: digest(p) for p in sorted(Path(__file__).parent.glob("*.py"))})
+
+
+def _snapshot_id(plan: dict, implementation: str) -> str:
+    return hash_json({"implementation_sha256": implementation, "plan": plan})[:24]
+
+
+def _receipt(
+    folder: Path, snapshot_id: str, loaded: dict, discovered: bool, implementation: str
+) -> dict:
     months, totals = {}, Counter()
     for month, shards in loaded.items():
-        files = {t: folder / "months" / partition(month) / f"{t}.parquet" for t in ORDER}
+        files = sorted((folder / "months" / partition(month)).glob("*.parquet"))
+        total = len(shards)
+        if {p.name for p in files} != {f"{t}-{i:05}.parquet" for t in ORDER for i in range(total)}:
+            raise ValueError("snapshot extract layout mismatch")
         counts = _counts(shards)
         counts["source_bytes"] = sum(s["bytes"] for s in shards)
-        counts["extract_bytes"] = sum(p.stat().st_size for p in files.values())
+        counts["extract_bytes"] = sum(p.stat().st_size for p in files)
         totals.update(counts)
-        months[month] = {**counts, "extract_sha256": {t: digest(p) for t, p in files.items()}}
+        complete = all(
+            Path(s["path"]).name == f"train-{i:05}-of-{total:05}.parquet"
+            for i, s in enumerate(shards)
+        )
+        months[month] = {
+            **counts,
+            "complete": complete,
+            "extract_sha256": {p.name: digest(p) for p in files},
+        }
     return {
         "snapshot_id": snapshot_id,
+        "implementation_sha256": implementation,
         "discovered": discovered,
         "manifest_sha256": digest(folder / "manifest.json"),
         "months": months,
@@ -110,17 +199,17 @@ def _read_receipt(folder: Path) -> dict:
     return receipt
 
 
-def _verify(folder: Path, months: list[str], receipt: dict) -> dict:
+def _verify(folder: Path, months: list[str], receipt: dict, implementation: str) -> dict:
     manifest = folder / "manifest.json"
     if (
         digest(manifest) != receipt.get("manifest_sha256")
-        or hash_json(read_manifest(manifest, months))[:24] != folder.name
+        or _snapshot_id(read_manifest(manifest, months), implementation) != folder.name
     ):
         raise ValueError("snapshot manifest mismatch")
     loaded = {m: [] for m in months}
     for entry in read_json(manifest):
         loaded[entry["month"]].append(entry)
-    if receipt != _receipt(folder, folder.name, loaded, receipt["discovered"]):
+    if receipt != _receipt(folder, folder.name, loaded, receipt["discovered"], implementation):
         raise ValueError("snapshot receipt or extract mismatch")
     return receipt
 
@@ -134,12 +223,16 @@ def load_months(
     disk_budget_bytes: int = DISK_BUDGET,
     max_download_bytes: int | None = None,
     max_shard_bytes: int | None = None,
+    memory_limit: str = MEMORY_LIMIT,
+    threads: int = THREADS,
     transport: Transport | None = None,
 ) -> dict:
     """Build or verify one snapshot. Total download bytes include tree response bodies.
 
-    Extracts are ordered by game_id, then color for player_games. External
-    manifests define the selected shards and may cover only part of a month.
+    Each month has numbered extract pairs in sorted shard path order. Within
+    a file, rows are ordered by game_id, then color for player_games.
+    A month is complete only when its shard names form the full train-N-of-M set.
+    Partial sets and other naming schemes are recorded as incomplete.
     """
     output = output.resolve()
     if any(char in str(output) for char in "*?["):
@@ -150,21 +243,29 @@ def load_months(
     for month in selected:
         partition(month)
     remote = Remote(allow_network, transport, max_download_bytes)
+    implementation = _implementation_digest()
     with writer_lock(output):
         guard_disk(output, disk_budget_bytes)
         if manifest is None:
             # Only a previous tree listing establishes coverage at the pinned revision.
             for path in output.glob("[0-9a-f]" * 24 + "/receipt.json"):
-                prior = _read_receipt(path.parent)
-                if prior["discovered"] and sorted(prior["months"]) == selected:
-                    return _verify(path.parent, selected, prior)
+                try:
+                    prior = _read_receipt(path.parent)
+                except (OSError, ValueError):
+                    continue
+                if (
+                    prior["discovered"]
+                    and prior.get("implementation_sha256") == implementation
+                    and sorted(prior["months"]) == selected
+                ):
+                    return _verify(path.parent, selected, prior, implementation)
             plan = {m: remote.discover(m) for m in selected}
         else:
             plan = read_manifest(manifest, selected)
-        snapshot_id = hash_json(plan)[:24]
+        snapshot_id = _snapshot_id(plan, implementation)
         target = output / snapshot_id
         if target.exists():
-            return _verify(target, selected, _read_receipt(target))
+            return _verify(target, selected, _read_receipt(target), implementation)
         shards = [s for group in plan.values() for s in group]
         remaining = remote.remaining_bytes
         if remaining is not None and sum(s["bytes"] for s in shards) > remaining:
@@ -172,13 +273,14 @@ def load_months(
         largest = max(s["bytes"] for s in shards)
         if max_shard_bytes is not None and largest > max_shard_bytes:
             raise ValueError("shard exceeds download byte cap")
-        guard_disk(output, disk_budget_bytes, largest + sum(map(_reserve, plan.values())))
+        guard_disk(output, disk_budget_bytes, largest)
         with TemporaryDirectory(dir=output) as tmp:
             stage = Path(tmp)
             for group in plan.values():
-                _month(output, stage, group, remote, disk_budget_bytes)
+                _month(output, stage, group, remote, disk_budget_bytes, memory_limit, threads)
             write_json(stage / "manifest.json", shards)
-            receipt = _receipt(stage, snapshot_id, plan, manifest is None)
+            guard_disk(output, disk_budget_bytes)
+            receipt = _receipt(stage, snapshot_id, plan, manifest is None, implementation)
             write_json(stage / "receipt.json", receipt)
             guard_disk(output, disk_budget_bytes)
             stage.rename(target)

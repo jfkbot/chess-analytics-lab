@@ -11,7 +11,7 @@ import duckdb
 import pytest
 
 from chess_analytics.common import digest, read_json, writer_lock
-from chess_analytics.hf_parquet import ConflictError, load_months, remote
+from chess_analytics.hf_parquet import ConflictError, load_months, monthly, remote
 from chess_analytics.hf_parquet.__main__ import main
 
 FIXTURE = Path(__file__).parent / "fixtures/hf_parquet/september.parquet"
@@ -27,8 +27,9 @@ def sample(tmp_path):
     manifest = tmp_path / "manifest.json"
     entries, bodies = [], {}
 
-    def add(query, month=SEP):
-        path = f"data/year=2025/month={month[-2:]}/part-{len(entries)}.parquet"
+    def add(query, month=SEP, name=None):
+        name = name or f"part-{len(entries)}"
+        path = f"data/year=2025/month={month[-2:]}/{name}.parquet"
         local = tmp_path / "derived.parquet"
         db.execute(f"COPY ({query}) TO ? (FORMAT PARQUET)", [str(local)])
         bodies[path] = local.read_bytes()
@@ -65,6 +66,29 @@ def assert_clean(output):
     assert sorted(p.name for p in output.iterdir()) == ["writer.lock"]
 
 
+def discovery_transport(sample):
+    def serve(url):
+        if "/tree/" not in url:
+            return sample.transport(url)
+        tree = [
+            {
+                "type": "file",
+                "path": entry["path"],
+                "lfs": {
+                    "oid": entry["lfs_sha256"],
+                    "size": entry["bytes"],
+                },
+            }
+            for entry in sample.entries
+            if entry["path"].split("/")[2] == url.split("/")[-1]
+        ]
+        response = BytesIO(json.dumps(tree).encode())
+        response.status, response.headers = 200, {}
+        return response
+
+    return Mock(side_effect=serve)
+
+
 def test_month_set(sample, tmp_path):
     sample.db.execute("CREATE TABLE games AS SELECT 42 AS untouched")
     sample.add("SELECT * EXCLUDE (n), 'ignored' AS movetext FROM fixture WHERE n<2")
@@ -99,24 +123,26 @@ def test_month_set(sample, tmp_path):
         source_bytes=total_bytes,
         extract_bytes=sum(p.stat().st_size for p in paths),
     )
-    assert len(paths) == 4
+    assert len(paths) == 6
     for path in paths:
-        assert path.name in ("games.parquet", "player_games.parquet")
+        assert path.name in {
+            f"{table}-{i:05}.parquet" for table in ("games", "player_games") for i in range(2)
+        }
         month = "2025-" + path.parent.name[-2:]
-        assert digest(path) == receipt["months"][month]["extract_sha256"][path.stem]
+        assert digest(path) == receipt["months"][month]["extract_sha256"][path.name]
         compression = sample.db.execute(
             "SELECT DISTINCT compression FROM parquet_metadata(?)", [str(path)]
         ).fetchall()
         assert compression == [("ZSTD",)]
     assert {p.name for p in snapshot.iterdir()} == {"manifest.json", "receipt.json", "months"}
     folder = snapshot / "months/year=2025/month=09"
-    games = sample.db.read_parquet(str(folder / "games.parquet"))
+    games = sample.db.read_parquet(str(folder / "games-*.parquet"))
     assert "movetext" not in games.columns
-    assert (
-        games.project("game_id").fetchall() == games.project("game_id").order("game_id").fetchall()
-    )
+    for path in folder.glob("games-*.parquet"):
+        ids = sample.db.read_parquet(str(path)).project("game_id").fetchall()
+        assert ids == sorted(ids)
     assert games.project("source_ordinal").order("source_ordinal").fetchall() == [(1,), (2,), (4,)]
-    assert sample.db.read_parquet(str(folder / "player_games.parquet")).shape[0] == 6
+    assert sample.db.read_parquet(str(folder / "player_games-*.parquet")).shape[0] == 6
     assert sample.db.execute("SELECT * FROM games").fetchall() == [(42,)]
     assert sample.transport.call_count == 3
 
@@ -138,7 +164,7 @@ def test_no_overwrite_on_corruption(sample, change):
     snapshot = sample.output / receipt["snapshot_id"]
     path = snapshot / f"{change}.json"
     if change == "extract":
-        path = next(snapshot.rglob("games.parquet"))
+        path = next(snapshot.rglob("games-*.parquet"))
         path.write_bytes(b"corrupt")
     else:
         payload = read_json(path)
@@ -187,7 +213,7 @@ def test_preflight(sample, monkeypatch):
     with pytest.raises(ValueError, match="allowance"):
         load_months(**sample.kwargs, disk_budget_bytes=size * 2)
     existing.unlink()
-    monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=100_000_000 + size))
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=99_999_999 + size))
     with pytest.raises(ValueError, match="free disk"):
         load_months(**sample.kwargs)
     sample.transport.assert_not_called()
@@ -214,12 +240,103 @@ def test_budget_during_stream(sample):
     assert_clean(sample.output)
 
 
-def test_budget_after_extract(sample):
+def test_budget_after_extract(sample, monkeypatch):
     sample.add("SELECT * EXCLUDE (n) FROM fixture")
+    guard = monthly.guard_disk
+
+    def check_write(root, budget, reserve=0):
+        try:
+            guard(root, budget, reserve)
+        except ValueError:
+            assert list(root.rglob("player_games-*.parquet"))
+            raise
+
+    monkeypatch.setattr(monthly, "guard_disk", check_write)
     with pytest.raises(ValueError, match="allowance"):
-        load_months(**sample.kwargs, disk_budget_bytes=sample.entries[0]["bytes"] * 5 // 4)
+        load_months(**sample.kwargs, disk_budget_bytes=sample.entries[0]["bytes"] * 7 // 5)
     sample.transport.assert_called_once()
     assert_clean(sample.output)
+
+
+def test_preflight_allows_small_extracts(sample):
+    for n in range(2):
+        sample.add(
+            f"""SELECT * EXCLUDE (n),
+                (SELECT string_agg(sha256(i::VARCHAR), '') FROM range(20000) r(i)) AS movetext
+                FROM fixture WHERE n={n}"""
+        )
+    largest = max(entry["bytes"] for entry in sample.entries)
+    receipt = load_months(**sample.kwargs, disk_budget_bytes=largest + 30_000)
+    assert receipt["totals"]["accepted"] == 2
+    assert receipt["totals"]["extract_bytes"] < largest // 20
+
+
+def test_no_room_for_spill(sample):
+    sample.add(FIRST)
+    with pytest.raises(ValueError, match="no disk space remains for DuckDB spill"):
+        load_months(**sample.kwargs, disk_budget_bytes=sample.entries[0]["bytes"])
+    assert_clean(sample.output)
+
+
+def test_extract_bytes_match_across_threads(sample, tmp_path):
+    sample.add(
+        f"""SELECT f.* REPLACE ('https://lichess.org/' || lpad(i::VARCHAR, 8, '0') AS Site)
+            FROM ({FIRST}) f, range(130000) r(i)"""
+    )
+    sample.add(FIRST)
+    single = load_months(**sample.kwargs, threads=1)
+    parallel = load_months(**(sample.kwargs | {"output": tmp_path / "parallel"}), threads=4)
+    assert single == parallel
+    assert single["months"][SEP]["accepted"] == 130001
+
+
+def test_discovered_rerun_matches_implementation(sample, monkeypatch):
+    sample.add(FIRST)
+    transport = discovery_transport(sample)
+    args = sample.kwargs | {"manifest": None, "transport": transport}
+    monkeypatch.setattr(monthly, "_implementation_digest", lambda: "a" * 64)
+    first = load_months(**args)
+    monkeypatch.setattr(monthly, "_implementation_digest", lambda: "b" * 64)
+    second = load_months(**args)
+    assert first["snapshot_id"] != second["snapshot_id"]
+    assert first["manifest_sha256"] == second["manifest_sha256"]
+    assert first["implementation_sha256"] == "a" * 64
+    assert second["implementation_sha256"] == "b" * 64
+    assert transport.call_count == 4
+    assert load_months(**(args | {"allow_network": False, "transport": pytest.fail})) == second
+
+
+def test_invalid_receipt_does_not_block_unrelated_discovery(sample):
+    sample.add(FIRST, AUG)
+    sample.add(FIRST)
+    transport = discovery_transport(sample)
+    args = sample.kwargs | {"manifest": None, "transport": transport}
+    august_args = args | {"months": [AUG]}
+    receipt = load_months(**august_args)
+    broken = sample.output / receipt["snapshot_id"] / "receipt.json"
+    broken.write_text("invalid")
+    assert load_months(**args)["months"].keys() == {SEP}
+    with pytest.raises(ValueError):
+        load_months(**august_args)
+    assert broken.read_text() == "invalid"
+    assert sample.transport.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("names", "complete"),
+    [
+        (["train-00001-of-00002", "train-00000-of-00002"], True),
+        (["train-00000-of-00002"], False),
+        (["train-00000-of-00002", "train-00001-of-00003"], False),
+        (["train-00001-of-00002", "train-00002-of-00002"], False),
+        (["part-0"], False),
+    ],
+)
+def test_month_completeness(sample, names, complete):
+    for name in names:
+        sample.add(FIRST, name=name)
+    receipt = load_months(**sample.kwargs)
+    assert receipt["months"][SEP]["complete"] is complete
 
 
 def test_cli(sample, capsys, monkeypatch):
@@ -227,7 +344,10 @@ def test_cli(sample, capsys, monkeypatch):
     with pytest.raises(SystemExit) as help_exit:
         main(["--help"])
     assert help_exit.value.code == 0
-    assert "--max-download-bytes" in capsys.readouterr().out
+    help_text = capsys.readouterr().out
+    assert all(
+        flag in help_text for flag in ("--max-download-bytes", "--memory-limit", "--threads")
+    )
     args = ["--output", str(sample.output), "--month", SEP]
     with pytest.raises(SystemExit) as failed:
         main(args)
@@ -235,25 +355,8 @@ def test_cli(sample, capsys, monkeypatch):
     assert "--allow-network" in capsys.readouterr().err
     assert_clean(sample.output)
 
-    entry = sample.entries[0]
-
-    def serve(url):
-        if "/tree/" not in url:
-            return sample.transport(url)
-        tree = [
-            {
-                "type": "file",
-                "path": entry["path"],
-                "size": entry["bytes"],
-                "lfs": {"oid": entry["lfs_sha256"]},
-            }
-        ]
-        response = BytesIO(json.dumps(tree).encode())
-        response.status, response.headers = 200, {}
-        return response
-
-    monkeypatch.setattr(remote, "_open", serve)
-    main([*args, "--allow-network"])
+    monkeypatch.setattr(remote, "_open", discovery_transport(sample))
+    main([*args, "--allow-network", "--memory-limit", "64MB", "--threads", "2"])
     receipt = json.loads(capsys.readouterr().out)
     assert receipt["totals"]["accepted"] == 1
     monkeypatch.setattr(remote, "_open", pytest.fail)

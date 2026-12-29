@@ -19,6 +19,20 @@ RESPONSE = {
     "lfs": {"size": JAN["bytes"], "oid": JAN["lfs_sha256"]},
 }
 SHARD = JAN | {"bytes": 3, "lfs_sha256": hashlib.sha256(b"abc").hexdigest()}
+INVALID_ORIGINS = [
+    "https://127.0.0.1",
+    "https://[::1]",
+    "https://example.invalid",
+    "https://user:pass@huggingface.co",
+    "https://huggingface.co:444",
+    "https://evilhf.co",
+    "https://hf.co.evil.com",
+    "https://evilhuggingface.co",
+    "https://huggingface.co.evil.com",
+    "https://huggingface.co.",
+    "https://us.aws.cdn.hf.co.",
+    "https://evil%2f.huggingface.co",
+]
 
 
 class Response(BytesIO):
@@ -73,6 +87,41 @@ def test_reject_pagination_loop_and_downgrade(url):
     transport.assert_called_once()
 
 
+@pytest.mark.parametrize("status", [200, 302])
+@pytest.mark.parametrize(
+    "origin", [*INVALID_ORIGINS, "https://us.aws.cdn.hf.co", "https://x.huggingface.co"]
+)
+def test_tree_host_pinning(origin, status):
+    url = origin + "/next"
+    response = (
+        Response([RESPONSE], Link=f'<{url}>; rel="next"')
+        if status == 200
+        else Response(status=302, Location=url)
+    )
+    transport = Mock(return_value=response)
+    with pytest.raises(ValueError, match="HTTPS"):
+        Remote(True, transport).discover("2013-01")
+    transport.assert_called_once_with(TREE)
+    assert response.closed
+
+
+def test_relative_pagination_after_pinned_tree_redirect():
+    base = "https://HUGGINGFACE.CO:443/tree/first"
+    transport = Mock(
+        side_effect=[
+            Response(status=302, Location=base),
+            Response([], Link='<second>; rel="next"'),
+            Response([RESPONSE]),
+        ]
+    )
+    assert Remote(True, transport).discover("2013-01") == [JAN | {"month": "2013-01"}]
+    assert transport.call_args_list == [
+        call(TREE),
+        call(base),
+        call(base.replace("first", "second")),
+    ]
+
+
 @pytest.mark.parametrize("month", ["2012-12", "2013-00", "2014-13", "2014-1", "2025-10", ""])
 def test_bad_month(month):
     with pytest.raises(ValueError, match="YYYY-MM"):
@@ -107,9 +156,17 @@ def test_network_opt_in(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
-def test_verified_download_after_redirect(tmp_path):
+@pytest.mark.parametrize(
+    "cdn",
+    [
+        "https://us.aws.cdn.hf.co/file?example=1",
+        "https://HUGGINGFACE.CO:443/file",
+        "https://cdn.huggingface.co/file",
+        "https://hf.co/file",
+    ],
+)
+def test_verified_download_after_redirect(tmp_path, cdn):
     url = f"https://huggingface.co/datasets/{DATASET}/resolve/{REVISION}/{JAN['path']}"
-    cdn = "https://us.aws.cdn.hf.co/file?example=1"
     target = tmp_path / "file.parquet"
 
     class Chunked(Response):
@@ -141,6 +198,16 @@ def test_verified_download_after_redirect(tmp_path):
 def test_failed_download(tmp_path, response, error):
     transport = Mock(return_value=response)
     with pytest.raises(ValueError, match=error):
+        Remote(True, transport).download(SHARD, tmp_path / "file.parquet")
+    transport.assert_called_once()
+    assert response.closed and not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("origin", INVALID_ORIGINS)
+def test_download_host_pinning(tmp_path, origin):
+    response = Response(status=302, Location=origin + "/file")
+    transport = Mock(return_value=response)
+    with pytest.raises(ValueError, match="HTTPS"):
         Remote(True, transport).download(SHARD, tmp_path / "file.parquet")
     transport.assert_called_once()
     assert response.closed and not list(tmp_path.iterdir())

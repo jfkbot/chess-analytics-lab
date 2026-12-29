@@ -8,7 +8,7 @@ from pathlib import Path
 import duckdb
 
 from .loader import ConflictError
-from .monthly import load_months
+from .monthly import MEMORY_LIMIT, THREADS, load_months
 from .remote import DISK_BUDGET
 
 
@@ -32,6 +32,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--max-download-bytes", type=int, help="total byte cap for tree pages and shards"
+    )
+    parser.add_argument(
+        "--memory-limit", default=MEMORY_LIMIT, help=f"DuckDB memory limit (default {MEMORY_LIMIT})"
+    )
+    parser.add_argument(
+        "--threads", type=int, default=THREADS, help=f"DuckDB threads (default {THREADS})"
     )
     try:
         receipt = load_months(**vars(parser.parse_args(argv)))

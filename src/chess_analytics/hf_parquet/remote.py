@@ -79,22 +79,30 @@ class Remote:
     transport: Transport | None = None
     remaining_bytes: int | None = None
 
-    def _get(self, url: str) -> HTTPResponse:
+    def _get(self, url: str, *, download: bool = False) -> tuple[HTTPResponse, str]:
         if not self.allow_network:
             raise ValueError("network disabled, pass --allow-network to enable anonymous HTTPS")
         if self.remaining_bytes is not None and self.remaining_bytes <= 0:
             raise ValueError("total download byte cap exhausted")
         visited = set()
-        for _ in range(6):
+        for hop in range(6):
             parsed = urlsplit(url)
-            if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None:
-                raise ValueError("expected anonymous HTTPS URL")
+            host = parsed.hostname or ""
+            allowed = host == "huggingface.co" or (
+                download and hop and re.fullmatch(r"(?:[a-z0-9-]+\.)*(?:huggingface|hf)\.co", host)
+            )
+            if (
+                parsed.scheme != "https"
+                or not allowed
+                or parsed.netloc.lower() not in (host, f"{host}:443")
+            ):
+                raise ValueError("expected an allowed anonymous Hugging Face HTTPS URL")
             if url in visited:
                 raise ValueError("redirect loop")
             visited.add(url)
             response = (self.transport or _open)(url)
             if response.status == 200:
-                return response
+                return response, url
             with response:
                 location = response.headers.get("Location")
                 if response.status not in (301, 302, 303, 307, 308) or not location:
@@ -111,7 +119,8 @@ class Remote:
             if url in pages or len(pages) >= 100:
                 raise ValueError("invalid tree pagination")
             pages.add(url)
-            with self._get(url) as response:
+            response, final_url = self._get(url)
+            with response:
                 limit = 8_000_000
                 if self.remaining_bytes is not None:
                     limit = min(limit, self.remaining_bytes)
@@ -134,7 +143,7 @@ class Remote:
                         _shard({**PIN, "path": path, "lfs_sha256": lfs.get("oid"), "bytes": size})
                     )
             match = re.search(r'<([^>]+)>[^,<>]*;\s*rel\s*=\s*"?next\b', link, re.I)
-            url = urljoin(url, match[1]) if match else ""
+            url = urljoin(final_url, match[1]) if match else ""
         return _ordered(shards, month)
 
     def download(
@@ -153,8 +162,9 @@ class Remote:
             raise ValueError("shard exceeds download byte cap")
         url = f"https://huggingface.co/datasets/{DATASET}/resolve/{REVISION}/{shard['path']}"
         sha, written = hashlib.sha256(), 0
+        response, _ = self._get(url, download=True)
         with (
-            self._get(url) as response,
+            response,
             NamedTemporaryFile(
                 dir=target.parent, suffix=".part", buffering=0, delete_on_close=False
             ) as out,
@@ -165,6 +175,7 @@ class Remote:
                     raise ValueError("source byte cap exceeded")
                 guard_disk(root or target.parent, disk_budget_bytes, len(chunk))
                 out.write(chunk)
+                guard_disk(root or target.parent, disk_budget_bytes)
                 sha.update(chunk)
             out.close()
             part = Path(out.name)
@@ -174,6 +185,6 @@ class Remote:
                 or sha.hexdigest() != shard["lfs_sha256"]
             ):
                 raise ValueError(f"source size or SHA-256 mismatch: {shard['path']}")
+            part.replace(target)
             if self.remaining_bytes is not None:
                 self.remaining_bytes -= written
-            part.replace(target)
