@@ -65,7 +65,8 @@ Define the schema in the new `src/chess_analytics/hf_parquet/` package.
 Output lives in its own namespace and does not feed `published.fact_game`
 or dbt in v1. Existing snapshot IDs stay unchanged. Keep `ingest`,
 `warehouse`, `metrics`, `common.py`, `contracts/`, `dbt/`,
-`docs/METRICS.md`, frozen analyst files, `reports/`, and merged ADRs intact.
+`docs/METRICS.md`, frozen analyst files, existing files in `reports/`, and
+merged ADRs intact.
 
 Write `games` and `player_games` using `fact_game` and `fact_player_game`
 names and semantics where available. Skip `movetext` and omit `ply_count`
@@ -74,9 +75,10 @@ and `headers_json`. The dataset sets `rated=true` and `variant='Standard'`.
 ### Eligibility and fingerprint
 
 Keep swiss games whose `Event` lacks `Rated `, since the dataset includes
-them as rated. Match `int_game_eligibility` by requiring a decisive result
-and no `marked_bot` flag. Skipping legal-move replay is a documented trust
-assumption about the publisher's conversion.
+them as rated. Match `int_game_eligibility` by requiring a completed result
+(`1-0`, `0-1` or `1/2-1/2`) and no `marked_bot` flag. Draws are eligible.
+Skipping legal-move replay is a documented trust assumption about the
+publisher's conversion.
 
 In DuckDB SQL, compute `record_fingerprint` as SHA-256 over a canonical,
 versioned serialization of the 17 non-`movetext` source columns. Set
