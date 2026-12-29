@@ -1,0 +1,31 @@
+[
+  {
+    "dataset": "Lichess/standard-chess-games",
+    "revision": "de4e636eddf568a9394cc01fb0b9e1da04a6babf",
+    "path": "data/year=2013/month=01/train-00000-of-00001.parquet",
+    "lfs_sha256": "0aa5515863dc728d9938f35d3714261d263263697907050b5fb83d7faa46342c",
+    "bytes": 37303902,
+    "mapping_version": 1
+  },
+  {
+    "dataset": "Lichess/standard-chess-games",
+    "revision": "de4e636eddf568a9394cc01fb0b9e1da04a6babf",
+    "path": "data/year=2025/month=09/train-00000-of-00062.parquet",
+    "lfs_sha256": "048b01ad9c2e6b712bd8eec1a7d044d76397b030b544642ce58c1e66e5c3ff80",
+    "bytes": 1001990985,
+    "mapping_version": 1,
+    "sample": {
+      "row_groups": [0, 299],
+      "bytes": 215278705,
+      "sha256": "366575778ee648c6b60cfd336639db9063ad2366166d55c2f84b41d89cef5407"
+    }
+  },
+  {
+    "dataset": "Lichess/standard-chess-games",
+    "revision": "de4e636eddf568a9394cc01fb0b9e1da04a6babf",
+    "path": "data/year=2025/month=09/train-00001-of-00062.parquet",
+    "lfs_sha256": "23feb1c8641270eead4b039c0abf8e3299fc74d7b3c857e17f183db3afe2361c",
+    "bytes": 1013070003,
+    "mapping_version": 1
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "dataset": "Lichess/standard-chess-games",
+  "license": "CC0-1.0",
+  "revision": "de4e636eddf568a9394cc01fb0b9e1da04a6babf",
+  "path": "data/year=2025/month=09/train-00000-of-00062.parquet",
+  "sample_row_groups": [0, 299],
+  "selection": "First 2,000 rows in file order (zero-based rows 0 through 1999), all columns except movetext. Written by DuckDB 2.0.1 with ZSTD.",
+  "sha256": "356a04b8d18859f0d91e49da92e09bf74540c5772754eddcceb8a0c7006cd2b9",
+  "rows": 2000,
+  "swiss": 53
+}
