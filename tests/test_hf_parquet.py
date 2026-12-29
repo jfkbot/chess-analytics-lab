@@ -302,3 +302,14 @@ def test_verification_distinguishes_full_and_partial(conn, monkeypatch):
 def test_remote_path_rejected_before_scan(conn):
     with pytest.raises(FileNotFoundError):
         load(conn, Path("https://example.invalid/games.parquet"))
+
+
+def test_empty_name_is_distinct_from_missing(conn, tmp_path):
+    path = derived(
+        conn, tmp_path, "SELECT * REPLACE ('' AS White, NULL::VARCHAR AS Black) FROM first_game"
+    )
+    load(conn, path)
+    assert conn.execute("SELECT color, player_key FROM player_games ORDER BY color").fetchall() == [
+        ("black", None),
+        ("white", ""),
+    ]
