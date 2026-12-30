@@ -43,9 +43,14 @@ def test_frozen_cases_match_manifest_and_builder():
     assert {case["split"] for case in cases} == {"holdout"}
     assert case_set_digest(cases) == manifest["case_set_sha256"]
     assert digest(ROOT / "evals/cases/move_quality_v1.json") == manifest["case_file_sha256"]
-    rebuilt = _script("build_move_quality_v1_cases.py").select_cases(
-        _script("build_move_quality_v1_cases.py").collect_positions(ROOT)
-    )
+    builder = _script("build_move_quality_v1_cases.py")
+    pool = builder.collect_positions(ROOT)
+    assert len(pool) > 5000
+    live_eval = [
+        row for row in pool.values() if row["source"] == "tests/fixtures/live_eval_100.pgn"
+    ]
+    assert len(live_eval) > 5000
+    rebuilt = builder.select_cases(pool)
     assert rebuilt == cases
     strata = {(case["phase"], case["difficulty"]) for case in cases}
     assert strata == {
@@ -146,15 +151,11 @@ def test_scorer_marks_legal_top1_tolerance_blunder_and_refusal():
     )
     assert mate_top["top1"] is True
     assert mate_top["cp_loss"] is None
-    missed = next(
-        uci
-        for uci, row in mate_ref["moves"].items()
-        if row["white_mate"] is None or row["cp_loss"] > 200
-    )
+    missed = next(uci for uci, row in mate_ref["moves"].items() if row["cp_loss"] > 200)
     missed_score = score_case(mate_case, {"status": "answered", "move": missed}, mate_ref)
     assert missed_score["cp_loss"] is None
-    if mate_ref["moves"][missed]["cp_loss"] > 200:
-        assert missed_score["blunder"] is True
+    assert missed_score["blunder"] is True
+    assert missed_score["in_tolerance"] is False
     tie_case = next(
         case
         for case in cases
@@ -248,6 +249,9 @@ def test_reference_hash_fails_closed_when_file_changes(tmp_path):
     )
     with pytest.raises(ValueError, match="reference hash changed"):
         load_reference(tmp_path)
+    replay = json.loads((ROOT / "evals/replay/move_quality_v1_harness.json").read_text())
+    with pytest.raises(ValueError, match="reference hash changed"):
+        score_replay(tmp_path, replay, {"cases": {}})
 
 
 def test_equivalent_cp_uses_mover_side_and_mate_stand_in():

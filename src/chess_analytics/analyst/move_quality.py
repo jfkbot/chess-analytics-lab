@@ -118,6 +118,10 @@ def score_case(case: dict, answer: dict, reference: dict | None) -> dict:
 def score_replay(project: Path, replay: dict, reference: dict | None = None) -> dict:
     """Score a replay file against the frozen cases. Replay is not a live result."""
     manifest, cases = load_cases(project)
+    if reference is not None:
+        checked = load_reference(project)
+        if checked is None:
+            raise ValueError("move-quality reference hash changed")
     by_id = {case["id"]: case for case in cases}
     answers = {row["case_id"]: row for row in replay.get("answers", [])}
     scored = []
