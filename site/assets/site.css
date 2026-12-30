@@ -320,6 +320,7 @@ h3 {
 .preview-card p {
   margin: 0 0 12px;
   max-width: 46ch;
+  line-height: 1.45;
 }
 .cards.preview-cards,
 .cards.home-guides,
@@ -336,10 +337,50 @@ h3 {
 .result-card {
   container-type: inline-size;
 }
+.preview-answer {
+  margin-top: 4px;
+}
+.preview-meter {
+  margin: 0 0 10px;
+}
+.preview-meter-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.preview-meter-label span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.preview-meter-label strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.preview-meter-track {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 5px;
+  background: var(--line);
+  overflow: hidden;
+}
+.preview-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--teal);
+}
 .preview-source {
   display: block;
   margin-top: 12px;
   font-size: 12px;
+  line-height: 1.45;
   color: var(--muted);
   overflow-wrap: anywhere;
 }

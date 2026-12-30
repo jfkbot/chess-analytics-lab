@@ -1185,6 +1185,48 @@ def historical_route_score(repo):
     return scoring["correct"], scoring["cases"]
 
 
+def _count_pair(arm, passed_key, total_key):
+    passed, total = arm[passed_key], arm[total_key]
+    if isinstance(passed, bool) or isinstance(total, bool):
+        raise ValueError("Final-answer counts must be integers")
+    if not isinstance(passed, int) or not isinstance(total, int):
+        raise ValueError("Final-answer counts must be integers")
+    if total <= 0 or not 0 <= passed <= total:
+        raise ValueError("Final-answer score is outside its case count")
+    return passed, total
+
+
+def retained_answer_accuracy(repo, arm_name="baseline"):
+    """Return retained final-answer counts for one named arm."""
+    checkpoint = json.loads((repo / "reports/decisions-checkpoint.json").read_text())
+    comparison = checkpoint["retained_final_answer_comparison"]
+    if comparison.get("source") != "M8-e2e-checkpoint.json":
+        raise ValueError("Retained final-answer comparison source is missing")
+    paired = json.loads((repo / "reports/M8-e2e-checkpoint.json").read_text())
+    if paired["arms"] != comparison["arms"]:
+        raise ValueError("Final-answer checkpoints do not reconcile")
+    if arm_name not in comparison["arms"]:
+        raise ValueError("Final-answer arm is missing: " + arm_name)
+    arm = comparison["arms"][arm_name]
+    answerable_passed, answerable_total = _count_pair(arm, "answerable_passed", "answerable_total")
+    decline_passed, decline_total = _count_pair(arm, "boundary_passed", "boundary_total")
+    labels = {
+        "baseline": "direct analyst (baseline)",
+        "gated": "Jev gate (gated)",
+    }
+    if arm_name not in labels:
+        raise ValueError("Final-answer arm is missing: " + arm_name)
+    return {
+        "arm": arm_name,
+        "arm_label": labels[arm_name],
+        "answerable_passed": answerable_passed,
+        "answerable_total": answerable_total,
+        "decline_passed": decline_passed,
+        "decline_total": decline_total,
+        "answer_total": answerable_total + decline_total,
+    }
+
+
 def homepage_preview(repo, positions):
     """Four homepage cards. Counts come from checked reports, not from literals."""
     corpus = json.loads((repo / "reports/opening-corpus.json").read_text())["counts"]
@@ -1195,6 +1237,7 @@ def homepage_preview(repo, positions):
     if view["transposing_positions"] > view["denominator_games"]:
         raise ValueError("Elite transposing positions exceed the Elite denominator")
     correct, cases = historical_route_score(repo)
+    answers = retained_answer_accuracy(repo)
     return render(
         "preview_cards.html.j2",
         training_games=f"{corpus['training_games']:,}",
@@ -1204,6 +1247,15 @@ def homepage_preview(repo, positions):
         routes_total=cases,
         routes_percent=f"{100 * correct / cases:.1f}",
         route_bar=round(240 * correct / cases),
+        answer_arm=answers["arm"],
+        answer_arm_label=answers["arm_label"],
+        answerable_passed=answers["answerable_passed"],
+        answerable_total=answers["answerable_total"],
+        decline_passed=answers["decline_passed"],
+        decline_total=answers["decline_total"],
+        answer_total=answers["answer_total"],
+        answerable_bar=f"{100 * answers['answerable_passed'] / answers['answerable_total']:.1f}",
+        decline_bar=f"{100 * answers['decline_passed'] / answers['decline_total']:.1f}",
         spark=elite_compression_sparkline(elite["compression_by_ply"]),
     )
 

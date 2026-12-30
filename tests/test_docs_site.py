@@ -687,6 +687,19 @@ def test_homepage_preview_reads_checked_reports():
     assert f'<span class="preview-stat">{run["correct"]}/{run["cases"]}</span>' in html
     assert "OpenAI Decisions classifier" in html
     assert "A separate test checks the final answers." in html
+    answers = checkpoint["retained_final_answer_comparison"]["arms"]["baseline"]
+    paired = json.loads((ROOT / "reports/M8-e2e-checkpoint.json").read_text())
+    assert answers == paired["arms"]["baseline"]
+    assert f"{answers['answerable_passed']}/{answers['answerable_total']}" in html
+    assert f"{answers['boundary_passed']}/{answers['boundary_total']}" in html
+    assert "direct analyst (baseline)" in html
+    assert "retained_final_answer_comparison (baseline)" in html
+    assert "Questions it should decline" in html
+    assert "boundary" not in html.lower()
+    answerable_pct = 100 * answers["answerable_passed"] / answers["answerable_total"]
+    decline_pct = 100 * answers["boundary_passed"] / answers["boundary_total"]
+    assert f'style="width: {answerable_pct:.1f}%"' in html
+    assert f'style="width: {decline_pct:.1f}%"' in html
     assert "Drop in a PGN" in html
     assert "Analyze games" in html
     analyze = html.split('href="import-games.html"', 1)[1]
@@ -787,6 +800,51 @@ def test_link_checker_catches_moved_github_modules_and_missing_anchors(tmp_path)
     page.write_text(f'<a href="{site.REPO_URL}src/chess_analytics/game_import.py#L99999">Code</a>')
     with pytest.raises(ValueError, match="Broken generated anchor"):
         site.validate_site(output, ROOT)
+
+
+def test_homepage_preview_answer_accuracy_follows_checkpoint_json(tmp_path):
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    for name in (
+        "opening-corpus.json",
+        "decisions-checkpoint.json",
+        "decisions-historical-test.json",
+        "M8-e2e-checkpoint.json",
+    ):
+        shutil.copy2(ROOT / "reports" / name, reports / name)
+    checkpoint_path = reports / "decisions-checkpoint.json"
+    paired_path = reports / "M8-e2e-checkpoint.json"
+    checkpoint = json.loads(checkpoint_path.read_text())
+    paired = json.loads(paired_path.read_text())
+    original = dict(checkpoint["retained_final_answer_comparison"]["arms"]["baseline"])
+    mutated_passed = original["answerable_passed"] - 1
+    mutated_decline = original["boundary_passed"] - 1
+    for payload in (checkpoint["retained_final_answer_comparison"]["arms"], paired["arms"]):
+        payload["baseline"]["answerable_passed"] = mutated_passed
+        payload["baseline"]["boundary_passed"] = mutated_decline
+    checkpoint_path.write_text(json.dumps(checkpoint))
+    paired_path.write_text(json.dumps(paired))
+    html = site.homepage_preview(tmp_path, site.checked_positions(ROOT))
+    assert f"{mutated_passed}/{original['answerable_total']}" in html
+    assert f"{mutated_decline}/{original['boundary_total']}" in html
+    assert f"{original['answerable_passed']}/{original['answerable_total']}" not in html
+    helper = site.retained_answer_accuracy(tmp_path)
+    assert helper["answerable_passed"] == mutated_passed
+    assert helper["decline_passed"] == mutated_decline
+    assert helper["arm"] == "baseline"
+
+
+def test_homepage_preview_rejects_disagreeing_answer_checkpoints(tmp_path):
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    for name in ("decisions-checkpoint.json", "M8-e2e-checkpoint.json"):
+        shutil.copy2(ROOT / "reports" / name, reports / name)
+    paired_path = reports / "M8-e2e-checkpoint.json"
+    paired = json.loads(paired_path.read_text())
+    paired["arms"]["baseline"]["answerable_passed"] = 0
+    paired_path.write_text(json.dumps(paired))
+    with pytest.raises(ValueError, match="Final-answer checkpoints do not reconcile"):
+        site.retained_answer_accuracy(tmp_path)
 
 
 def test_homepage_rejects_disagreeing_final_answer_checkpoints(tmp_path):

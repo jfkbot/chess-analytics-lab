@@ -38,7 +38,20 @@
 <rect x="0" y="12" width="240" height="10" rx="5" fill="var(--line)"/>
 <rect x="0" y="12" width="{{ route_bar }}" height="10" rx="5" fill="var(--teal)"/>
 </svg>
-<span class="preview-source">reports/decisions-checkpoint.json · decisions-historical-test.json scoring</span>
+<p class="preview-answer">Final answers from the {{ answer_arm_label }} on {{ answer_total }} questions.</p>
+<div class="preview-meter">
+<div class="preview-meter-label"><span>Answerable questions</span><strong>{{ answerable_passed }}/{{ answerable_total }}</strong></div>
+<div class="preview-meter-track" role="img" aria-label="{{ answerable_passed }} of {{ answerable_total }} answerable questions correct">
+<span class="preview-meter-fill" style="width: {{ answerable_bar }}%"></span>
+</div>
+</div>
+<div class="preview-meter">
+<div class="preview-meter-label"><span>Questions it should decline</span><strong>{{ decline_passed }}/{{ decline_total }}</strong></div>
+<div class="preview-meter-track" role="img" aria-label="{{ decline_passed }} of {{ decline_total }} questions it should decline were handled correctly">
+<span class="preview-meter-fill" style="width: {{ decline_bar }}%"></span>
+</div>
+</div>
+<span class="preview-source">reports/decisions-checkpoint.json · decisions-historical-test.json scoring · retained_final_answer_comparison ({{ answer_arm }})</span>
 </a>
 <a class="card preview-card" href="import-games.html">
 <span class="preview-kicker">Analyze games</span>
