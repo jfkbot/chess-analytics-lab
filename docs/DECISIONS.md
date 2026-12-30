@@ -163,3 +163,4 @@ unmerged after its timing improvement missed the keep gate.
 | 0133 | 2026-12-29 | [Plan a Lichess Parquet source from Hugging Face](adr/0133-lichess-parquet-source.md) |
 | 0134 | 2026-12-30 | [Offline move-quality evaluation](adr/0134-offline-move-quality-eval.md) |
 | 0135 | 2026-12-30 | [Dashboard mart inputs](adr/0135-dashboard-mart-inputs.md) |
+| 0136 | 2026-12-30 | [Live move-quality run plan](adr/0136-live-move-quality-run-plan.md) |

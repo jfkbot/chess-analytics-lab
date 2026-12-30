@@ -180,9 +180,16 @@ move. Average centipawn loss clamps each counted miss at 1000. CI does
 not download Stockfish.
 
 `scripts/score_move_quality_v1.py --dry-run` scores a replay file. The
-committed replay is a harness check, not a model result. This checkout
-does not call a model for this set. A later live run would need its own
-freeze, a fresh price check, and John's approved spending cap.
+committed replay checks the harness. No live result is recorded here.
+
+[ADR 0136](adr/0136-live-move-quality-run-plan.md) freezes a separate
+six-model Batch API comparison. Preview the ten positions and both cost
+estimates with `python scripts/run_move_quality_live_v1.py --pilot --offline-prices`.
+This needs no key, engine or network. A live run needs the engine config
+above and a current local analytical snapshot for the checked worker.
+Only the `with_engine` arm offers `evaluate_position` and
+`compare_candidate_moves`, for up to four batch rounds.
+See [evaluation](EVALUATION.md#move-quality-batch-runs) for spending controls.
 
 ## Offline tests
 
