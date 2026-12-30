@@ -24,14 +24,17 @@
 <link rel="stylesheet" href="assets/site.css?v={{ commit }}">
 <script defer src="assets/site.js?v={{ commit }}"></script></head>
 <body{% if active == "live-eval.html" %} class="page-live-eval"{% elif active == "portfolio.html" %} class="page-portfolio"{% endif %}><a class="skip" href="#main">Skip to content</a><header class="topbar" id="site-navigation"><div class="nav-inner">
-<a class="brand" href="index.html">Chess Analytics Lab <span class="badge">Learning lab</span></a>
-<nav class="nav-primary" aria-label="Primary">{% for name, path in primary_nav %}
-<a href="{{ path }}"{% if path == active %} aria-current="page"{% endif %}>{{ name | e }}</a>{% endfor %}
-</nav></div>
-<div class="nav-lab"><div class="nav-lab-inner"><span class="nav-lab-label">Lab</span>
-<nav aria-label="Lab">{% for name, path in lab_nav %}
-<a href="{{ path }}"{% if path == active %} aria-current="page"{% endif %}>{{ name | e }}</a>{% endfor %}
-</nav></div></div>
+<span class="brand">Chess Analytics Lab</span>
+<nav class="nav-primary" aria-label="Primary"><ul class="nav-list" role="list">
+{% for name, path in primary_nav %}
+<li><a href="{{ path }}"{% if path == active %} aria-current="page"{% endif %}>{{ name | e }}</a></li>{% endfor %}
+<li><details class="nav-more">
+<summary{% if more_current %} aria-current="true"{% endif %}>More</summary>
+<ul class="nav-more-links" role="list">
+{% for name, path in more_nav %}
+<li><a href="{{ path }}"{% if path == active %} aria-current="page"{% endif %}>{{ name | e }}</a></li>{% endfor %}
+</ul></details></li>
+</ul></nav></div>
 </header><main id="main">
 <div class="hero"><div class="eyebrow">Data • Analytics • Evaluated AI</div>
 <h1>{{ heading }}</h1>
