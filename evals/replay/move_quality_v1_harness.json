@@ -1,0 +1,608 @@
+{
+  "answers": [
+    {
+      "case_id": "mq_001",
+      "cost_usd": 0,
+      "status": "refused"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_002",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_003",
+      "cost_usd": 0,
+      "move": "a1a1",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_004",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_005",
+      "cost_usd": 0,
+      "move": "f2e1",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_006",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_007",
+      "cost_usd": 0,
+      "move": "c4b3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_008",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_009",
+      "cost_usd": 0,
+      "move": "b7b5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_010",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_011",
+      "cost_usd": 0,
+      "move": "b7b5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_012",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_013",
+      "cost_usd": 0,
+      "move": "f4e3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_014",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_015",
+      "cost_usd": 0,
+      "move": "e3d3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_016",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_017",
+      "cost_usd": 0,
+      "move": "f4e4",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_018",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_019",
+      "cost_usd": 0,
+      "move": "c4b3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_020",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_021",
+      "cost_usd": 0,
+      "move": "e4d5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_022",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_023",
+      "cost_usd": 0,
+      "move": "a1a2",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_024",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_025",
+      "cost_usd": 0,
+      "move": "b7b5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_026",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_027",
+      "cost_usd": 0,
+      "move": "b2b3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_028",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_029",
+      "cost_usd": 0,
+      "move": "a2a3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_030",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_031",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_032",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_033",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_034",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_035",
+      "cost_usd": 0,
+      "move": "a1b1",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_036",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_037",
+      "cost_usd": 0,
+      "move": "f2e1",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_038",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_039",
+      "cost_usd": 0,
+      "move": "a1b1",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_040",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_041",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_042",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_043",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_044",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_045",
+      "cost_usd": 0,
+      "move": "e5d4",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_046",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_047",
+      "cost_usd": 0,
+      "move": "b3a2",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_048",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_049",
+      "cost_usd": 0,
+      "move": "d4c4",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_050",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_051",
+      "cost_usd": 0,
+      "move": "e5d4",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_052",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_053",
+      "cost_usd": 0,
+      "move": "d5c4",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_054",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_055",
+      "cost_usd": 0,
+      "move": "d4c4",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_056",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_057",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_058",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_059",
+      "cost_usd": 0,
+      "move": "a2a3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_060",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_061",
+      "cost_usd": 0,
+      "move": "a2a3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_062",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_063",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_064",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_065",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_066",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_067",
+      "cost_usd": 0,
+      "move": "a2a3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_068",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_069",
+      "cost_usd": 0,
+      "move": "a2a3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_070",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_071",
+      "cost_usd": 0,
+      "move": "a2a3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_072",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_073",
+      "cost_usd": 0,
+      "move": "a2a3",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_074",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_075",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_076",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_077",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_078",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_079",
+      "cost_usd": 0,
+      "move": "c1d2",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_080",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_081",
+      "cost_usd": 0,
+      "move": "e5d6",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_082",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_083",
+      "cost_usd": 0,
+      "move": "d1c2",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_084",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_085",
+      "cost_usd": 0,
+      "move": "e5d4",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_086",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_087",
+      "cost_usd": 0,
+      "move": "e6d6",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_088",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_089",
+      "cost_usd": 0,
+      "move": "e8f7",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_090",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_091",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_092",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_093",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_094",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_095",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_096",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_097",
+      "cost_usd": 0,
+      "move": "a1b1",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_098",
+      "cost_usd": 0,
+      "status": "answered"
+    },
+    {
+      "case_id": "mq_099",
+      "cost_usd": 0,
+      "move": "a7a5",
+      "status": "answered"
+    },
+    {
+      "acceptable": true,
+      "case_id": "mq_100",
+      "cost_usd": 0,
+      "status": "answered"
+    }
+  ],
+  "arm": "no_engine",
+  "cost_usd": 0,
+  "instructions_sha256": "6c0e63df643c9da3faa664e1b0d41735f53b03a8e77d2315071682f7f5f54714",
+  "kind": "recorded_replay_no_model_call",
+  "note": "Harness replay only. First legal UCI or a constant yes, plus one refusal and one illegal move. Not a model result."
+}

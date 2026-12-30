@@ -41,7 +41,7 @@ build stages.
 | Inspect coach traces | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Span waterfall, status and kind filters, and expandable span details from committed traces or synthetic fixtures |
 | Read the coach-agent plan | [ADR 0130](adr/0130-coach-agent-and-trace-explorer.md) | Multi-turn loop, six-tool backends, `coach_v2` trajectory evals, live runner, Trace Explorer |
 | Call the checked tools from another client | [MCP guide](MCP.md) | Optional stdio server; per-call evidence; planner scores do not transfer. [Real August prefix](MCP_EXAMPLE.md) |
-| Score a position locally | [Engine checks](ENGINE.md) | Configured local engine and opening continuations; not a new accuracy claim |
+| Score a position locally | [Engine checks](ENGINE.md) | Configured local engine, opening continuations, and the offline move-quality holdout; not a new accuracy claim |
 | Compare rules, Jev and Decisions | [Classifier comparison](CLASSIFIER_COMPARISON.md) | Shared-case scores, cost and conclusions readable directly on GitHub |
 | Reproduce optional classifier exercises | [Jev routing](JEV_ROUTING_RUNBOOK.md), [paired answers](JEV_END_TO_END.md), [Decisions](DECISIONS_ROUTING_RUNBOOK.md) | Offline harness/replay commands and separate live spending gates |
 | Continue development | [Contributing](../CONTRIBUTING.md) → [current status](STATUS.md) → [decision records](DECISIONS.md) | Completed phases, next gates and choices; new decisions are ADRs only |
@@ -60,7 +60,7 @@ build stages.
 | `docs/FEATURES.md` | Capability map and major feature timeline |
 | `docs/MCP.md` | How to run the optional stdio MCP server from Claude Desktop or Cursor |
 | `docs/MCP_EXAMPLE.md` | Recorded MCP calls on the real August prefix, with evidence IDs and local reproduction limits |
-| `docs/ENGINE.md` | Local engine checks and opening continuations; what was verified |
+| `docs/ENGINE.md` | Local engine checks, opening continuations, and the offline move-quality holdout |
 | `contracts/`, `config/`, `evals/` | Definitions, bounded source plans, frozen questions and reference manifests |
 | `evals/baselines/analyst_gate_v1.json` | Committed offline analyst scorecard. CI fails when replay differs. Not an LLM-quality score |
 | `evals/cases/analyst_live_v1.json` | Frozen 48 questions for a manual live analyst eval. The offline runner does not call a model |
