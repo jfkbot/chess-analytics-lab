@@ -37,12 +37,8 @@ exposures:
     maturity: low
     url: https://jfkbot.github.io/chess-analytics-lab/dbt-docs/
     description: >
-      Low maturity: the static site does not query these models. depends_on
-      lists the seven models the generated catalog documents. The catalog has
-      eight nodes; metricflow_time_spine is omitted here because it exists so
-      dbt can parse. The catalog is the tiny fixture. The Streamlit dashboard
-      is not an exposure: it reads fact_game, fact_player_game, and fact_move
-      on the analytical snapshot.
+      The generated catalog documents these tiny fixture models.
+      Dashboard dependencies are listed separately.
     depends_on:
       - ref('stg_games')
       - ref('stg_player_games')
@@ -51,6 +47,35 @@ exposures:
       - ref('mart_player_outcomes')
       - ref('games')
       - ref('player_games')
+    owner:
+      name: John Kennedy
+      email: 38555153+jfkbot@users.noreply.github.com
+
+  - name: streamlit_dashboard
+    label: Local Streamlit dashboard
+    type: dashboard
+    maturity: medium
+    description: >
+      Opening shares, raw scores and clock pressure use matching published
+      views. The analytical snapshot supplies the fallback and adjustment.
+    depends_on:
+      - ref('games')
+      - ref('player_games')
+      - ref('move_evals')
+    owner:
+      name: John Kennedy
+      email: 38555153+jfkbot@users.noreply.github.com
+
+  - name: pages_dashboard
+    label: Pages dashboard
+    type: dashboard
+    maturity: medium
+    url: https://jfkbot.github.io/chess-analytics-lab/dashboard.html
+    description: >
+      The fixed August prefix rate comes through the public MetricFlow
+      receipt. Filtered cards and charts use the separate public cube.
+    depends_on:
+      - metric('game_draw_rate')
     owner:
       name: John Kennedy
       email: 38555153+jfkbot@users.noreply.github.com

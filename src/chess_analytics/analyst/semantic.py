@@ -67,21 +67,30 @@ def _governed_call(metric_id: str, filters: dict, group_by: list[str]) -> bool:
     return not group_by and set(filters) == set(_SCORE_FILTERS) and _score_filters_valid(filters)
 
 
-def published_mart(project: Path, snapshot: Path) -> tuple[Path, Path] | None:
-    """Warehouse and semantic manifest when the current mart matches this analytical source."""
+def published_mart(
+    project: Path, snapshot: Path, *, manifest: dict | None = None, moves: bool = False
+) -> tuple[Path, Path] | None:
+    """Match the current mart. Callers may share this operation's validated manifest."""
     try:
-        analytical = validate_analytical(snapshot)
+        analytical = validate_analytical(snapshot) if manifest is None else manifest
+        if analytical["analytical_id"] != snapshot.name:
+            return None
         source_id = analytical["source_snapshot_id"]
         checked_id(source_id)
         source = read_json(project / "data" / "published" / source_id / "manifest.json")
         dataset = source["dataset"]
         if not isinstance(dataset, str) or dataset not in {"tiny", "foundation", "analytical"}:
             return None
+        # Tiny and foundation transforms stage an empty move table.
+        if moves and dataset != "analytical":
+            return None
         pointer = read_json(project / "data" / f"{dataset}-mart-current.json")
+        if not isinstance(pointer, dict) or not isinstance(pointer.get("mart_id"), str):
+            return None
         directory = project / "data" / "marts" / "published" / checked_id(pointer["mart_id"])
-        manifest = validate_mart(directory)
+        mart = validate_mart(directory)
         project_hash = model_hash(project)
-        if manifest.get("snapshot_id") != source_id or manifest.get("model_sha256") != project_hash:
+        if mart.get("snapshot_id") != source_id or mart.get("model_sha256") != project_hash:
             return None
         semantic_manifest = directory / "semantic_manifest.json"
         if digest(semantic_manifest) != _expected_semantic_digest(project):

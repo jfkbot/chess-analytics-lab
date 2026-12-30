@@ -7,11 +7,13 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 import duckdb
 import pytest
 
+from chess_analytics import dashboard_cube, dashboard_export
 from chess_analytics.analyst import semantic
 from chess_analytics.analyst.core import replay
 from chess_analytics.analyst.tool_catalog import TOOLS
@@ -21,6 +23,7 @@ from chess_analytics.common import digest, read_json, write_json, writer_lock
 from chess_analytics.corpus.metrics import opening_family_expr
 from chess_analytics.corpus.publish import build_analytical
 from chess_analytics.corpus.source import extracted_path
+from chess_analytics.dashboard import analysis
 from chess_analytics.ingest.pipeline import ingest
 from chess_analytics.marts.pipeline import model_hash
 from chess_analytics.portfolio_demo import run
@@ -671,3 +674,94 @@ def test_portfolio_product_metric_parity(portfolio_product, monkeypatch):
     assert answer["result"]["numerator"] == expected["draws"]
     assert answer["result"]["denominator"] == expected["eligible_games"]
     _record_semantic_timings(timings)
+
+
+@pytest.mark.dbt
+def test_dashboard_mart_parity(tiny_product, portfolio_product):
+    for project in (tiny_product, portfolio_product):
+        snapshot, manifest = analysis.current_snapshot_with_manifest(project)
+        pointer = project / "data/analytical-mart-current.json"
+        saved = pointer.read_text()
+        pointer.unlink()
+        try:
+            assert analysis.dashboard_mart(project, snapshot, manifest) is None
+            catalog = analysis.opening_catalog(project, snapshot)
+            comparison = analysis.opening_comparison(project, snapshot)
+            clocks = analysis.clock_analysis(project, snapshot)
+        finally:
+            pointer.write_text(saved)
+        mart = analysis.dashboard_mart(project, snapshot, manifest, moves=True)
+        assert mart == _mart(project) / "warehouse.duckdb"
+        assert analysis.opening_catalog(project, snapshot, mart=mart) == catalog
+        assert analysis.opening_comparison(project, snapshot, mart=mart) == comparison
+        assert analysis.clock_analysis(project, snapshot, mart=mart) == clocks
+
+
+@pytest.mark.dbt
+def test_dashboard_queries_each_mart_view(portfolio_product):
+    snapshot, manifest = analysis.current_snapshot_with_manifest(portfolio_product)
+    pointer = portfolio_product / "data/analytical-mart-current.json"
+    saved = pointer.read_text()
+    # Make each mart view disagree with the snapshot. Silent fallback must fail this test.
+    broken = _copy_mart(portfolio_product, "ab" * 12)
+    with duckdb.connect(str(broken / "warehouse.duckdb")) as con:
+        for view in ("games", "player_games", "move_evals"):
+            con.execute(f"create or replace view {view} as select 1 as missing_columns")
+    _publish_copy(portfolio_product, broken)
+    try:
+        mart = analysis.dashboard_mart(portfolio_product, snapshot, manifest)
+        assert mart is not None
+        for query in (
+            analysis.opening_catalog,
+            analysis.opening_comparison,
+            analysis.clock_analysis,
+        ):
+            with pytest.raises(duckdb.Error):
+                query(portfolio_product, snapshot, mart=mart)
+    finally:
+        pointer.write_text(saved)
+
+
+@pytest.mark.dbt
+def test_streamlit_tracks_mart_publication(portfolio_product, monkeypatch):
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("CHESSLAB_PROJECT", str(portfolio_product))
+    script = PROJECT / "src/chess_analytics/dashboard/dashboard.py"
+    pointer = portfolio_product / "data/analytical-mart-current.json"
+    saved = pointer.read_text()
+    app = AppTest.from_file(str(script), default_timeout=60)
+    try:
+        for value, source in [
+            (None, "analytical snapshot"),
+            (saved, "dbt mart"),
+            (None, "analytical snapshot"),
+        ]:
+            if value is None:
+                pointer.unlink()
+            else:
+                pointer.write_text(value)
+            app.run()
+            assert not app.exception and not app.error
+            assert source in app.caption[-1].value
+            assert [card.value for card in app.metric] == ["6", "4", "4"]
+    finally:
+        pointer.write_text(saved)
+
+
+@pytest.mark.dbt
+def test_pages_reference_matches_tiny_metricflow(tiny_product):
+    result = semantic.resolve_governed(CheckedTools(tiny_product), "game_draw_rate", {}, [])
+    assert result is not None
+    receipt = {**result, "metric": result["metric_id"], "query_origin": "metricflow"}
+    row = dashboard_cube.draw_row(
+        {"eligible_games": 20, "drawn_eligible_games": 4}, date(2026, 8, 1)
+    )
+    assert dashboard_export._august_draw(receipt, [row]) == {
+        "games": 20,
+        "draws": 4,
+        "rate": result["value"],
+    }
+    with pytest.raises(ValueError):
+        dashboard_export._august_draw({**receipt, "query_origin": "reviewed_sql"}, [row])

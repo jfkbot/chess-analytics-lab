@@ -57,15 +57,15 @@ def opening_player_score(
     base_seconds: int,
     increment_seconds: int,
     manifest: dict | None = None,
+    mart: Path | None = None,
 ) -> dict:
     if color not in {"white", "black"} or rating_min >= rating_max_exclusive:
         raise ValueError("invalid color or half-open rating band")
     if manifest is None:
         manifest = validate_analytical(snapshot)
-    with duckdb.connect(str(snapshot / "warehouse.duckdb"), read_only=True) as con:
+    with duckdb.connect(str(mart or snapshot / "warehouse.duckdb"), read_only=True) as con:
         family_expr = opening_family_expr("g.source_opening")
-        row = con.execute(
-            f"""
+        query = f"""
             select count(*) filter (where p.score = 1),
                    count(*) filter (where p.score = 0.5),
                    count(*) filter (where p.score = 0),
@@ -75,7 +75,17 @@ def opening_player_score(
               and g.base_seconds = ? and g.increment_seconds = ?
               and {family_expr} = ?
               and g.result in ('1-0','0-1','1/2-1/2') and not g.marked_bot
-        """,
+        """
+        if mart:
+            query = """
+                select coalesce(sum(eligible_win), 0), coalesce(sum(eligible_draw), 0),
+                       coalesce(sum(eligible_loss), 0), sum(eligible_score)
+                from player_games
+                where color = ? and rating >= ? and rating < ?
+                  and base_seconds = ? and increment_seconds = ? and opening_family = ?
+            """
+        row = con.execute(
+            query,
             [color, rating_min, rating_max_exclusive, base_seconds, increment_seconds, family],
         ).fetchone()
     if row is None:
@@ -107,15 +117,19 @@ def opening_player_score(
 
 
 def clock_pressure(
-    project: Path, snapshot: Path, bucket: str, *, manifest: dict | None = None
+    project: Path,
+    snapshot: Path,
+    bucket: str,
+    *,
+    manifest: dict | None = None,
+    mart: Path | None = None,
 ) -> dict:
     if bucket not in BUCKETS:
         raise ValueError("unsupported clock bucket")
     if manifest is None:
         manifest = validate_analytical(snapshot)
-    with duckdb.connect(str(snapshot / "warehouse.duckdb"), read_only=True) as con:
-        row = con.execute(
-            """
+    with duckdb.connect(str(mart or snapshot / "warehouse.duckdb"), read_only=True) as con:
+        query = """
             select count(*),
                    count(*) filter (where m.centipawn_deterioration is not null),
                    count(*) filter (where m.error_proxy),
@@ -124,9 +138,19 @@ def clock_pressure(
             from fact_move m join fact_game g using (provider, game_id)
             where m.clock_bucket = ? and g.increment_seconds = 0
               and g.result in ('1-0','0-1','1/2-1/2') and not g.marked_bot
-        """,
-            [bucket],
-        ).fetchone()
+        """
+        if mart:
+            # The view omits mate transitions. Its staged source retains both mate fields.
+            query = """
+                select count(*), count(*) filter (where m.evaluable),
+                       count(*) filter (where m.error_proxy),
+                       count(*) filter (where f.eval_before_mate_white is not null
+                                           or f.eval_after_mate_white is not null)
+                from move_evals m join games g using (game_key)
+                join fact_move f on (m.provider, m.game_id, m.ply) = (f.provider, f.game_id, f.ply)
+                where m.clock_bucket = ? and g.increment_seconds = 0 and g.eligible_game = 1
+            """
+        row = con.execute(query, [bucket]).fetchone()
     if row is None:
         raise RuntimeError("clock pressure query returned no row")
     eligible, evaluable, errors, mates = row

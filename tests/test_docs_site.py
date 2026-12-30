@@ -262,6 +262,7 @@ def test_site_publishes_guides(built_site):
     for name in ("start", "end", "time_control", "color", "rating_band", "opening_family"):
         assert f'name="{name}"' in filters[1]
     assert '<button type="reset">' in filters[1]
+    assert "3,669 of 99,117 eligible games ended in a draw (3.70%)" in dashboard
     assert "Cube provenance" in dashboard and "Extract provenance" in dashboard
     assert "do not establish cube-wide lineage" in dashboard
     assert 'href="site-build.json"' in dashboard
