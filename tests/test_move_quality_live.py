@@ -1,6 +1,7 @@
 """Offline Batch API wire fixtures and spending boundaries for ADR 0136."""
 
 import json
+import runpy
 from collections import Counter
 from datetime import UTC, datetime
 from email.parser import BytesParser
@@ -546,3 +547,136 @@ def test_reject_overwriting_a_receipt_before_submitting(tmp_path):
     with pytest.raises(FileExistsError):
         live.run(ROOT, **opts)
     assert opts["output"].read_text() == "existing"
+
+
+def test_openai_error_file_id_is_ingested(tmp_path):
+    wire = Wire()
+    failed = set(PILOT[:2])
+
+    def with_error_file(method, url, headers, data):
+        no_engine = bool(wire.posts) and "tools" not in wire.posts[-1][1][0]["body"]
+        if url == live.OPENAI + "/files/file-error/content":
+            wire.downloads.append(url)
+            rows = []
+            for row in wire.rows():
+                if row["custom_id"] in failed:
+                    rows.append(
+                        {
+                            "custom_id": row["custom_id"],
+                            "error": {"code": "server_error"},
+                            "response": {
+                                "status_code": 500,
+                                "body": {"usage": wire.usage},
+                            },
+                        }
+                    )
+            return b"\n".join(json.dumps(row).encode() for row in rows)
+        if url == live.OPENAI + "/files/file-output/content":
+            wire.downloads.append(url)
+            kept = [row for row in wire.rows() if not no_engine or row["custom_id"] not in failed]
+            return b"\n".join(json.dumps(row).encode() for row in kept)
+        raw = wire(method, url, headers, data)
+        if method == "GET" and "/batches/" in url:
+            value = json.loads(raw)
+            if value.get("status") == "completed" and no_engine:
+                value["error_file_id"] = "file-error"
+                return json.dumps(value).encode()
+        return raw
+
+    result = live.run(
+        ROOT, **options(tmp_path, with_error_file, models=[ASTRA], openrouter_cap_usd=None)
+    )
+    model = result["models"][ASTRA]
+    first = model["batches"][0]
+    assert live.OPENAI + "/files/file-error/content" in wire.downloads
+    assert live.OPENAI + "/files/file-output/content" in wire.downloads
+    assert first["failures"] == {PILOT[0]: "request_failed", PILOT[1]: "request_failed"}
+    assert model["arms"]["no_engine"]["refusal_rate"] == 0.2
+    assert result["complete"] and len(wire.posts) == 3
+
+
+def test_post_submission_cap_overrun_halts_provider(tmp_path):
+    wire = Wire()
+    wire.router_cost = 0.72
+    result = live.run(
+        ROOT,
+        **options(
+            tmp_path,
+            wire,
+            models=[OPUS],
+            openai_cap_usd=None,
+            openrouter_cap_usd=0.71,
+        ),
+    )
+    provider = result["providers"]["openrouter"]
+    assert len(wire.posts) == 1
+    assert not result["complete"] and provider["stopped_by_cap"]
+    assert provider["incomplete_reason"] == "cap_overrun"
+    assert provider["actual_usd"] == 0.72
+    assert provider["actual_usd"] > provider["cap_usd"]
+
+
+def test_cli_dry_run_arguments_and_exit_codes(keys, tmp_path, capsys):
+    main = runpy.run_path(str(ROOT / "scripts/run_move_quality_live_v1.py"))["main"]
+    output = tmp_path / "plan.json"
+    assert (
+        main(
+            [
+                "--pilot",
+                "--offline-prices",
+                "--model",
+                ASTRA,
+                "--output",
+                str(output),
+            ]
+        )
+        == 0
+    )
+    receipt = json.loads(output.read_text())
+    printed = json.loads(capsys.readouterr().out)
+    assert receipt == printed
+    assert receipt["kind"] == "dry_run" and receipt["pilot"]
+    assert receipt["case_ids"] == PILOT
+    assert list(receipt["models"]) == [ASTRA]
+    assert not keys
+    with pytest.raises(SystemExit) as live_refused:
+        main(["--live", "--pilot", "--offline-prices"])
+    assert live_refused.value.code == 2
+    with pytest.raises(SystemExit) as bad_model:
+        main(["--model", "not-a-model"])
+    assert bad_model.value.code == 2
+    assert not keys
+
+
+@pytest.mark.parametrize("status", ["failed", "expired", "cancelled"])
+def test_terminal_batch_keeps_status_when_results_fetch_fails(tmp_path, status):
+    wire = Wire()
+    fetches = []
+
+    def missing_results(method, url, headers, data):
+        if method == "GET" and url.endswith("/results"):
+            fetches.append(url)
+            raise live.BatchHttpError(404)
+        raw = wire(method, url, headers, data)
+        if method == "GET" and "/batches/" in url:
+            value = json.loads(raw)
+            if value.get("status") == "completed":
+                value["status"] = status
+                value.pop("results", None)
+                return json.dumps(value).encode()
+        return raw
+
+    result = live.run(
+        ROOT,
+        **options(tmp_path, missing_results, models=[OPUS], openai_cap_usd=None),
+    )
+    batch = result["models"][OPUS]["batches"][0]
+    provider = result["providers"]["openrouter"]
+    assert len(wire.posts) == 1 and fetches == [live.ROUTER + "/batches/batch-1/results"]
+    assert batch["status"] == status
+    assert batch["error"] == "batch_" + status
+    assert batch["results_http_status"] == 404
+    assert provider["incomplete_reason"] == "batch_" + status
+    assert provider["unknown_cost_reservation_usd"] == 0
+    assert batch["actual_usd"] == 0.02
+    assert not result["complete"]

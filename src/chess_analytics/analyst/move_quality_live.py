@@ -30,6 +30,7 @@ ENDPOINT = "/v1/chat/completions"
 ROUTER = "https://openrouter.ai/api/v1"
 OPENAI = "https://api.openai.com/v1"
 PILOT_CAPS = {"openrouter": 3, "openai": 2}
+TERMINAL_FAILURES = {"failed", "expired", "cancelled"}
 INSTRUCTIONS = {"no_engine": mq.NO_ENGINE_INSTRUCTIONS, "with_engine": mq.WITH_ENGINE_INSTRUCTIONS}
 ENGINE_TOOLS = ("evaluate_position", "compare_candidate_moves")
 TOOLS = [
@@ -89,6 +90,14 @@ def select_pilot_cases(cases: list[dict]) -> list[str]:
     raise ValueError("missing pilot candidate")
 
 
+class BatchHttpError(OSError):
+    """Non-2xx batch HTTP response. The message stays generic so secrets stay out."""
+
+    def __init__(self, status: int):
+        super().__init__("batch HTTP failure")
+        self.status = status
+
+
 def _http(method: str, url: str, headers: dict, data: bytes | None) -> bytes:
     """Keep bearer headers on the original host. Never follow redirects or retry POSTs."""
     parts = urlsplit(url)
@@ -99,7 +108,7 @@ def _http(method: str, url: str, headers: dict, data: bytes | None) -> bytes:
         )
         response = connection.getresponse()
         if not 200 <= response.status < 300:
-            raise OSError("batch HTTP failure")
+            raise BatchHttpError(response.status)
         return response.read()
     finally:
         connection.close()
@@ -429,7 +438,17 @@ def _submit(transport, model, entry, requests, checkpoint):
             total = (batch.get("usage") or {}).get("cost")
             if total is not None:
                 entry["actual_usd"] = _amount(total)
-        rows = transport.results(batch)
+        try:
+            rows = transport.results(batch)
+        except Exception as exc:
+            # A terminal failed/expired/cancelled batch keeps that status even if
+            # the results fetch itself returns non-2xx. Still halt; never retry.
+            if (http_status := getattr(exc, "status", None)) is not None:
+                entry["results_http_status"] = http_status
+            if batch["status"] in TERMINAL_FAILURES:
+                entry["error"] = "batch_" + batch["status"]
+                return {}
+            raise
         bodies = _reconcile(model, entry, rows)
     except Exception:
         entry["error"] = "transport_or_result_failure"

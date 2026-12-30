@@ -139,8 +139,10 @@ adding the reservation would exceed it. Reconcile before another send.
 An accepted job can incur charges before usage is available. The local
 guard controls submissions and cannot cancel an unexpected billed overrun.
 Record any overrun and halt that provider. Retain unknown reservations and
-stop on transport failure, incomplete results or unknown billing. Never
-retry automatically.
+stop on transport failure, incomplete results or unknown billing. If a batch
+ends `failed`, `expired` or `cancelled` and the results fetch returns a
+non-2xx response, record `batch_<status>` and the results HTTP status rather
+than a generic transport failure. Never retry automatically.
 
 ### Receipts and comparisons
 
