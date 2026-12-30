@@ -33,6 +33,7 @@ archive prefixes from December 2025 through August 2026.
 1. [Build a dbt mart locally](docs/M2.md#build-and-inspect) and inspect the validation and publication steps.
 2. [Read the recovery tests](tests/test_m2.py) to see how failed builds preserve the current mart and how backfills and rollback are checked.
 3. [Read the key design decisions](docs/DECISIONS.md#key-design-decisions) behind snapshots, metrics, testing, and deployment.
+4. [Read the engineering case study](docs/CASE-STUDY.md) to see how the dashboards and AI analyst produce checkable answers.
 
 ## Live Demo & Surfaces
 
