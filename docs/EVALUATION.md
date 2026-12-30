@@ -361,3 +361,10 @@ are recorded and do not fail the check. A missing engine or a different binary
 skips the engine comparison. CI does not download Stockfish. The manifest
 `evals/cases/engine_v1_manifest.json` records the hashes, the engine identity,
 and the settings used for the frozen reference.
+
+`move_quality_v1` is a 100-position holdout for best-move and candidate-move
+questions ([ADR 0134](adr/0134-offline-move-quality-eval.md)). The dry-run
+command scores replayed answers against depth-12 Stockfish evidence and
+reports Wilson intervals for the rates. The committed replay is a harness
+check. It is not a model result, and this checkout makes no live call for
+that set.

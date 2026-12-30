@@ -1,0 +1,68 @@
+{
+  "blunder_cp": 200,
+  "built_by": "scripts/build_move_quality_v1_cases.py",
+  "canonicalization": "sha256 of json.dumps(cases sorted by id, sort_keys=True) utf-8",
+  "case_file": "evals/cases/move_quality_v1.json",
+  "case_file_sha256": "27369c4046b75e4d3196d74c86ee5b2d778fda31c6ee12911baf5220482a7eed",
+  "case_set": "move_quality_v1",
+  "case_set_sha256": "58112ac33ebc78001180ae862d24e8280f23fc428bf42e302b24431365982ab1",
+  "cases": 100,
+  "engine": {
+    "available": true,
+    "binary_bytes": 40418008,
+    "binary_path_recorded": false,
+    "binary_sha256": "00628bd9c9855c1b7ff93d7f8d51b413586cdc6336fe637f9a14a61531a05aca",
+    "name": "Stockfish 16",
+    "settings": {
+      "clear_hash_before_each_search": true,
+      "depth": 12,
+      "hash_mb": 16,
+      "multipv": "legal_move_count_capped_at_64",
+      "multipv_cap": 64,
+      "threads": 1
+    }
+  },
+  "fixtures": [
+    "tests/fixtures/live_eval_100.pgn",
+    "tests/fixtures/portfolio_annotated.pgn",
+    "tests/fixtures/tiny.pgn",
+    "tests/fixtures/maia/corpus.pgn"
+  ],
+  "holdout": true,
+  "instructions": {
+    "no_engine": "6c0e63df643c9da3faa664e1b0d41735f53b03a8e77d2315071682f7f5f54714",
+    "with_engine": "62045e48057052623404a97322d99372ecb6891b23dd52d580a3019a22cc8a16"
+  },
+  "kind": "move_quality_v1 frozen holdout; not a model result",
+  "live_provider": "no live run; a future live run needs its own freeze and a finite cap",
+  "question_types": {
+    "best_move": 50,
+    "evaluate_candidate": 50
+  },
+  "quotas": {
+    "endgame_easy": 11,
+    "endgame_hard": 11,
+    "endgame_medium": 11,
+    "middlegame_easy": 11,
+    "middlegame_hard": 11,
+    "middlegame_medium": 11,
+    "opening_easy": 12,
+    "opening_hard": 11,
+    "opening_medium": 11
+  },
+  "reference_file": "evals/references/move_quality_v1.json",
+  "reference_sha256": "cf4ecfee7b9ff529418b35dbe4be643555b01ebeb2a18916b3ce14db913a72ec",
+  "split": "holdout",
+  "strata": {
+    "endgame_easy": 11,
+    "endgame_hard": 11,
+    "endgame_medium": 11,
+    "middlegame_easy": 11,
+    "middlegame_hard": 11,
+    "middlegame_medium": 11,
+    "opening_easy": 12,
+    "opening_hard": 11,
+    "opening_medium": 11
+  },
+  "tolerance_cp": 50
+}

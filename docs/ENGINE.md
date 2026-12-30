@@ -159,6 +159,31 @@ Evidence omits the path, the clock, and nodes per second, because those are
 not stable. It includes the UCI name, the binary SHA-256, requested depth,
 reported depth, selective depth when the engine sends it, and nodes.
 
+## Move-quality holdout
+
+`move_quality_v1` is a separate frozen holdout of 100 positions
+([ADR 0134](adr/0134-offline-move-quality-eval.md)). Half the questions ask
+for a best move. The other half ask whether one candidate move is
+acceptable. The positions come from the committed PGN fixtures. A game is skipped
+when a recorded move is illegal. Short fixture games are continued with a
+fixed rule so the set can include middlegames and endgames. That
+continuation is not a sample of human play.
+
+`scripts/build_move_quality_v1_cases.py` writes the questions.
+`scripts/reference_move_quality_v1.py --write` records Stockfish answers at
+depth 12 when `config/engine.json` names the pinned Stockfish 16 binary.
+A missing engine, or a binary whose SHA-256 is not that pin, skips the
+recorder and is not a test failure. Those answers are depth-limited
+evidence. They are not ground truth. A move is acceptable when it is
+within 50 centipawns of the recorded best move, measured from the side to
+move. Average centipawn loss clamps each counted miss at 1000. CI does
+not download Stockfish.
+
+`scripts/score_move_quality_v1.py --dry-run` scores a replay file. The
+committed replay is a harness check, not a model result. This checkout
+does not call a model for this set. A later live run would need its own
+freeze, a fresh price check, and John's approved spending cap.
+
 ## Offline tests
 
 `tests/fixtures/engines/fake_uci.py` is a deterministic UCI script.
