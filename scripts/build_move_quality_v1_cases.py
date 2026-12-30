@@ -123,6 +123,9 @@ def collect_positions(project: Path) -> dict[str, dict]:
                 game = chess.pgn.read_game(handle)
                 if game is None:
                     break
+                if game.errors:
+                    game_index += 1
+                    continue
                 _walk_game(found, game, relative, game_index)
                 game_index += 1
     return found

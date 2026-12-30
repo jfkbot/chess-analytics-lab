@@ -164,16 +164,18 @@ reported depth, selective depth when the engine sends it, and nodes.
 `move_quality_v1` is a separate frozen holdout of 100 positions
 ([ADR 0134](adr/0134-offline-move-quality-eval.md)). Half the questions ask
 for a best move. The other half ask whether one candidate move is
-acceptable. The positions come from the committed PGN fixtures. Short
-fixture games are continued with a fixed rule so the set can include
-middlegames and endgames. That continuation is not a sample of human play.
+acceptable. The positions come from the committed PGN fixtures. A game is skipped
+when a recorded move is illegal. Short fixture games are continued with a
+fixed rule so the set can include middlegames and endgames. That
+continuation is not a sample of human play.
 
 `scripts/build_move_quality_v1_cases.py` writes the questions.
 `scripts/reference_move_quality_v1.py --write` records Stockfish answers at
-depth 12 when `config/engine.json` names a binary. Those answers are
-depth-limited evidence. They are not ground truth. A move is acceptable
-when it is within 50 centipawns of the recorded best move, measured from
-the side to move. Average centipawn loss clamps each counted miss at 1000.
+depth 12 when `config/engine.json` names the pinned Stockfish 16 binary.
+Those answers are depth-limited evidence. They are not ground truth. A
+move is acceptable when it is within 50 centipawns of the recorded best
+move, measured from the side to move. Average centipawn loss clamps each
+counted miss at 1000.
 A missing engine skips the recorder and is not a test failure. CI does not
 download Stockfish.
 

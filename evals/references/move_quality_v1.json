@@ -1,7 +1,7 @@
 {
   "blunder_cp": 200,
   "case_set": "move_quality_v1",
-  "case_set_sha256": "520dd3a1748e2d900fd4d4da661706007aa0e154bf62269599b48493af05c974",
+  "case_set_sha256": "58112ac33ebc78001180ae862d24e8280f23fc428bf42e302b24431365982ab1",
   "cases": {
     "mq_001": {
       "acceptable_moves": [
@@ -2797,111 +2797,6 @@
     },
     "mq_030": {
       "acceptable_moves": [
-        "f5d6",
-        "f5e7",
-        "f5g3",
-        "f5g7",
-        "f5h4",
-        "f5h6"
-      ],
-      "best_move": "f5h4",
-      "moves": {
-        "e1d1": {
-          "cp_loss": 383,
-          "depth": 12,
-          "white_cp": 0,
-          "white_mate": null
-        },
-        "e1d2": {
-          "cp_loss": 383,
-          "depth": 12,
-          "white_cp": 0,
-          "white_mate": null
-        },
-        "e1e2": {
-          "cp_loss": 383,
-          "depth": 12,
-          "white_cp": 0,
-          "white_mate": null
-        },
-        "e1f1": {
-          "cp_loss": 383,
-          "depth": 12,
-          "white_cp": 0,
-          "white_mate": null
-        },
-        "e1f2": {
-          "cp_loss": 383,
-          "depth": 12,
-          "white_cp": 0,
-          "white_mate": null
-        },
-        "f5d4": {
-          "cp_loss": 383,
-          "depth": 12,
-          "white_cp": 0,
-          "white_mate": null
-        },
-        "f5d6": {
-          "cp_loss": 17,
-          "depth": 12,
-          "white_cp": 366,
-          "white_mate": null
-        },
-        "f5e3": {
-          "cp_loss": 383,
-          "depth": 12,
-          "white_cp": 0,
-          "white_mate": null
-        },
-        "f5e7": {
-          "cp_loss": 19,
-          "depth": 12,
-          "white_cp": 364,
-          "white_mate": null
-        },
-        "f5g3": {
-          "cp_loss": 17,
-          "depth": 12,
-          "white_cp": 366,
-          "white_mate": null
-        },
-        "f5g7": {
-          "cp_loss": 17,
-          "depth": 12,
-          "white_cp": 366,
-          "white_mate": null
-        },
-        "f5h4": {
-          "cp_loss": 0,
-          "depth": 12,
-          "white_cp": 383,
-          "white_mate": null
-        },
-        "f5h6": {
-          "cp_loss": 15,
-          "depth": 12,
-          "white_cp": 368,
-          "white_mate": null
-        },
-        "h2h3": {
-          "cp_loss": 384,
-          "depth": 12,
-          "white_cp": -1,
-          "white_mate": null
-        },
-        "h2h4": {
-          "cp_loss": 384,
-          "depth": 12,
-          "white_cp": -1,
-          "white_mate": null
-        }
-      },
-      "multipv": 15,
-      "side_to_move": "white"
-    },
-    "mq_031": {
-      "acceptable_moves": [
         "b2b3",
         "e5d6",
         "e5e6",
@@ -2981,7 +2876,7 @@
       "multipv": 11,
       "side_to_move": "white"
     },
-    "mq_032": {
+    "mq_031": {
       "acceptable_moves": [
         "a7a5",
         "a7a6",
@@ -3053,7 +2948,7 @@
       "multipv": 9,
       "side_to_move": "black"
     },
-    "mq_033": {
+    "mq_032": {
       "acceptable_moves": [
         "a7a5",
         "a7a6",
@@ -3126,6 +3021,94 @@
         }
       },
       "multipv": 10,
+      "side_to_move": "black"
+    },
+    "mq_033": {
+      "acceptable_moves": [
+        "e5f6"
+      ],
+      "best_move": "e5f6",
+      "moves": {
+        "a7a5": {
+          "cp_loss": 263,
+          "depth": 12,
+          "white_cp": -362,
+          "white_mate": null
+        },
+        "a7a6": {
+          "cp_loss": 353,
+          "depth": 12,
+          "white_cp": -272,
+          "white_mate": null
+        },
+        "b7b5": {
+          "cp_loss": 322,
+          "depth": 12,
+          "white_cp": -303,
+          "white_mate": null
+        },
+        "b7b6": {
+          "cp_loss": 459,
+          "depth": 12,
+          "white_cp": -166,
+          "white_mate": null
+        },
+        "b8a6": {
+          "cp_loss": 125,
+          "depth": 12,
+          "white_cp": -500,
+          "white_mate": null
+        },
+        "b8c6": {
+          "cp_loss": 90,
+          "depth": 12,
+          "white_cp": -535,
+          "white_mate": null
+        },
+        "c3c2": {
+          "cp_loss": 104,
+          "depth": 12,
+          "white_cp": -521,
+          "white_mate": null
+        },
+        "d7d5": {
+          "cp_loss": 352,
+          "depth": 12,
+          "white_cp": -273,
+          "white_mate": null
+        },
+        "d7d6": {
+          "cp_loss": 417,
+          "depth": 12,
+          "white_cp": -208,
+          "white_mate": null
+        },
+        "e5d4": {
+          "cp_loss": 353,
+          "depth": 12,
+          "white_cp": -272,
+          "white_mate": null
+        },
+        "e5d5": {
+          "cp_loss": 353,
+          "depth": 12,
+          "white_cp": -272,
+          "white_mate": null
+        },
+        "e5e4": {
+          "cp_loss": 339,
+          "depth": 12,
+          "white_cp": -286,
+          "white_mate": null
+        },
+        "e5f6": {
+          "cp_loss": 0,
+          "depth": 12,
+          "white_cp": -625,
+          "white_mate": null
+        }
+      },
+      "multipv": 13,
       "side_to_move": "black"
     },
     "mq_034": {
@@ -12246,7 +12229,7 @@
       "threads": 1
     }
   },
-  "generated_utc": "2026-12-30T20:39:43+00:00",
+  "generated_utc": "2026-12-30T21:06:30+00:00",
   "kind": "move_quality_v1 independent reference; depth-limited evidence, not ground truth",
   "repeat": {
     "scores_matched": true,

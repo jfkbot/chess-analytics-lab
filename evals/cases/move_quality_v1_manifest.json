@@ -3,9 +3,9 @@
   "built_by": "scripts/build_move_quality_v1_cases.py",
   "canonicalization": "sha256 of json.dumps(cases sorted by id, sort_keys=True) utf-8",
   "case_file": "evals/cases/move_quality_v1.json",
-  "case_file_sha256": "3b04b336157c7a679c29782841564929f10e14b18208f9baf29a8f6b23155593",
+  "case_file_sha256": "27369c4046b75e4d3196d74c86ee5b2d778fda31c6ee12911baf5220482a7eed",
   "case_set": "move_quality_v1",
-  "case_set_sha256": "520dd3a1748e2d900fd4d4da661706007aa0e154bf62269599b48493af05c974",
+  "case_set_sha256": "58112ac33ebc78001180ae862d24e8280f23fc428bf42e302b24431365982ab1",
   "cases": 100,
   "engine": {
     "available": true,
@@ -51,7 +51,7 @@
     "opening_medium": 11
   },
   "reference_file": "evals/references/move_quality_v1.json",
-  "reference_sha256": "835c432bd401b95993eb8a71160822748a3cd945a85cd53792e8c5eb23f86acc",
+  "reference_sha256": "cf4ecfee7b9ff529418b35dbe4be643555b01ebeb2a18916b3ce14db913a72ec",
   "split": "holdout",
   "strata": {
     "endgame_easy": 11,

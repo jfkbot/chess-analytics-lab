@@ -50,8 +50,11 @@ def test_frozen_cases_match_manifest_and_builder():
         row for row in pool.values() if row["source"] == "tests/fixtures/live_eval_100.pgn"
     ]
     assert len(live_eval) > 5000
+    assert len(pool) == 6969
+    assert all(row["site"] != "https://lichess.org/test0026" for row in pool.values())
     rebuilt = builder.select_cases(pool)
     assert rebuilt == cases
+    assert all(case["site"] != "https://lichess.org/test0026" for case in cases)
     strata = {(case["phase"], case["difficulty"]) for case in cases}
     assert strata == {
         ("opening", "easy"),
@@ -130,12 +133,18 @@ def test_scorer_marks_legal_top1_tolerance_blunder_and_refusal():
     assert refused["refused"] is True
     other = score_case(best, {"status": "error"}, ref_best)
     assert other["refused"] is True
-    worst_uci = max(ref_best["moves"], key=lambda uci: ref_best["moves"][uci]["cp_loss"])
-    worst = score_case(best, {"status": "answered", "move": worst_uci}, ref_best)
+    blunder_case = next(
+        case
+        for case in cases
+        if case["question_type"] == "best_move"
+        and max(row["cp_loss"] for row in reference["cases"][case["id"]]["moves"].values()) > 200
+    )
+    blunder_ref = reference["cases"][blunder_case["id"]]
+    worst_uci = max(blunder_ref["moves"], key=lambda uci: blunder_ref["moves"][uci]["cp_loss"])
+    worst = score_case(blunder_case, {"status": "answered", "move": worst_uci}, blunder_ref)
     assert worst["legal"] is True
-    if ref_best["moves"][worst_uci]["cp_loss"] > 200:
-        assert worst["blunder"] is True
-        assert worst["in_tolerance"] is False
+    assert worst["blunder"] is True
+    assert worst["in_tolerance"] is False
     mate_case = next(
         case
         for case in cases
