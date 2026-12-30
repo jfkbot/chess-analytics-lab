@@ -38,8 +38,10 @@ The 100 positions are drawn deterministically from committed fixtures,
 mainly `tests/fixtures/live_eval_100.pgn`, plus the other tracked PGN
 fixtures when they add a legal position. Those fixture games are short, so
 the builder continues each game with a fixed capture-preferring rule until
-the board is simplified or ply 80. The continuation is a pure function of
-the recorded moves. It is not a sample of human play.
+the board is simplified or ply 80. When two moves otherwise tie, the game
+site breaks the tie, so identical fixture openings can diverge. The
+continuation is a pure function of the recorded moves and the game site.
+It is not a sample of human play.
 
 Positions are unique by the first four FEN fields. The set is stratified by
 phase and by a difficulty label that does not use the engine:
@@ -110,7 +112,7 @@ The scorer reports, separately for each arm:
 | Legal-move rate | Best-move answers that name a legal move, over answered best-move cases |
 | Top-1 match | Best-move answers that equal the recorded best move |
 | In-tolerance rate | Best-move answers in the acceptable set, and candidate answers whose yes/no matches that set |
-| Average centipawn loss | Mean loss of legal best-move answers against the recorded best move |
+| Average centipawn loss | Mean loss of legal best-move answers against the recorded best move, omitting answers where either score is a mate |
 | Blunder rate | Legal best-move answers with loss greater than 200 |
 | Refusal rate | Answers marked refused, over all cases |
 | Cost per correct answer | Total recorded cost divided by the count of correct answers; replay cost is 0 |
