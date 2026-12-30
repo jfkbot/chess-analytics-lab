@@ -183,10 +183,12 @@ def _walk_game(found: dict[str, dict], game, relative: str, game_index: int) -> 
     board = game.board()
     site = game.headers.get("Site") or f"{relative}:{game_index}"
     played: list[chess.Move] = []
+    probe = board.copy()
     for move in game.mainline_moves():
-        if move not in board.legal_moves:
+        if move not in probe.legal_moves:
             return
         played.append(move)
+        probe.push(move)
     start_next = played[0] if played else None
     _consider(found, board, 0, relative, game_index, site, start_next, False)
     for ply, move in enumerate(played, start=1):

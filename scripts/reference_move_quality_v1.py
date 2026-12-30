@@ -18,6 +18,7 @@ import chess.engine
 from chess_analytics.analyst.move_quality import (
     BLUNDER_CP,
     CASE_SET,
+    PINNED_ENGINE_SHA256,
     REFERENCE_PATH,
     TOLERANCE_CP,
     case_set_digest,
@@ -50,6 +51,8 @@ def read_engine_config(project: Path) -> dict | None:
     actual = digest(binary)
     if actual != payload.get("binary_sha256"):
         return {"reason": "engine_config_hash_mismatch"}
+    if actual != PINNED_ENGINE_SHA256:
+        return {"reason": "engine_binary_differs"}
     return {"binary": binary, "binary_sha256": actual, "binary_bytes": binary.stat().st_size}
 
 

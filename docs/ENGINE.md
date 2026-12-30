@@ -172,9 +172,10 @@ middlegames and endgames. That continuation is not a sample of human play.
 `scripts/reference_move_quality_v1.py --write` records Stockfish answers at
 depth 12 when `config/engine.json` names a binary. Those answers are
 depth-limited evidence. They are not ground truth. A move is acceptable
-when it is within 50 centipawns of the recorded best move. A missing
-engine skips the recorder and is not a test failure. CI does not download
-Stockfish.
+when it is within 50 centipawns of the recorded best move, measured from
+the side to move. Average centipawn loss clamps each counted miss at 1000.
+A missing engine skips the recorder and is not a test failure. CI does not
+download Stockfish.
 
 `scripts/score_move_quality_v1.py --dry-run` scores a replay file. The
 committed replay is a harness check, not a model result. This checkout

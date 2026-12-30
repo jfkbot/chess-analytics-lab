@@ -13,14 +13,17 @@ from pathlib import Path
 
 import chess
 
+from chess_analytics.analyst.live_stats import wilson_interval
 from chess_analytics.common import digest
 
 RUBRIC_VERSION = "move-quality-1.0"
 CASE_SET = "move_quality_v1"
 TOLERANCE_CP = 50
 BLUNDER_CP = 200
+CLIP_CP = 1000
 MATE_BASE = 100_000
 MATE_STEP = 100
+PINNED_ENGINE_SHA256 = "00628bd9c9855c1b7ff93d7f8d51b413586cdc6336fe637f9a14a61531a05aca"
 CASES_PATH = "evals/cases/move_quality_v1.json"
 MANIFEST_PATH = "evals/cases/move_quality_v1_manifest.json"
 REFERENCE_PATH = "evals/references/move_quality_v1.json"
@@ -67,6 +70,10 @@ def load_reference(project: Path) -> dict | None:
     path = project / REFERENCE_PATH
     if not path.is_file():
         return None
+    manifest = json.loads((project / MANIFEST_PATH).read_text())
+    expected = manifest.get("reference_sha256")
+    if not isinstance(expected, str) or digest(path) != expected:
+        raise ValueError("move-quality reference hash changed")
     return json.loads(path.read_text())
 
 
@@ -128,26 +135,37 @@ def summarize(manifest: dict, replay: dict, scored: list[dict], has_reference: b
     best = [row for row in scored if row["question_type"] == "best_move"]
     answered_best = [row for row in best if row["answered"]]
     legal_best = [row for row in answered_best if row["legal"]]
-    losses = [row["cp_loss"] for row in legal_best if row["cp_loss"] is not None]
+    clipped = [min(row["cp_loss"], CLIP_CP) for row in legal_best if row["cp_loss"] is not None]
     correct = sum(1 for row in scored if row["correct"])
     cost = _replay_cost(replay)
+    legal_hits = len(legal_best)
+    top1_hits = sum(1 for row in best if row["top1"])
+    in_tolerance_hits = sum(1 for row in scored if row["in_tolerance"])
+    blunder_hits = sum(1 for row in legal_best if row["blunder"])
+    refusal_hits = sum(1 for row in scored if row["refused"])
     return {
         "arm": replay.get("arm"),
-        "average_centipawn_loss": None if not losses else sum(losses) / len(losses),
-        "blunder_rate": _rate(sum(1 for row in legal_best if row["blunder"]), len(legal_best)),
+        "average_centipawn_loss": None if not clipped else sum(clipped) / len(clipped),
+        "average_centipawn_loss_n": len(clipped),
+        "blunder_rate": _rate(blunder_hits, len(legal_best)),
+        "blunder_wilson": _wilson(blunder_hits, len(legal_best)),
         "case_set_sha256": manifest["case_set_sha256"],
         "cases": len(scored),
         "correct": correct,
         "cost_per_correct_answer": None if correct == 0 else cost / correct,
         "cost_usd": cost,
-        "in_tolerance_rate": _rate(sum(1 for row in scored if row["in_tolerance"]), len(scored)),
+        "in_tolerance_rate": _rate(in_tolerance_hits, len(scored)),
+        "in_tolerance_wilson": _wilson(in_tolerance_hits, len(scored)),
         "instructions_sha256": replay.get("instructions_sha256"),
         "kind": "move-quality replay score; not a live model result",
-        "legal_move_rate": _rate(len(legal_best), len(answered_best)),
+        "legal_move_rate": _rate(legal_hits, len(answered_best)),
+        "legal_move_wilson": _wilson(legal_hits, len(answered_best)),
         "reference_used": has_reference,
-        "refusal_rate": _rate(sum(1 for row in scored if row["refused"]), len(scored)),
+        "refusal_rate": _rate(refusal_hits, len(scored)),
+        "refusal_wilson": _wilson(refusal_hits, len(scored)),
         "rubric_version": RUBRIC_VERSION,
-        "top1_match_rate": _rate(sum(1 for row in best if row["top1"]), len(best)),
+        "top1_match_rate": _rate(top1_hits, len(best)),
+        "top1_wilson": _wilson(top1_hits, len(best)),
         "rows": scored,
     }
 
@@ -169,6 +187,12 @@ def _score_best_move(board, case, answer, reference, result) -> dict:
     result["blunder"] = played["cp_loss"] > BLUNDER_CP
     result["correct"] = result["in_tolerance"]
     return result
+
+
+def _wilson(successes: int, trials: int) -> dict | None:
+    if trials < 1:
+        return None
+    return wilson_interval(successes, trials)
 
 
 def _score_candidate(board, case, answer, reference, result) -> dict:
