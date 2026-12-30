@@ -33,6 +33,9 @@ class NavigationParser(HTMLParser):
         self.in_header = False
         self.nav_depth = 0
         self.landmarks = []
+        self.in_more = False
+        self.disclosures = []
+        self.summaries = []
         self.links = []
         self.names = []
 
@@ -42,15 +45,23 @@ class NavigationParser(HTMLParser):
             self.in_header = True
         if self.in_header and tag == "nav":
             self.nav_depth += 1
-            self.landmarks.append((attributes.get("aria-label"), len(self.links)))
+            self.landmarks.append(attributes.get("aria-label"))
+        if self.nav_depth and tag == "details":
+            self.in_more = True
+            self.disclosures.append(attributes)
+        if self.nav_depth and tag == "summary":
+            assert self.in_more
+            self.summaries.append(attributes)
         if self.nav_depth and tag == "a":
-            self.links.append(attributes)
+            self.links.append((self.in_more, attributes))
 
     def handle_data(self, data):
         if self.nav_depth and data.strip():
             self.names.append(data.strip())
 
     def handle_endtag(self, tag):
+        if tag == "details" and self.nav_depth:
+            self.in_more = False
         if tag == "nav" and self.nav_depth:
             self.nav_depth -= 1
         if tag == "header" and self.in_header:
@@ -68,32 +79,23 @@ def _media_block(css: str, header: str) -> str:
     return css[match.end() : index - 1]
 
 
-def test_header_uses_desktop_rows_tablet_grids_and_swipeable_phone_rows():
+def test_header_fits_desktop_and_keeps_menu_inside_phone_viewport():
     css = (ROOT / "site/assets/site.css").read_text()
     script = (ROOT / "site/assets/site.js").read_text()
     assert "matchMedia" not in script
-    assert "position: sticky" in css and ".topbar nav {\n  display: flex;" in css
-    wide = _media_block(css, r"@media\s*\(\s*max-width:\s*960px\s*\)\s*\{")
+    assert "position: sticky" in css and ".nav-list {\n  display: flex;" in css
+    compact = _media_block(css, r"@media\s*\(\s*max-width:\s*960px\s*\)\s*\{")
     phone = _media_block(css, r"@media\s*\(\s*max-width:\s*600px\s*\)\s*\{")
-    tablet = _media_block(
-        css, r"@media\s*\(\s*min-width:\s*601px\s*\)\s*and\s*\(\s*max-width:\s*960px\s*\)\s*\{"
-    )
-    assert "position: static" in wide and "overflow-x: clip" in wide
-    assert "display: none" not in wide
-    assert ".topbar nav" in phone and "mask-image: linear-gradient" in phone
-    assert "a:focus-visible" in phone and "outline-offset: -3px" in phone
-    assert "overflow-x: auto" in phone
-    assert "scroll-snap-type: x proximity" in phone
-    assert "min-height: 44px" in phone
-    assert "scrollbar-width: none" in phone
-    assert "flex-wrap: nowrap" in phone
-    assert "display: grid" in tablet and "border: 1px solid var(--line)" in tablet
-    assert re.search(r"\.nav-primary\s*{[^}]*repeat\(5, minmax\(0, 1fr\)\)", tablet)
-    assert re.search(r"\.nav-lab nav\s*{[^}]*repeat\(5, minmax\(0, 1fr\)\)", tablet)
-    assert ".cards.preview-cards" in css
-    assert "grid-template-columns: minmax(0, 1fr);" in css
-    assert "Analyze games" in (ROOT / "scripts/build_docs_site.py").read_text()
-    assert "Analyze my games" not in (ROOT / "scripts/build_docs_site.py").read_text()
+    assert "position: static" in compact
+    assert re.search(r"\.nav-list\s*{[^}]*repeat\(3, minmax\(0, 1fr\)\)", phone)
+    menu = css.split(".nav-more-links {\n  position: absolute;", 1)[1].split("}", 1)[0]
+    assert "right: 0;" in menu and "width: min(17rem, calc(100vw - 32px));" in menu
+    assert "max-height:" in menu and "overflow-y: auto;" in menu
+    header = css.split(".topbar {", 1)[1].split("\nmain {", 1)[0]
+    assert "overflow-x:" not in header
+    assert "min-height: 44px;" in header
+    assert ".nav-more summary:focus-visible" in header
+    assert ".nav-primary [aria-current]" in header
 
 
 def _scorecard_media(css: str) -> list[tuple[int, str, int]]:
@@ -292,23 +294,25 @@ def test_site_publishes_guides(built_site):
     assert "dbt docs generate" in placeholder
     assert site.PRIMARY_NAV == (
         ("Home", "index.html"),
-        ("Data pipeline", "architecture.html"),
-        ("Transpositions", "transpositions.html"),
-        ("Analyze games", "import-games.html"),
-        ("AI analyst", "comparison.html"),
-    )
-    assert site.LAB_NAV == (
         ("Dashboard", "dashboard.html"),
-        ("Metrics & data", "metrics.html"),
         ("Architecture", "architecture.html"),
-        ("Run the demo", "demo.html"),
-        ("AI comparison", "comparison.html"),
-        ("Opening learning", "opening-learning.html"),
-        ("Live eval", "live-eval.html"),
-        ("Trace explorer", "trace-explorer.html"),
-        ("Retrieval", "retrieval.html"),
+        ("AI analysis", "comparison.html"),
         ("Portfolio", "portfolio.html"),
     )
+    assert site.MORE_NAV == (
+        ("Analyze games", "import-games.html"),
+        ("Transpositions", "transpositions.html"),
+        ("Opening learning", "opening-learning.html"),
+        ("Metrics & data", "metrics.html"),
+        ("Run the demo", "demo.html"),
+        ("Live model evaluation", "live-eval.html"),
+        ("Trace Explorer", "trace-explorer.html"),
+        ("Retrieval benchmark", "retrieval.html"),
+    )
+    primary = [path for _, path in site.PRIMARY_NAV]
+    more = [path for _, path in site.MORE_NAV]
+    labels = [label for label, _ in site.PRIMARY_NAV] + ["More"]
+    labels += [label for label, _ in site.MORE_NAV]
     descriptions = set()
     for name in result["pages"]:
         parser = site.SiteLinks()
@@ -316,15 +320,21 @@ def test_site_publishes_guides(built_site):
         parser.feed(text)
         navigation = NavigationParser()
         navigation.feed(text)
-        destinations = [link["href"] for link in navigation.links]
-        expected = [path for _, path in site.PRIMARY_NAV + site.LAB_NAV]
-        assert navigation.landmarks == [("Primary", 0), ("Lab", len(site.PRIMARY_NAV))]
-        assert navigation.names == [label for label, _ in site.PRIMARY_NAV + site.LAB_NAV]
-        assert destinations == expected
+        assert navigation.landmarks == ["Primary"]
+        assert navigation.names == labels
+        assert navigation.disclosures == [{"class": "nav-more"}]
+        assert navigation.summaries == ([{"aria-current": "true"}] if name in more else [{}])
+        assert [link["href"] for grouped, link in navigation.links if not grouped] == primary
+        assert [link["href"] for grouped, link in navigation.links if grouped] == more
+        destinations = [link["href"] for _, link in navigation.links]
+        assert len(destinations) == len(set(destinations))
         assert set(destinations) == set(result["pages"])
-        current = [link["href"] for link in navigation.links if link.get("aria-current") == "page"]
-        assert current == [href for href in destinations if href == name]
-        assert "nav-toggle" not in text and "js-class.js" not in text and "nav-group" not in text
+        current = [link for _, link in navigation.links if "aria-current" in link]
+        assert current == [{"href": name, "aria-current": "page"}]
+        header = text.split('<header class="topbar"', 1)[1].split("</header>", 1)[0]
+        assert '<span class="brand">Chess Analytics Lab</span>' in header
+        assert "Learning lab" not in header
+        assert "nav-toggle" not in header and "js-class.js" not in text
         if name == "import-games.html":
             assert "script-src 'self'" in text
             assert "unsafe-inline" not in text
@@ -429,7 +439,10 @@ def test_site_publishes_guides(built_site):
     for forbidden in ("```mermaid", "language-mermaid", "mermaid.initialize", "cdn.jsdelivr"):
         assert forbidden not in portfolio
     assert 'class="cards preview-cards"' in index
-    assert "Drop in a PGN" in index
+    assert "Drop in a PGN file" in index
+    assert f'href="{site.REPO_URL}docs/M7-DECEMBER.md">December evaluation checkpoint</a>' in index
+    assert "50/50 in each of three live runs" in index and "150/150 audits" in index
+    assert "<code>gpt-6-luna</code>" in index and "TypeSafe's Jev classifier" in index
     report = (output / "live-eval.html").read_text()
     assert 'class="page-live-eval"' in report
     assert 'href="live-eval.html" aria-current="page"' in report
@@ -668,11 +681,12 @@ def test_homepage_preview_reads_checked_reports():
         for item in checkpoint["runs"]
         if item["report"] == "decisions-historical-test.json" and item["split"] == "test"
     )
-    assert f"{corpus['counts']['training_games']:,}" in html
-    assert f"{elite['transposing_positions']:,}" in html
+    assert f'<span class="preview-stat">{corpus["counts"]["training_games"]:,}</span>' in html
+    assert f'<span class="preview-stat">{elite["transposing_positions"]:,}</span>' in html
     assert f"{elite['denominator_games']:,}" in html
-    assert f"{run['correct']}/{run['cases']}" in html
-    assert "This is route choice, not a correct chess answer." in html
+    assert f'<span class="preview-stat">{run["correct"]}/{run["cases"]}</span>' in html
+    assert "OpenAI Decisions classifier" in html
+    assert "A separate test checks the final answers." in html
     assert "Drop in a PGN" in html
     assert "Analyze games" in html
     analyze = html.split('href="import-games.html"', 1)[1]
@@ -849,7 +863,7 @@ def test_import_page_has_bounded_checked_reference_and_local_runtime(built_site)
 def test_trace_explorer_publishes_fixture_traces(built_site):
     output, manifest = built_site
     page = (output / "trace-explorer.html").read_text()
-    assert '<a href="trace-explorer.html" aria-current="page">Trace explorer</a>' in page
+    assert '<a href="trace-explorer.html" aria-current="page">Trace Explorer</a>' in page
     assert "trace-explorer.html" in (output / "sitemap.xml").read_text()
     paths = sorted((ROOT / "tests/fixtures/traces").glob("*.jsonl"))
     assert len(paths) == 2
@@ -896,7 +910,7 @@ def _retrieval_table_rows(page: str, table_id: str) -> list[tuple[str, ...]]:
 def test_retrieval_publishes_frozen_benchmark(built_site):
     output, manifest = built_site
     page = (output / "retrieval.html").read_text()
-    assert '<a href="retrieval.html" aria-current="page">Retrieval</a>' in page
+    assert '<a href="retrieval.html" aria-current="page">Retrieval benchmark</a>' in page
     assert f"<loc>{site.SITE_URL}retrieval.html</loc>" in (output / "sitemap.xml").read_text()
     assert f'href="{site.REPO_URL}docs/adr/0131-duckdb-hybrid-retrieval-evals.md"' in page
     assert "latency" not in page.lower()

@@ -100,22 +100,20 @@ ASSETS = {
 }
 PRIMARY_NAV = (
     ("Home", "index.html"),
-    ("Data pipeline", "architecture.html"),
-    ("Transpositions", "transpositions.html"),
-    ("Analyze games", "import-games.html"),
-    ("AI analyst", "comparison.html"),
-)
-LAB_NAV = (
     ("Dashboard", "dashboard.html"),
-    ("Metrics & data", "metrics.html"),
     ("Architecture", "architecture.html"),
-    ("Run the demo", "demo.html"),
-    ("AI comparison", "comparison.html"),
-    ("Opening learning", "opening-learning.html"),
-    ("Live eval", "live-eval.html"),
-    ("Trace explorer", "trace-explorer.html"),
-    ("Retrieval", "retrieval.html"),
+    ("AI analysis", "comparison.html"),
     ("Portfolio", "portfolio.html"),
+)
+MORE_NAV = (
+    ("Analyze games", "import-games.html"),
+    ("Transpositions", "transpositions.html"),
+    ("Opening learning", "opening-learning.html"),
+    ("Metrics & data", "metrics.html"),
+    ("Run the demo", "demo.html"),
+    ("Live model evaluation", "live-eval.html"),
+    ("Trace Explorer", "trace-explorer.html"),
+    ("Retrieval benchmark", "retrieval.html"),
 )
 
 
@@ -440,7 +438,8 @@ def shell(title, active, intro, body, commit):
         active=active,
         commit=commit,
         primary_nav=PRIMARY_NAV,
-        lab_nav=LAB_NAV,
+        more_nav=MORE_NAV,
+        more_current=any(path == active for _, path in MORE_NAV),
         body=body,
         site_url=SITE_URL,
         repo_url=REPO_URL,
@@ -1134,7 +1133,7 @@ def elite_compression_sparkline(series):
         raise ValueError("Elite compression plies differ from the published 6–20 series")
     if any(not isinstance(value, (int, float)) or not 0 <= value <= 0.5 for value in values):
         raise ValueError("Elite endpoint compression is outside the 0–0.50 axis")
-    left, right, baseline, top = 8, 232, 46, 6
+    left, right, baseline, top = 8, 232, 88, 8
     step = (right - left) / (len(values) - 1)
     coords = []
     for index, value in enumerate(values):
@@ -1145,7 +1144,9 @@ def elite_compression_sparkline(series):
     points = " ".join(f"{x:.2f},{y:.2f}" for x, y in coords)
     polygon = f"{points} {coords[-1][0]:.2f},{baseline:.2f} {coords[0][0]:.2f},{baseline:.2f}"
     label = (
-        f"Elite endpoint compression from ply {plies[0]} to ply {plies[-1]}. "
+        f"How much move orders converge in Elite games, from ply {plies[0]} to {plies[-1]}. "
+        "At each ply (one side's move), the score is one minus the ratio of distinct "
+        "positions to distinct move orders without repetitions. "
         f"The series is {', '.join(f'{value:.3f}' for value in values)}. "
         "The vertical axis runs from 0 to 0.50."
     )
@@ -1161,7 +1162,7 @@ def elite_compression_sparkline(series):
 
 
 def historical_route_score(repo):
-    """Return Decisions correct routes on the retained historical test split."""
+    """Return the Decisions classifier's score on the historical test questions."""
     checkpoint = json.loads((repo / "reports/decisions-checkpoint.json").read_text())
     runs = [
         item
@@ -1411,35 +1412,34 @@ def build(repo, output):
                 "page": "comparison.html",
                 "title": "Read the measured results",
                 "desc": (
-                    "Rules, Jev and Decisions on shared questions; explore routing "
-                    "errors and thresholds."
+                    "Compare how rules and AI classifiers handled the same questions. "
+                    "Explore their errors and confidence thresholds."
                 ),
-                "extra": "Actual classification runs + explicitly labeled replay",
+                "extra": "Recorded model runs and offline replay",
             },
             {
                 "page": "architecture.html",
                 "title": "Follow the pipeline",
-                "desc": (
-                    "Inspect how source bytes become checked metrics and evidence-bound answers."
-                ),
+                "desc": "See how game records become checked statistics and AI answers.",
                 "extra": "Six stages with code links",
             },
             {
                 "page": "metrics.html",
                 "title": "Understand the definitions",
                 "desc": (
-                    "Search versioned contracts and schemas; explore eligible versus "
-                    "evaluable denominators."
+                    "Look up data definitions and see which games qualify and which have "
+                    "enough data to count."
                 ),
-                "extra": "Explicit missingness and coverage",
+                "extra": "Coverage and missing data",
             },
             {
                 "page": "transpositions.html",
                 "title": "Explore positions across move orders",
                 "desc": (
-                    "Compare recurring boards, route balance and coverage across public cohorts."
+                    "See how often the same positions recur and which move orders reach them "
+                    "in different sets of public games."
                 ),
-                "extra": "Measured rankings, charts and fianchetto lenses",
+                "extra": "Position rankings, charts and fianchetto filters",
             },
             {
                 "page": "opening-learning.html",
@@ -1489,8 +1489,8 @@ def build(repo, output):
         "index.html": (
             "Chess Analytics Lab",
             (
-                "A reproducible chess data pipeline, explicit analytical metrics, "
-                "and an AI analyst evaluated against checked evidence."
+                "Explore chess openings and clock pressure in selected public games. See how "
+                "the data is built and how the AI analyst's answers are checked."
             ),
             homepage_preview(repo, positions)
             + render("index_links.html.j2")
