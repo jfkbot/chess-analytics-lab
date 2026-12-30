@@ -1,5 +1,15 @@
 # Decisions
 
+## Key design decisions
+
+- [0006 · dbt and mart recovery](adr/0006-m2-dbt-and-mart-recovery.md) explains why dbt runs on a copy and publishes only after validation, with failed attempts retained for diagnosis.
+- [0085 · Shared metric definitions](adr/0085-governed-semantic-layer-metricflow.md) ties MetricFlow queries to a matching, validated mart and keeps a reviewed SQL fallback.
+- [0086 · dbt contracts and CI](adr/0086-dbt-engineering-depth.md) adds schema contracts, eligibility tests, lineage, and checks for changed models and their dependents.
+- [0120 · Static dashboard](adr/0120-replace-hosted-streamlit-with-static-dashboard.md) publishes interactive charts from a versioned Parquet cube and tracks the cube and extract provenance separately.
+- [0122 · CI reliability](adr/0122-ci-hardening-and-dbt-test-distribution.md) records job timeouts, uncancelled main runs, and a test-distribution trial whose 5-second median gain missed the 10-second threshold.
+- [0130 · Coach and trace explorer](adr/0130-coach-agent-and-trace-explorer.md) adds bounded tool use, tests for multi-turn behavior, and traces that show the evidence behind each answer.
+- [0133 · Lichess Parquet ingestion](adr/0133-lichess-parquet-source.md) pins the upstream dataset and defines bounded monthly loads into separate metadata snapshots.
+
 Each accepted choice is a short record in [docs/adr/](adr/). Add the next number
 when a choice should outlive the chat that made it. [Status](STATUS.md) is a
 short summary of the current checkout, not a log of new decisions.

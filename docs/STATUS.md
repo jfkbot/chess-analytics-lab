@@ -1,77 +1,97 @@
-# Status — 2026-12-20
+# Status — 2026-12-30
 
-**M0–M7 are accepted locally. M8 routing, end-to-end Jev comparisons, and the optional
-Decisions classifier are measured, with no production promotion. Portfolio hardening is
-verified locally and in a fresh export. ADR 0130 coach work is merged; no live coach
-receipt is recorded. Original project code is GPL-3.0-or-later.**
-Decisions: [DECISIONS.md](DECISIONS.md). Counts and retained failures: [evidence index](EVIDENCE_INDEX.md).
-Measurement logs live in the linked ADRs, `reports/`, and Git history. Refreshed 2026-12-20.
+**Main `094d7f5` includes offline retrieval, analyst routing replay, and bounded
+monthly Lichess Parquet loads. GitHub Pages publishes the dashboard and
+evaluation reports. Project code is GPL-3.0-or-later.**
+[Decisions](DECISIONS.md) · [Measured evidence and retained failures](EVIDENCE_INDEX.md)
 
 ## Checkout structure
 
-Packages `marts`, `corpus`, `dashboard`, and `analyst` live under `src/chess_analytics/`.
+`marts`, `corpus`, `dashboard`, and `analyst` live under `src/chess_analytics/`.
 Plan recovery, pricing, and frozen preflight sit beside the Responses adapter.
-`provider` and `experiment` still re-export imported functions. Month and holdout
-builders are one `chesslab m7 --campaign` command. Historical preflight JSON still
-names the old scripts.
+`chesslab m7 --campaign` replaced the month and holdout builders named in
+historical preflight JSON.
 
-Coach loop, six-tool backends, `coach_v2` cases, and JSONL traces sit beside the analyst.
-Trace Explorer reads committed traces or synthetic fixtures.
+Required CI checks are `offline` and `portfolio`. The `offline-core` split and
+13 dbt-marked tests follow ADRs 0100, 0112, and 0113.
+[ADR 0122](adr/0122-ci-hardening-and-dbt-test-distribution.md) records timeouts,
+uncancelled main runs, and the rejected dbt scheduling trial (60s median vs 65s baseline).
 
-Required checks stay `offline` and `portfolio`. CI selection, `offline-core` split,
-13 dbt-marked tests, timeouts, and uncancelled `main` runs are ADRs 0100, 0112, 0113,
-and 0122.
+The [Pages dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html)
+replaced the deleted Community Cloud app. Local six-view Streamlit remains.
+The 2026-11-23 previews at 1280px and 390px are from `7f25296`.
+[Acceptance and rollback](SITE.md#dashboard-acceptance-before-pr-3) ·
+[ADR 0120](adr/0120-replace-hosted-streamlit-with-static-dashboard.md) ·
+[Scoped hashes](adr/0121-scoped-implementation-hash.md)
 
-The site is https://jfkbot.github.io/chess-analytics-lab/. John deleted the Community
-Cloud app. Local six-view Streamlit remains. The 2026-11-23 preview review at 1280px
-and 390px is commit `7f25296`. Acceptance and rollback: [ADR 0120](adr/0120-replace-hosted-streamlit-with-static-dashboard.md), [site record](SITE.md#dashboard-acceptance-before-pr-3).
-Scoped hashes: [ADR 0121](adr/0121-scoped-implementation-hash.md). Opening rankings stay off the tip ([ADR 0074](adr/0074-offline-checks-and-hidden-controls.md)). Dagster and
-Prefect adapters are retired ([ADR 0119](adr/0119-deduplicate-workflows-and-prune-stale-extras.md)).
+The full opening rankings are materialized separately from the
+[checked publication record](../reports/opening-positions-checkpoint.json).
 
 ## Phase tracker
 
-| Phase | State | Record |
-|---|---|---|
-| M0 bootstrap | Done | Offline environment and fixtures |
-| M1 vertical slice | Done | Bounded foundation ingestion and reference metric |
-| M2 reliable platform | Done | dbt, recovery, and operational checks |
-| M3 analytical corpus and metrics | Done | Bounded prefix, coverage, and independent checks |
-| M4 analytics product | Done | Local six-view dashboard and two memos |
-| M5 analyst/eval harness | Done | Checked tools and 50-case replay; no model result |
-| M6 measured release | Done | [Release checkpoint](M6-RELEASE.md). Failed attempts retained |
-| M7 depth | Done | [December checkpoint](M7-DECEMBER.md). Earlier failures retained |
-| M8 Jev | Measured; no production promotion | [Route](../reports/M8-routing-checkpoint.json), [end-to-end](../reports/M8-e2e-checkpoint.json), [lab](JEV_END_TO_END.md) |
-| M8 Decisions extension | Measured optional classifier; no production promotion | [Checkpoint](../reports/decisions-checkpoint.json), [runbook](DECISIONS_ROUTING_RUNBOOK.md) |
-| Portfolio readiness | Verified locally; repository public | [Evidence](EVIDENCE_INDEX.md), [review](FINAL_RELEASE_REVIEW.md), [handoff](PORTFOLIO_HANDOFF.md) |
-| Documentation website | Published | [Runbook](SITE.md), [checkpoint](../reports/docs-site-checkpoint.json) |
-| Static Pages dashboard | Published | [dashboard.html](https://jfkbot.github.io/chess-analytics-lab/dashboard.html), [ADR 0120](adr/0120-replace-hosted-streamlit-with-static-dashboard.md) |
-| Semantic layer & ML | First slices merged | [ADR 0115](adr/0115-metrics-layer.md), [ADR 0116](adr/0116-mistake-classifier.md) |
-| Coach agent | Merged; `coach_v2`; no live receipt | [ADR 0130](adr/0130-coach-agent-and-trace-explorer.md) |
-| Trace Explorer | Published | [trace-explorer.html](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) |
-| Personalized recommender | Backlog | Outside first-release scope |
+- **Pipeline and analytics.** M0–M7 are accepted locally, from bootstrap through
+  dbt recovery, the analytical corpus, dashboard, and analyst evaluation. The
+  publication checks ran locally and from a [fresh export](FINAL_RELEASE_REVIEW.md).
+  Dagster and Prefect are [retired](adr/0119-deduplicate-workflows-and-prune-stale-extras.md).
+  The [semantic layer](adr/0115-metrics-layer.md) and
+  [mistake classifier](adr/0116-mistake-classifier.md) have first slices merged.
+- **Analyst and coach.** Synthetic fixtures and deterministic plan replay check the
+  harness. The [M6 release](M6-RELEASE.md) and [December analyst checkpoint](M7-DECEMBER.md)
+  retain failed live attempts. December scored 50/50 per repetition across three
+  live runs on its frozen holdout, with 150/150 evidence and access audits.
+  The earlier sandbox attempt stopped before scoring and remains in the
+  cumulative cost ledger. The [coach loop](adr/0130-coach-agent-and-trace-explorer.md)
+  and [Trace Explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html)
+  are available with synthetic traces. No live coach run is recorded.
+- **Retrieval.** [ADR 0131](adr/0131-duckdb-hybrid-retrieval-evals.md) uses built-in DuckDB
+  SQL for BM25, hashed vectors, and rank fusion. The [published benchmark](https://jfkbot.github.io/chess-analytics-lab/retrieval.html)
+  uses [50 frozen queries](../evals/retrieval/qrels_v1.json), 30 development and 20 test.
+  At `094d7f5`, BM25 led hybrid on test Recall@10 (0.983 vs 0.933) and NDCG@10
+  (0.831 vs 0.764). The offline ablation check passed.
+- **Routing.** The [route](../reports/M8-routing-checkpoint.json), [paired answer](../reports/M8-e2e-paired-rescore.json),
+  and [optional classifier](../reports/decisions-checkpoint.json) experiments remain
+  outside production. Both arms of the paired live study missed `e2e_v01` and scored
+  31/32 after offline rescoring. Direct hosted routing cost less in that run.
+  The [cascade comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html)
+  combines synthetic local plans with retained hosted outcomes. At threshold 0,
+  replay scores 30/32 and escalates 10/32. [ADR 0132](adr/0132-local-frontier-cascading-router.md)
+  also defines the optional local Ollama runner.
+- **Monthly Parquet.** [ADR 0133](adr/0133-lichess-parquet-source.md) pins
+  `Lichess/standard-chess-games`. The [loader](../src/chess_analytics/hf_parquet/)
+  supports local shards and opt-in anonymous HTTPS with a configurable download
+  cap and a 5 GB default disk budget. Immutable game and player-game extracts
+  record shard hashes, counts, and month completeness. They skip movetext and
+  legal-move replay and stay separate from dbt. The December 29 spike matched
+  121,332 January 2013 game IDs with zero mismatches on compared PGN fields.
+  September validation includes an
+  [ordered 2,000-row metadata fixture](../tests/fixtures/hf_parquet/provenance.json).
 
 ## Current dataset versions
 
-- Tiny demo: snapshot `f2541bd7776d980764465e4b`, source SHA-256 `130df65e85d18e78bbafd89daf6696c2596e03abf939adf47f2dcbdc4d33e75b`, draw rate 0.2. Snapshot ids include the implementation hash.
-- Foundation source `lichess_db_standard_rated_2013-01.pgn.zst`, SHA-256 `aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635`, snapshot `b57f51ff70cc3c1637e641c7` in ignored `data/published/`. Dates, 218 missing ratings, and byte counts: [reports/foundation-manifest.json](../reports/foundation-manifest.json).
-- Earlier tiny snapshot `0fdc4ce15185898c10b4f155`. M2 marts: foundation `3b34836ba025a78a54e96c46`, tiny `52810ff8c95a2c7f9b0acacd`, in M2 regression receipts under `reports/`.
-- M3 source snapshot `6cf51473f8da6ae6b12ea5c2`. Analytical snapshot `84a38a404815ed2729917d76` is also the M4 figure and M5 case id. M3 rows stay ignored locally; manifests, contracts, references, and cases are tracked. M5 case-set SHA-256: [the manifest](../evals/cases/m5_manifest.json).
-- M1 metric/table contract version 1.0.0. Original M1 implementation commit `a617582b7df05193485d07721c6f21cccda72df0`.
+- Tiny fixture `f2541bd7776d980764465e4b`, draw rate 0.2, source SHA-256
+  `130df65e85d18e78bbafd89daf6696c2596e03abf939adf47f2dcbdc4d33e75b`. Prior tiny snapshot
+  `0fdc4ce15185898c10b4f155` and M2 marts `3b34836ba025a78a54e96c46` (foundation)
+  and `52810ff8c95a2c7f9b0acacd` (tiny) remain in historical reports.
+- January 2013 full foundation `b57f51ff70cc3c1637e641c7`. Source hash, bytes,
+  dates, and 218 missing ratings are in the [manifest](../reports/foundation-manifest.json).
+  The M1 contract version is 1.0.0, from commit `a617582b7df05193485d07721c6f21cccda72df0`.
+- August prefix source `6cf51473f8da6ae6b12ea5c2`; analytical snapshot
+  `84a38a404815ed2729917d76` underlies the M4 figures and
+  [M5 cases](../evals/cases/m5_manifest.json). Full payloads stay local.
 
 ## Limits
 
-Live model calls stay disabled until personal configuration and an explicit spending cap
-exist for that run. The manual workflow reads `CHESSLAB_OPENAI_API_KEY` or
-`CHESSLAB_XAI_API_KEY` from `live-eval`, and only the selected provider's secret.
-Doppler holds those names ([ADR 0114](adr/0114-doppler-secrets-source-of-truth.md)). This repository contains neither key. The live-eval
-id stays `gpt-6-sol` ([ADR 0091](adr/0091-manual-live-eval-workflow.md)).
+[Live calls](adr/0089-llm-quality-evaluation.md) require personal configuration,
+recorded personal-account acknowledgement, and an explicit run cap. The manual
+`live-eval` environment reads only the selected provider's key.
+[Doppler setup](adr/0114-doppler-secrets-source-of-truth.md) ·
+[Live analyst model ID](adr/0091-manual-live-eval-workflow.md)
 
-M1 and M2 cover fixed complete Lichess exports and one local writer. The 2013 archive is
-ingestion evidence. Later months are ordered archive prefixes. Opening labels are
-provider tags. Clock and evaluation coverage is sparse; the >=200-centipawn proxy is
-exploratory. M4 intervals resample focal players inside the observed prefix. Free-form
-SQL stays disabled. Inspected holdouts stay retired for untouched model claims.
-Stockfish enrichment, OpenRouter, restricted SQL, and the recommender stay follow-ups.
-This checkout authorizes no new live study.
+PGN publication uses one local writer. Recent ordered prefixes cover first-day
+windows. Opening labels come from the source. Sparse clock and evaluation
+annotations limit the exploratory 200-centipawn proxy. M4 intervals resample focal
+players within the observed prefix. Free-form SQL stays disabled and inspected
+holdouts remain retired. Stockfish enrichment, OpenRouter, restricted SQL, and
+the personalized recommender remain follow-ups.
 
 Do not append measurement logs here.

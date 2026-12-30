@@ -1,10 +1,38 @@
 # Chess Analytics Lab
 
-Chess Analytics Lab is a reproducible Lichess data platform built with DuckDB,
-dbt, and MetricFlow. CI builds a static BI dashboard for GitHub Pages, and an
-evidence-bound AI analyst and bounded multi-turn coach agent use checked tools
-to answer questions about the data. The local pipeline and static site have
-**$0 in recurring infrastructure costs**.
+Chess Analytics Lab is a reproducible Lichess data platform. It validates game
+records, publishes immutable DuckDB and Parquet snapshots, and defines analytical
+metrics in dbt and MetricFlow. Its [opening-study index](reports/opening-corpus.json)
+contains **1,042,346 completed games** of at least 20 plies, with both players
+rated 1000 or higher and marked bots excluded. It combines 240,086 games from
+the curated November 2025 Elite month and 802,260 from nine ordered first-day
+archive prefixes from December 2025 through August 2026.
+[Data sources and coverage](docs/DATA_SOURCES.md#opening-training-corpus--october-9-2026)
+
+- **Opening transpositions.** In the Elite cohort, 50,653 distinct move orders
+  without repeated positions led to 27,264 distinct positions after Black's
+  fourth move. [Transposition analysis](docs/TRANSPOSITIONS.md) ·
+  [Measured counts](reports/opening-positions-dashboard.json)
+- **Clock pressure.** In a sample of zero-increment games from August 1, 2026,
+  source evaluations showed a deterioration of at least 200 centipawns on 19.3%
+  of evaluable moves that began with under 10 seconds. With only 5.7% evaluation
+  coverage in that band, the result is exploratory. [Clock analysis](docs/M4-CLOCK.md)
+- **Analyst evaluation.** The analyst scored 50/50 in each of three live runs
+  on the same frozen holdout drawn from the December 1, 2025 archive prefix.
+  All 150 evidence and access audits passed. The three runs cost about $0.18
+  in metered API usage. [December checkpoint](docs/M7-DECEMBER.md)
+
+[Open the live site](https://jfkbot.github.io/chess-analytics-lab/)
+
+![Published chess dashboard with date, time-control and rating filters above game, result and clock summary cards](docs/images/dashboard.png)
+
+*The GitHub Pages dashboard shows published rated-public game aggregates and a separate clock sample.*
+
+## Start here
+
+1. [Build a dbt mart locally](docs/M2.md#build-and-inspect) and inspect the validation and publication steps.
+2. [Read the recovery tests](tests/test_m2.py) to see how failed builds preserve the current mart and how backfills and rollback are checked.
+3. [Read the key design decisions](docs/DECISIONS.md#key-design-decisions) behind snapshots, metrics, testing, and deployment.
 
 ## Live Demo & Surfaces
 
@@ -12,9 +40,9 @@ to answer questions about the data. The local pipeline and static site have
 | --- | --- |
 | [Portfolio](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) | Project overview, architecture, and build timeline |
 | [Dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) | Filter game results, drill into opening lines and positions, and inspect clock samples |
-| [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Published analyst scorecards and per-case results from recorded live runs |
+| [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Recorded model runs on a separate 48-case suite built on synthetic games |
 | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Step-by-step coach tool calls and timings from synthetic traces |
-| [Comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html) | Question-level routing results and costs for rules, Jev, and OpenAI Decisions |
+| [Comparison](https://jfkbot.github.io/chess-analytics-lab/comparison.html) | Recorded routing comparisons and an offline replay of local-to-hosted routing |
 
 ## Architecture
 
@@ -45,18 +73,15 @@ flowchart LR
   quarantines invalid records, and publishes immutable DuckDB and Parquet snapshots.
 - **Analytics and BI.** dbt marts and a MetricFlow semantic layer define metrics.
   The static Pages dashboard serves browser filters and opening drill-downs from
-  a committed data cube and extract.
-- **AI analyst.** Answers cite evidence IDs from checked, read-only tools. The
-  analyst scored **50/50 in each of three live runs** on the same frozen 50-case
-  December holdout. All **150/150 evidence and access audits** passed. The three
-  runs cost about **$0.18 total** in metered API usage.
-- **Coach agent.** A bounded multi-turn loop uses six checked tools. Frozen
-  `coach_v2` cases test tool-call sequences and boundary behavior.
+  a committed data cube. The local pipeline and static site have $0 in
+  recurring infrastructure costs.
+- **AI analyst.** Answers cite evidence IDs from checked, read-only tools.
+- **Coach agent.** A bounded multi-turn loop uses six checked tools. A fixed
+  test suite checks tool-call sequences and when the coach should decline.
   [ADR 0130](docs/adr/0130-coach-agent-and-trace-explorer.md)
 
-The analyst score applies only to the fixed holdout, and the archive prefixes for
-the clock analysis and analyst holdout each cover one day. The lab analyzes
-recorded games and positions for post-game study. [Evaluation methodology](docs/EVALUATION.md) ·
+The lab analyzes recorded games and positions for post-game study.
+[Evaluation methodology](docs/EVALUATION.md) ·
 [Data sources and coverage](docs/DATA_SOURCES.md) · [Metric definitions](docs/METRICS.md)
 
 ## Five-minute offline demo
@@ -76,8 +101,10 @@ CHESSLAB_PROJECT="$PWD/work/portfolio-demo/project" \
 ```
 
 Setup may download dependencies. The demo uses synthetic games to run the
-pipeline, open a local Streamlit dashboard, and replay recorded analyst plans
-without API keys or real-data downloads. [Demo walkthrough](docs/DEMO.md)
+pipeline, open a local Streamlit dashboard, and replay prewritten analyst plans
+without API keys or real-data downloads. `chesslab demo --scope all` skips the
+optional dbt transform. The [demo walkthrough](docs/DEMO.md) explains how to
+run dbt separately.
 
 ## Explore the Repo
 
@@ -88,7 +115,7 @@ without API keys or real-data downloads. [Demo walkthrough](docs/DEMO.md)
 | Dashboard and deployment | [Pages dashboard guide](docs/HOSTED_DASHBOARD.md) · [Site runbook](docs/SITE.md) |
 | Analysis examples | [Opening memo](docs/M4-OPENINGS.md) · [Clock memo](docs/M4-CLOCK.md) · [Transpositions](docs/TRANSPOSITIONS.md) · [Opening lesson design](docs/TRANSPOSITION_LEARNING.md) |
 | Evaluation records | [Evidence index, including failed runs](docs/EVIDENCE_INDEX.md) · [December analyst checkpoint](docs/M7-DECEMBER.md) · [Classifier comparison](docs/CLASSIFIER_COMPARISON.md) |
-| Routing experiments | [Jev routing](docs/JEV_ROUTING_RUNBOOK.md) · [Paired final-answer lab](docs/JEV_END_TO_END.md) · [Decisions routing](docs/DECISIONS_ROUTING_RUNBOOK.md) |
+| Routing experiments | [Typed routing study](docs/JEV_ROUTING_RUNBOOK.md) · [Paired final-answer study](docs/JEV_END_TO_END.md) · [Classifier runbook](docs/DECISIONS_ROUTING_RUNBOOK.md) |
 | Optional tools | [MCP server](docs/MCP.md) · [Maia move probabilities](docs/MAIA.md) · [Local PGN import](docs/GAME_IMPORT.md) |
 | Setup and operations | [Local runbook](docs/RUNBOOK.md) |
 
@@ -102,10 +129,10 @@ uv run --no-sync ruff format --check .
 uv run --no-sync basedpyright
 ```
 
-Install the Git hooks after syncing dependencies.
+Install the Git hooks with pre-commit through uv.
 
 ```sh
-pre-commit install
+uvx pre-commit install
 ```
 
 After editing `src/`, rerun the sync command with
