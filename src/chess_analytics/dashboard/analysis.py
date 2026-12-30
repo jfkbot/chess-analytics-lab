@@ -7,6 +7,7 @@ from pathlib import Path
 
 import duckdb
 
+from chess_analytics.analyst.semantic import published_mart
 from chess_analytics.common import digest, read_json
 from chess_analytics.corpus.metrics import clock_pressure, opening_player_score
 from chess_analytics.corpus.publish import analytics_hash, snapshot_identity, validate_analytical
@@ -70,6 +71,14 @@ def current_snapshot_with_manifest(project: Path) -> tuple[Path, dict]:
     return snapshot, manifest
 
 
+def dashboard_mart(
+    project: Path, snapshot: Path, manifest: dict, *, moves: bool = False
+) -> Path | None:
+    """Resolve once per rerun, using the snapshot checked on this rerun."""
+    located = published_mart(project, snapshot, manifest=manifest, moves=moves)
+    return located[0] if located else None
+
+
 def coverage(project: Path, snapshot: Path, *, manifest: dict | None = None) -> dict:
     if manifest is None:
         manifest = validate_analytical(snapshot)
@@ -115,6 +124,7 @@ def opening_comparison(
     families: tuple[str, str] = FAMILIES,
     bootstrap_repetitions: int = 400,
     manifest: dict | None = None,
+    mart: Path | None = None,
 ) -> dict:
     if color not in {"white", "black"} or not 0 <= rating_min < rating_max_exclusive <= 4000:
         raise ValueError("invalid color or rating band")
@@ -184,6 +194,7 @@ def opening_comparison(
             base_seconds=base_seconds,
             increment_seconds=increment_seconds,
             manifest=manifest,
+            mart=mart,
         )
         # The adjusted population requires both recorded player and opponent ratings.
         clusters = defaultdict(list)
@@ -236,13 +247,19 @@ def opening_comparison(
     }
 
 
-def clock_analysis(project: Path, snapshot: Path, *, manifest: dict | None = None) -> dict:
+def clock_analysis(
+    project: Path, snapshot: Path, *, manifest: dict | None = None, mart: Path | None = None
+) -> dict:
     if manifest is None:
         manifest = validate_analytical(snapshot)
-    buckets = [clock_pressure(project, snapshot, bucket, manifest=manifest) for bucket in BUCKETS]
-    with duckdb.connect(str(snapshot / "warehouse.duckdb"), read_only=True) as con:
+    buckets = [
+        clock_pressure(project, snapshot, bucket, manifest=manifest, mart=mart)
+        for bucket in BUCKETS
+    ]
+    moves = "move_evals" if mart else "fact_move"
+    with duckdb.connect(str(mart or snapshot / "warehouse.duckdb"), read_only=True) as con:
         strata = con.execute(
-            """
+            f"""
             select m.clock_bucket, g.time_control, m.phase_proxy,
                    case when p.rating < 1200 then 'under_1200'
                         when p.rating < 1600 then '1200_1599'
@@ -251,7 +268,7 @@ def clock_analysis(project: Path, snapshot: Path, *, manifest: dict | None = Non
                    count(*) eligible,
                    count(*) filter (where m.centipawn_deterioration is not null) evaluable,
                    count(*) filter (where m.error_proxy) proxy_errors
-            from fact_move m join fact_game g using (provider, game_id)
+            from {moves} m join fact_game g using (provider, game_id)
               join fact_player_game p on p.provider=m.provider and p.game_id=m.game_id
                 and p.color=m.color
             where m.clock_bucket is not null and g.increment_seconds=0
@@ -285,9 +302,22 @@ def clock_analysis(project: Path, snapshot: Path, *, manifest: dict | None = Non
     }
 
 
-def opening_catalog(project: Path, snapshot: Path, *, manifest: dict | None = None) -> list[dict]:
+def opening_catalog(
+    project: Path, snapshot: Path, *, manifest: dict | None = None, mart: Path | None = None
+) -> list[dict]:
     if manifest is None:
         manifest = validate_analytical(snapshot)
+    if mart:
+        with duckdb.connect(str(mart), read_only=True) as con:
+            rows = con.execute("""
+                select opening_family, count(*) as n, sum(count(*)) over ()
+                from games where known_opening_game = 1
+                group by opening_family order by n desc, opening_family limit 12
+            """).fetchall()
+        return [
+            {"family": family, "numerator": n, "denominator": total, "value": n / total}
+            for family, n, total in rows
+        ]
     denominator = manifest["summary"]["opening_coverage"]["known_opening_games"]
     return [
         {

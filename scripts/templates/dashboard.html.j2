@@ -1,6 +1,7 @@
 <link rel="stylesheet" href="assets/dashboard.css">
 <div id="dashboard" class="dashboard">
-<p class="source-note">Published aggregate cells have a ten-game floor. Games, results, periods and opening positions use the rated-public cohort. Clock slices and game samples use the separate August prefix. <a href="live-eval.html">Live eval</a> is separate and ignores these filters.</p>
+{% set august = extract.august_draw %}
+<p class="source-note">Published aggregate cells have a ten-game floor. Games, results, periods and opening positions use the rated-public cohort. Clock slices and game samples use the separate August prefix. Across that prefix, {{ "{:,}".format(august.draws) }} of {{ "{:,}".format(august.games) }} eligible games ended in a draw ({{ "{:.2%}".format(august.rate) }}). This MetricFlow reference and <a href="live-eval.html">live eval</a> stay fixed when filters change.</p>
 <form id="dashboard-filters" class="dash-filters" aria-label="Dashboard filters">
 <fieldset disabled>
 <label>From<input name="start" type="date" required></label>
@@ -19,7 +20,7 @@
 <h2>Cube provenance</h2><p>{{ cube.populations | e }}</p>
 <dl>{% for key, value in cube.items() if key != 'populations' %}<dt>{{ key | e }}</dt><dd>{{ value | e }}</dd>{% endfor %}</dl>
 <h2>Extract provenance</h2><p>These build fields and the game_draw_rate mart id describe the extract only. They do not establish cube-wide lineage.</p>
-<dl>{% for key, value in extract.items() %}<dt>{{ key | e }}</dt><dd>{{ value | e }}</dd>{% endfor %}</dl>
+<dl>{% for key, value in extract.items() if key != 'august_draw' %}<dt>{{ key | e }}</dt><dd>{{ value | e }}</dd>{% endfor %}</dl>
 <p><a href="assets/dashboard.json">Download public JSON view</a> · <a href="site-build.json">Site build manifest</a></p>
 </details>
 </div>

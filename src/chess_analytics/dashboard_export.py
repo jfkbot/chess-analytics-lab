@@ -129,6 +129,27 @@ def pack_rows(rows: list[dict]) -> dict:
     return packed
 
 
+def _august_draw(receipt: dict, rows: list[dict]) -> dict:
+    """Reconcile the fixed MetricFlow reference independently of rated-public filters."""
+    draws, games = receipt.get("numerator"), receipt.get("denominator")
+    if (
+        receipt.get("query_origin") != "metricflow"
+        or receipt.get("metric") != "game_draw_rate"
+        or receipt.get("subject") is not None
+        or type(draws) is not int
+        or type(games) is not int
+        or games < cube.MIN_CELL
+        or not 0 <= draws <= games
+    ):
+        raise ValueError("invalid MetricFlow game_draw_rate receipt")
+    expected = cube.draw_row(
+        {"eligible_games": games, "drawn_eligible_games": draws}, date(2026, 8, 1)
+    )
+    if [row for row in rows if row["grain"] == "august_draw"] != [expected]:
+        raise ValueError("August draw rate differs from the MetricFlow receipt")
+    return {"draws": draws, "games": games, "rate": draws / games}
+
+
 def export_dashboard(repo: Path, output: Path, revision: str) -> dict:
     """Write a compact array view; return separately scoped manifest sources."""
     paths = [repo / CUBE, repo / EXTRACT]
@@ -170,7 +191,8 @@ def export_dashboard(repo: Path, output: Path, revision: str) -> dict:
         },
         EXTRACT: {
             "sha256": hashes[1],
-            "scope": "extract provenance only; not cube-wide lineage",
+            "scope": "August prefix draw rate and extract provenance; not cube-wide lineage",
+            "august_draw": _august_draw(receipts[0], rows),
             "path": EXTRACT,
             "build": extract["build"],
             "game_draw_rate_mart_id": receipts[0]["mart_id"],

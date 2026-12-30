@@ -14,7 +14,7 @@ are the downstream consumers declared in `dbt/models/exposures.yml`.
 - Marts: 6
 - Semantic models: 3
 - Metrics: 15
-- Exposures: 2
+- Exposures: 4
 
 ```mermaid
 flowchart TD
@@ -62,7 +62,9 @@ flowchart TD
   end
   subgraph exposures["Exposures"]
     n_exposure_chess_analytics_governed_metric_analyst["governed_metric_analyst"]
+    n_exposure_chess_analytics_pages_dashboard["pages_dashboard"]
     n_exposure_chess_analytics_portfolio_site["portfolio_site"]
+    n_exposure_chess_analytics_streamlit_dashboard["streamlit_dashboard"]
   end
   n_metric_chess_analytics_clamped_centipawn_loss --> n_metric_chess_analytics_mean_centipawn_loss
   n_metric_chess_analytics_drawn_games --> n_exposure_chess_analytics_governed_metric_analyst
@@ -71,6 +73,7 @@ flowchart TD
   n_metric_chess_analytics_eligible_games --> n_metric_chess_analytics_game_draw_rate
   n_metric_chess_analytics_evaluable_moves --> n_metric_chess_analytics_mean_centipawn_loss
   n_metric_chess_analytics_game_draw_rate --> n_exposure_chess_analytics_governed_metric_analyst
+  n_metric_chess_analytics_game_draw_rate --> n_exposure_chess_analytics_pages_dashboard
   n_metric_chess_analytics_known_opening_games --> n_exposure_chess_analytics_governed_metric_analyst
   n_metric_chess_analytics_opening_draws --> n_exposure_chess_analytics_governed_metric_analyst
   n_metric_chess_analytics_opening_losses --> n_exposure_chess_analytics_governed_metric_analyst
@@ -86,6 +89,7 @@ flowchart TD
   n_metric_chess_analytics_win_rate --> n_exposure_chess_analytics_governed_metric_analyst
   n_model_chess_analytics_games --> n_exposure_chess_analytics_governed_metric_analyst
   n_model_chess_analytics_games --> n_exposure_chess_analytics_portfolio_site
+  n_model_chess_analytics_games --> n_exposure_chess_analytics_streamlit_dashboard
   n_model_chess_analytics_games --> n_semantic_model_chess_analytics_games
   n_model_chess_analytics_int_game_eligibility --> n_exposure_chess_analytics_portfolio_site
   n_model_chess_analytics_int_game_eligibility --> n_model_chess_analytics_games
@@ -94,9 +98,11 @@ flowchart TD
   n_model_chess_analytics_int_game_eligibility --> n_model_chess_analytics_player_games
   n_model_chess_analytics_mart_game_outcomes --> n_exposure_chess_analytics_portfolio_site
   n_model_chess_analytics_mart_player_outcomes --> n_exposure_chess_analytics_portfolio_site
+  n_model_chess_analytics_move_evals --> n_exposure_chess_analytics_streamlit_dashboard
   n_model_chess_analytics_move_evals --> n_semantic_model_chess_analytics_move_evals
   n_model_chess_analytics_player_games --> n_exposure_chess_analytics_governed_metric_analyst
   n_model_chess_analytics_player_games --> n_exposure_chess_analytics_portfolio_site
+  n_model_chess_analytics_player_games --> n_exposure_chess_analytics_streamlit_dashboard
   n_model_chess_analytics_player_games --> n_semantic_model_chess_analytics_player_games
   n_model_chess_analytics_stg_games --> n_exposure_chess_analytics_portfolio_site
   n_model_chess_analytics_stg_games --> n_model_chess_analytics_int_game_eligibility

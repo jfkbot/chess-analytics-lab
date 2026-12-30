@@ -1,9 +1,11 @@
 """Run locally: streamlit run src/chess_analytics/dashboard/dashboard.py."""
 
 import json
+import logging
 import os
 from pathlib import Path
 
+import duckdb
 import streamlit as st  # pyright: ignore[reportMissingImports]
 
 from chess_analytics.analyst.core import execute_plan, replay
@@ -12,6 +14,7 @@ from chess_analytics.dashboard.analysis import (
     clock_analysis,
     coverage,
     current_snapshot_with_manifest,
+    dashboard_mart,
     opening_catalog,
     opening_comparison,
 )
@@ -28,17 +31,17 @@ def load_coverage(project, snapshot_id, _snapshot, _manifest):
 
 
 @st.cache_data(show_spinner=False)
-def load_catalog(project, snapshot_id, _snapshot, _manifest):
-    return opening_catalog(project, _snapshot, manifest=_manifest)
+def load_catalog(project, snapshot_id, _snapshot, _manifest, mart):
+    return opening_catalog(project, _snapshot, manifest=_manifest, mart=mart)
 
 
 @st.cache_data(show_spinner=False)
-def load_clocks(project, snapshot_id, _snapshot, _manifest):
-    return clock_analysis(project, _snapshot, manifest=_manifest)
+def load_clocks(project, snapshot_id, _snapshot, _manifest, mart):
+    return clock_analysis(project, _snapshot, manifest=_manifest, mart=mart)
 
 
 @st.cache_data(show_spinner="Comparing openings…", max_entries=64)
-def load_comparison(project, snapshot_id, _snapshot, _manifest, color, band, base, increment):
+def load_comparison(project, snapshot_id, _snapshot, _manifest, mart, color, band, base, increment):
     return opening_comparison(
         project,
         _snapshot,
@@ -48,7 +51,20 @@ def load_comparison(project, snapshot_id, _snapshot, _manifest, color, band, bas
         base_seconds=base,
         increment_seconds=increment,
         manifest=_manifest,
+        mart=mart,
     )
+
+
+def load_view(loader, *filters, moves=False):
+    # A publication or rollback changes the cache key even on the same snapshot.
+    mart = dashboard_mart(PROJECT, snapshot, manifest, moves=moves)
+    args = PROJECT, snapshot.name, snapshot, manifest
+    if mart:
+        try:
+            return loader(*args, mart, *filters), "dbt mart"
+        except duckdb.Error:
+            logging.warning("Dashboard mart query failed. Using the analytical snapshot.")
+    return loader(*args, None, *filters), "analytical snapshot"
 
 
 try:
@@ -82,16 +98,15 @@ page = st.sidebar.radio(
 )
 
 if page == "Overview and coverage":
-    catalog = load_catalog(PROJECT, snapshot.name, snapshot, manifest)
+    catalog, source = load_view(load_catalog)
     st.subheader("Observed games and openings")
     st.metric("Complete PGNs", f"{cover['source_counts']['seen']:,}")
     st.metric("Accepted games", f"{cover['source_counts']['accepted']:,}")
-    st.metric(
-        "Known-opening eligible games", f"{cover['opening_coverage']['known_opening_games']:,}"
-    )
+    st.metric("Known-opening eligible games", f"{catalog[0]['denominator'] if catalog else 0:,}")
     st.bar_chart({row["family"]: row["value"] for row in catalog})
     st.caption(
-        "Opening share denominator: known-opening completed eligible games. Source tags only."
+        f"Opening shares from the {source} use known-opening completed eligible games. "
+        "Source tags only."
     )
     if fixture:
         st.info("The opening counts are hand-checkable fixture values, not population estimates.")
@@ -103,7 +118,7 @@ elif page == "Opening comparisons":
     band = st.selectbox("Rating band", [(1400, 1600), (1200, 1400), (1600, 1800)])
     base = st.selectbox("Exact base seconds", [60, 180, 300])
     increment = st.selectbox("Exact increment seconds", [0, 2, 3])
-    comp = load_comparison(PROJECT, snapshot.name, snapshot, manifest, color, band, base, increment)
+    comp, source = load_view(load_comparison, color, band, base, increment)
     for family, result in comp["families"].items():
         raw = result["raw"]
         st.write(
@@ -120,11 +135,14 @@ elif page == "Opening comparisons":
             result["adjusted_score_rate"],
             result["adjusted_95pct_cluster_bootstrap_interval"],
         )
-    st.caption("Common opponent-rating-difference weights; observed association, not causation.")
+    st.caption(
+        f"Raw scores from the {source}. Common opponent-rating-difference weights. "
+        "Observed association only."
+    )
     st.json(comp["filters"])
 elif page == "Clock pressure":
     try:
-        clocks = load_clocks(PROJECT, snapshot.name, snapshot, manifest)
+        clocks, source = load_view(load_clocks, moves=True)
     except (OSError, ValueError) as exc:
         st.error(f"Checked analytical snapshot unavailable: {exc}")
         st.stop()
@@ -146,7 +164,7 @@ elif page == "Clock pressure":
         st.write("Evaluation coverage: no eligible moves in this bucket")
     st.dataframe([r for r in clocks["strata"] if r["bucket"] == selected], hide_index=True)
     st.warning(
-        "Source evaluations are sparse and selected. This does not establish a causal effect."
+        f"Clock counts from the {source}. Sparse, selected evaluations cannot establish causation."
     )
 elif page == "Data quality":
     st.json(cover)

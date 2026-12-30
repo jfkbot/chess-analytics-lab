@@ -244,6 +244,19 @@ def test_missing_invalid_and_symlink_inputs_fail(inputs, name):
         export.export_dashboard(inputs, inputs / "out", "test")
 
 
+@pytest.mark.parametrize("change", [{"numerator": 3670}, {"denominator": 9}, {"numerator": True}])
+def test_august_reference_rejects_invalid_or_divergent_counts(inputs, change):
+    path = inputs / export.EXTRACT
+    body = json.loads(path.read_text())
+    for row in body["tables"]["metric_receipt"]:
+        if row["receipt_id"] == "game_draw_rate":
+            row.update(change)
+    path.write_text(json.dumps(body))
+    with pytest.raises(ValueError):
+        export.export_dashboard(inputs, inputs / "out", "test")
+    assert not (inputs / "out/dashboard.json").exists()
+
+
 def test_public_field_boundary_and_floor(inputs):
     con = cube.connect(inputs / export.CUBE)
     rows = [
@@ -315,7 +328,8 @@ def test_unsupported_grain_captions_and_empty_cuts(published):
 
 
 def test_kpi_prior_period_deltas_match_python_on_fixture(inputs):
-    rows = []
+    with cube.connect(inputs / export.CUBE) as con:
+        rows = cube.records(con.execute("select * from cube where grain = 'august_draw'"))
     for period, games, wins, diff, length in [
         ("2026-07", 100, 30, -7.25, 50),
         ("2026-08", 200, 100, -3.25, 60),

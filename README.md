@@ -67,6 +67,11 @@ flowchart LR
   agents --> evals
 ```
 
+Streamlit uses matching mart views for opening shares, raw scores and clock
+pressure, with the analytical snapshot as fallback. Pages reads a fixed August
+draw rate from a public MetricFlow receipt. Its filtered KPIs and charts use
+the public cube. The site build runs offline.
+
 ## Engineering Highlights & Measured Results
 
 - **Data pipeline.** Caps input, parses PGN game records, deduplicates games,
