@@ -366,5 +366,27 @@ and the settings used for the frozen reference.
 questions ([ADR 0134](adr/0134-offline-move-quality-eval.md)). The dry-run
 command scores replayed answers against depth-12 Stockfish evidence and
 reports Wilson intervals for the rates. The committed replay is a harness
-check. It is not a model result, and this checkout makes no live call for
-that set.
+check. No live result is recorded for that set.
+
+## Move-quality batch runs
+
+[ADR 0136](adr/0136-live-move-quality-run-plan.md) specifies the two arms,
+six models, pilot IDs and separate billing limits. Preview the plan offline.
+
+```sh
+python scripts/run_move_quality_live_v1.py --pilot --offline-prices
+```
+
+Omit `--pilot` to estimate all 100 positions. Repeat `--model` to select a
+subset. Without `--offline-prices`, the dry run checks the public OpenRouter
+catalog when needed. Dry runs never read credentials.
+
+Live execution requires [local engine setup](ENGINE.md#engine-config),
+personal keys for selected providers, written approval, `--live`,
+`--acknowledge-personal-account` and explicit `--openrouter-cap-usd` and
+`--openai-cap-usd` for the corresponding providers. Pilot limits are $3 and
+$2 respectively. Confirm OpenAI rates on run day and supply
+`--openai-price-checked-utc-date YYYY-MM-DD`. Full runs need new approvals.
+Live receipts default to `work/move-quality-<run_id>.json`. Use `--output`
+for a new path. Inspect incomplete receipts before any further submission.
+Complete arms report Wilson 95% intervals and paired exact sign tests.
