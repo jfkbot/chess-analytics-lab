@@ -271,6 +271,33 @@ def test_equivalent_cp_uses_mover_side_and_mate_stand_in():
     assert equivalent_cp(None, -3, white_to_move=True) == -99700
 
 
+def test_parser_error_game_is_skipped():
+    path = ROOT / "tests/fixtures/tiny.pgn"
+    bad = None
+    with path.open() as handle:
+        game_index = 0
+        while True:
+            game = chess.pgn.read_game(handle)
+            if game is None:
+                break
+            if game.headers.get("Site") == "https://lichess.org/test0026":
+                bad = game
+                assert game_index == 25
+                break
+            game_index += 1
+    assert bad is not None
+    assert bad.errors
+    assert [move.uci() for move in bad.mainline_moves()] == ["e2e4", "e7e5"]
+    builder = _script("build_move_quality_v1_cases.py")
+    walked: dict = {}
+    builder._walk_game(walked, bad, "tests/fixtures/tiny.pgn", 25)
+    assert walked
+    pool = builder.collect_positions(ROOT)
+    assert all(row["site"] != "https://lichess.org/test0026" for row in pool.values())
+    _manifest, cases = load_cases(ROOT)
+    assert all(case["site"] != "https://lichess.org/test0026" for case in cases)
+
+
 def test_recorder_skips_unpinned_binary(tmp_path):
     binary = tmp_path / "engine.bin"
     binary.write_bytes(b"not-the-pinned-stockfish")

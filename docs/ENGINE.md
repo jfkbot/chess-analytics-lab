@@ -172,12 +172,12 @@ continuation is not a sample of human play.
 `scripts/build_move_quality_v1_cases.py` writes the questions.
 `scripts/reference_move_quality_v1.py --write` records Stockfish answers at
 depth 12 when `config/engine.json` names the pinned Stockfish 16 binary.
-Those answers are depth-limited evidence. They are not ground truth. A
-move is acceptable when it is within 50 centipawns of the recorded best
-move, measured from the side to move. Average centipawn loss clamps each
-counted miss at 1000.
-A missing engine skips the recorder and is not a test failure. CI does not
-download Stockfish.
+A missing engine, or a binary whose SHA-256 is not that pin, skips the
+recorder and is not a test failure. Those answers are depth-limited
+evidence. They are not ground truth. A move is acceptable when it is
+within 50 centipawns of the recorded best move, measured from the side to
+move. Average centipawn loss clamps each counted miss at 1000. CI does
+not download Stockfish.
 
 `scripts/score_move_quality_v1.py --dry-run` scores a replay file. The
 committed replay is a harness check, not a model result. This checkout
