@@ -6,8 +6,8 @@ The December 31, 2026 run completed both arms for six models on the frozen
 100-case `move_quality_v1` set. `no_engine` answers from the position in the
 prompt. `with_engine` can call checked Stockfish tools. The grader uses Stockfish
 16 at depth 12 as a depth-limited reference. Accuracy is the share of submitted
-cases scored in tolerance under the [move-quality rubric](METRICS.md), including
-best-move questions and candidate assessments. This report measures live provider
+cases scored in tolerance under the [move-quality rubric](adr/0134-offline-move-quality-eval.md#metrics),
+including best-move questions and candidate assessments. This report measures live provider
 responses. The [offline fixture and replay results](EVALUATION.md#engine-tool-fixture-and-replay)
 cover harness behavior separately.
 
@@ -18,13 +18,14 @@ the ten cases used in the fresh pilot and the Google rerun
 `mq_068`, `mq_080`, `mq_091`). `all_100` covers every submitted case and
 `exposed_10` covers the original pilot cases.
 
-Astra led without engine access at 76/90. Astra, Opus and Sol each scored
-82/90 with engine access. Sonnet had the largest observed lift at 12.2
-percentage points.
+<!-- BEGIN GENERATED MOVE-QUALITY SUMMARY -->
 
-- Centipawn loss (cp) is conditional on scorable best-move answers. Argon's
-  headline means use only 5 answers without engine access and 7 with access.
-  Each table gives the eligible sample size. `n/a` marks an unavailable estimate.
+Astra led without engine access at 76/90. None of the 10 pairwise no-engine accuracy differences among the top five were significant at 0.05 (smallest unadjusted p = 0.0703). Astra, Opus and Sol led with engine access at 82/90. Sonnet had the largest observed lift at 12.2 percentage points.
+
+Centipawn loss (cp) is conditional on scorable best-move answers. Argon's headline means use only 5 scored answers without engine access and 7 with access. Each table gives the eligible sample size. `n/a` marks an unavailable estimate.
+
+<!-- END GENERATED MOVE-QUALITY SUMMARY -->
+
 - Refusals include parsing, tool and truncation failures, so failure columns
   overlap with total refusals. The parenthesized count gives explicit model
   refusals, identified as refused rows without a recorded failure.
@@ -268,6 +269,6 @@ printf '%s  %s\n' \
   move-quality-full-v1.json | sha256sum -c -
 ```
 
-Regenerate the tables offline with
+Regenerate the summary and tables offline with
 `python scripts/build_docs_site.py --write-move-quality`. The site build verifies
-the uncompressed SHA-256 and checks the generated tables against the receipt.
+the uncompressed SHA-256 and checks both generated sections against the receipt.

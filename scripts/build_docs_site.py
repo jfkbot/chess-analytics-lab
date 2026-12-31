@@ -1335,6 +1335,8 @@ MQ_NAMES = {
     "google/gemini-4-neon": ("Neon", "Gemini 4 Neon"),
 }
 MQ_ARMS = ("no_engine", "with_engine")
+MQ_SUMMARY_BEGIN = "<!-- BEGIN GENERATED MOVE-QUALITY SUMMARY -->"
+MQ_SUMMARY_END = "<!-- END GENERATED MOVE-QUALITY SUMMARY -->"
 MQ_BEGIN = "<!-- BEGIN GENERATED MOVE-QUALITY RESULTS -->"
 MQ_END = "<!-- END GENERATED MOVE-QUALITY RESULTS -->"
 
@@ -1404,11 +1406,15 @@ def mq_metrics(receipt: dict, model: dict, arm: str, rows: dict) -> list[str]:
     ]
 
 
-def mq_pair(left: dict, right: dict) -> list[str]:
-    pair = exact_sign_test(
+def mq_accuracy_pair(left: dict, right: dict) -> dict:
+    return exact_sign_test(
         {cid: [row["in_tolerance"]] for cid, row in left.items()},
         {cid: [row["in_tolerance"]] for cid, row in right.items()},
     )
+
+
+def mq_pair(left: dict, right: dict) -> list[str]:
+    pair = mq_accuracy_pair(left, right)
     loss = _compare_cp_loss(left, right)
     return [
         f"{pair['favor_left']} / {pair['favor_right']}",
@@ -1470,14 +1476,72 @@ def mq_scope(receipt: dict, cases: set[str], stored_pairs: str | None) -> list[s
     ]
 
 
-def move_quality_tables(doc: str, receipt: dict) -> str:
+def mq_summary(receipt: dict, cases: set[str]) -> list[str]:
+    without, with_engine = (
+        {name: model["arms"][arm] for name, model in receipt["models"].items()} for arm in MQ_ARMS
+    )
+    no_engine_scores = {name: arm["correct"] for name, arm in without.items()}
+    engine_scores = {name: arm["correct"] for name, arm in with_engine.items()}
+
+    def leaders(scores: dict[str, int]) -> tuple[str, int]:
+        best = max(scores.values())
+        names = [MQ_NAMES[name][0] for name, score in scores.items() if score == best]
+        labels = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
+        return labels, best
+
+    no_engine_leaders, no_engine_best = leaders(no_engine_scores)
+    engine_leaders, engine_best = leaders(engine_scores)
+    lift_leaders, lift = leaders(
+        {name: engine_scores[name] - score for name, score in no_engine_scores.items()}
+    )
+    top_five = sorted(no_engine_scores, key=no_engine_scores.__getitem__, reverse=True)[:5]
+    no_engine_rows = {
+        name: {row["case_id"]: row for row in without[name]["rows"] if row["case_id"] in cases}
+        for name in top_five
+    }
+    p_values = [
+        mq_accuracy_pair(no_engine_rows[left], no_engine_rows[right])["p_value"]
+        for left, right in combinations(top_five, 2)
+    ]
+    alpha = 0.05
+    significant = sum(p <= alpha for p in p_values)
+    argon = "google/gemini-4-argon"
+    return [
+        f"{no_engine_leaders} led without engine access at {no_engine_best}/{len(cases)}. "
+        f"{significant or 'None'} of the {len(p_values)} pairwise no-engine accuracy differences "
+        f"among the top five were significant at {alpha:g} "
+        f"(smallest unadjusted p = {min(p_values):.4f}). "
+        f"{engine_leaders} led with engine access at {engine_best}/{len(cases)}. "
+        f"{lift_leaders} had the largest observed lift at {100 * lift / len(cases):.1f} "
+        "percentage points.",
+        "Centipawn loss (cp) is conditional on scorable best-move answers. "
+        "Argon's headline means use only "
+        f"{without[argon]['average_centipawn_loss_n']} scored answers without engine access and "
+        f"{with_engine[argon]['average_centipawn_loss_n']} with access. "
+        "Each table gives the eligible sample size. `n/a` marks an unavailable estimate.",
+    ]
+
+
+def mq_generated_block(doc: str, begin: str, end: str, sections: list[str]) -> str:
+    before, start, rest = doc.partition(begin)
+    _, stop, after = rest.partition(end)
+    if not start or not stop:
+        raise ValueError(f"Move-quality marker missing for {begin}")
+    return before + begin + "\n\n" + "\n\n".join(sections) + "\n\n" + end + after
+
+
+def move_quality_document(doc: str, receipt: dict) -> str:
     if not (receipt["kind"] == "live" and receipt["complete"] and not receipt["pilot"]):
         raise ValueError("Expected a complete full live move-quality receipt")
     all_cases = set(receipt["case_ids"])
     exposed = set(receipt["exposed_pilot_ids"])
+    headline_cases = all_cases - exposed
+    doc = mq_generated_block(
+        doc, MQ_SUMMARY_BEGIN, MQ_SUMMARY_END, mq_summary(receipt, headline_cases)
+    )
     sections = []
     for heading, cases, stored_pairs in (
-        ("unexposed_90 (headline)", all_cases - exposed, "paired_sign_tests"),
+        ("unexposed_90 (headline)", headline_cases, "paired_sign_tests"),
         ("all_100", all_cases, "paired_sign_tests_all_cases"),
         ("exposed_10", exposed, None),
     ):
@@ -1510,18 +1574,14 @@ def move_quality_tables(doc: str, receipt: dict) -> str:
             markdown_table("Model | No engine | With engine | Both arms", costs),
         ]
     )
-    before, _, rest = doc.partition(MQ_BEGIN)
-    _, _, after = rest.partition(MQ_END)
-    if not rest or not after:
-        raise ValueError("Move-quality results markers missing")
-    return before + MQ_BEGIN + "\n\n" + "\n\n".join(sections) + "\n\n" + MQ_END + after
+    return mq_generated_block(doc, MQ_BEGIN, MQ_END, sections)
 
 
 def move_quality_page(repo: Path, raw: bytes) -> str:
     receipt = json.loads(raw)
     doc = (repo / "docs" / MOVE_QUALITY_DOC).read_text()
-    if move_quality_tables(doc, receipt) != doc:
-        raise ValueError("Stale move-quality tables. Run build_docs_site.py --write-move-quality")
+    if move_quality_document(doc, receipt) != doc:
+        raise ValueError("Stale move-quality results. Run build_docs_site.py --write-move-quality")
     cards = [
         {
             "name": MQ_NAMES[name][1],
@@ -1991,13 +2051,15 @@ def main():
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--output", type=Path, default=Path("work/docs-site"))
     parser.add_argument(
-        "--write-move-quality", action="store_true", help="Regenerate move-quality tables"
+        "--write-move-quality",
+        action="store_true",
+        help="Regenerate move-quality summary and tables",
     )
     args = parser.parse_args()
     if args.write_move_quality:
         path = args.project / "docs" / MOVE_QUALITY_DOC
         receipt = json.loads(move_quality_receipt(args.project))
-        path.write_text(move_quality_tables(path.read_text(), receipt))
+        path.write_text(move_quality_document(path.read_text(), receipt))
         return
     manifest = build(args.project, args.output)
     print(
