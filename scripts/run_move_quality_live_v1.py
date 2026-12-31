@@ -24,6 +24,11 @@ def main(argv: list[str] | None = None) -> int:
         choices=sorted({v for m in MATRIX for v in (m.catalog_id, m.model_id)}),
         help="Repeat to select models. Defaults to all six.",
     )
+    parser.add_argument(
+        "--models",
+        dest="model_csv",
+        help="Comma-separated catalog ids. Defaults to all six.",
+    )
     parser.add_argument("--offline-prices", action="store_true", help="Dry run with frozen rates")
     parser.add_argument(
         "--openai-price-checked-utc-date",
@@ -40,8 +45,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--openai-cap-usd", type=float)
     parser.add_argument("--output", type=Path, help="New JSON path. Live default is under work/")
     args = parser.parse_args(argv)
+    payload = vars(args)
+    csv = payload.pop("model_csv")
+    if csv is not None:
+        selected = [part.strip() for part in csv.split(",") if part.strip()]
+        if not selected:
+            parser.error("select distinct models from ADR 0136")
+        payload["models"] = [*(payload["models"] or []), *selected]
     try:
-        receipt = run(PROJECT, **vars(args))
+        receipt = run(PROJECT, **payload)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     if args.live:
