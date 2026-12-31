@@ -1619,6 +1619,25 @@ figure .full-size {
   background: var(--soft);
 }
 
+.page-move-quality .hero {
+  margin-bottom: 22px;
+}
+.mq-findings h2 {
+  margin-top: 0;
+}
+.mq-findings > ul {
+  max-width: var(--reading-width);
+  padding-left: 22px;
+}
+.mq-findings .scroll {
+  max-width: var(--reading-width);
+}
+.mq-findings :is(th, td) {
+  padding: 8px 10px;
+}
+.mq-findings :is(th, td):not(:first-child) {
+  text-align: right;
+}
 .mq-cards {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1646,7 +1665,7 @@ figure .full-size {
 .mq-card dd {
   margin: 0;
 }
-.page-move-quality .article table {
+.page-move-quality .article > .scroll table {
   min-width: 680px;
 }
 @media (max-width: 1000px) {

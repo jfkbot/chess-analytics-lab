@@ -1,6 +1,32 @@
 # Full move-quality live evaluation
 
+<!-- BEGIN GENERATED MOVE-QUALITY SUMMARY -->
+
+## Key findings
+
+Accuracy uses the `unexposed_90` scope. Cost per correct divides the no-engine arm's actual spend by its correct answers across all 100 cases.
+
+| Model | No engine | With engine | Cost per correct |
+| --- | --- | --- | --- |
+| GPT-6.3-Astra | 76/90 | 82/90 | $0.004351 |
+| Claude Opus 5.6 | 75/90 | 82/90 | $0.007055 |
+| GPT-6.2-Sol | 74/90 | 82/90 | $0.002324 |
+| Gemini 4 Neon | 73/90 | 74/90 | $0.020342 |
+| Claude Sonnet 5.6 | 70/90 | 81/90 | $0.003727 |
+| Gemini 4 Argon | 37/90 | 44/90 | $0.005179 |
+
+- The top 5 models (Astra, Opus, Sol, Neon, and Sonnet) were statistically tied without the engine at the 0.05 threshold (smallest unadjusted pairwise p = 0.0703). Only Argon scored significantly below every other model.
+- Sol matched the leaders and had the lowest cost per correct without the engine ($0.002324).
+- The engine improved all 6 models. The only significant changes were for Sonnet (+12.2 pp, p=0.013) and Sol (+8.9 pp, p=0.039). Neon barely changed (+1.1 pp).
+- Most of Argon's misses across both arms were answer-format errors or explicit refusals (49 format errors and 14 explicit refusals out of 99 misses).
+
+The `unexposed_90` scope still includes the 10 fresh-pilot cases.
+
+<!-- END GENERATED MOVE-QUALITY SUMMARY -->
+
 **HTML version:** [Move-quality results and JSON download](https://jfkbot.github.io/chess-analytics-lab/move-quality.html).
+
+## Method, scope and caveats
 
 The December 31, 2026 run completed both arms for six models on the frozen
 100-case `move_quality_v1` set. `no_engine` answers from the position in the
@@ -17,14 +43,6 @@ the ten cases used in the fresh pilot and the Google rerun
 (`mq_003`, `mq_004`, `mq_013`, `mq_024`, `mq_035`, `mq_046`, `mq_057`,
 `mq_068`, `mq_080`, `mq_091`). `all_100` covers every submitted case and
 `exposed_10` covers the original pilot cases.
-
-<!-- BEGIN GENERATED MOVE-QUALITY SUMMARY -->
-
-Astra led without engine access at 76/90. None of the 10 pairwise no-engine accuracy differences among the top five were significant at 0.05 (smallest unadjusted p = 0.0703). Astra, Opus and Sol led with engine access at 82/90. Sonnet had the largest observed lift at 12.2 percentage points.
-
-Centipawn loss (cp) is conditional on scorable best-move answers. Argon's headline means use only 5 scored answers without engine access and 7 with access. Each table gives the eligible sample size. `n/a` marks an unavailable estimate.
-
-<!-- END GENERATED MOVE-QUALITY SUMMARY -->
 
 - Refusals include parsing, tool and truncation failures, so failure columns
   overlap with total refusals. The parenthesized count gives explicit model
@@ -44,6 +62,8 @@ Centipawn loss (cp) is conditional on scorable best-move answers. Argon's headli
   therefore combines engine access with a transport and price-tier change.
 
 <!-- BEGIN GENERATED MOVE-QUALITY RESULTS -->
+
+Centipawn loss (cp) is conditional on scorable best-move answers. Argon's headline means use only 5 scored answers without engine access and 7 with access. Each table gives the eligible sample size. `n/a` marks an unavailable estimate.
 
 ## unexposed_90 (headline)
 
