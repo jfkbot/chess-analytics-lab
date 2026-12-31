@@ -377,9 +377,10 @@ six models, pilot IDs and separate billing limits. Preview the plan offline.
 python scripts/run_move_quality_live_v1.py --pilot --offline-prices
 ```
 
-Omit `--pilot` to estimate all 100 positions. Repeat `--model` to select a
-subset. Without `--offline-prices`, the dry run checks the public OpenRouter
-catalog when needed. Dry runs never read credentials.
+Use `--pilot-fresh` for the second ten-case set, or omit both pilot flags to
+estimate the full run on the existing 100 frozen positions. Repeat `--model`
+to select a subset. Without `--offline-prices`, the dry run checks the public
+OpenRouter catalog when needed. Dry runs never read credentials.
 
 Live execution requires [local engine setup](ENGINE.md#engine-config),
 personal keys for selected providers, written approval, `--live`,
@@ -388,5 +389,9 @@ personal keys for selected providers, written approval, `--live`,
 $2 respectively. Confirm OpenAI rates on run day and supply
 `--openai-price-checked-utc-date YYYY-MM-DD`. Full runs need new approvals.
 Live receipts default to `work/move-quality-<run_id>.json`. Use `--output`
-for a new path. Inspect incomplete receipts before any further submission.
-Complete arms report Wilson 95% intervals and paired exact sign tests.
+for a new path. To continue an incomplete receipt, use `--resume <receipt>`
+with the same live controls and a new output path. The full run reports
+headline metrics and paired comparisons on all 100 cases and on the 90
+unexposed cases, with the 90 as the primary headline. It also reports metrics
+for the exposed ten separately. [ADR 0138](adr/0138-move-quality-pilot-recovery.md)
+specifies recovery and reporting.

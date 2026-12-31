@@ -165,3 +165,4 @@ unmerged after its timing improvement missed the keep gate.
 | 0135 | 2026-12-30 | [Dashboard mart inputs](adr/0135-dashboard-mart-inputs.md) |
 | 0136 | 2026-12-30 | [Live move-quality run plan](adr/0136-live-move-quality-run-plan.md) |
 | 0137 | 2026-12-30 | [Opening position explorer](adr/0137-opening-position-explorer.md) |
+| 0138 | 2026-12-30 | [Move-quality pilot recovery](adr/0138-move-quality-pilot-recovery.md) |

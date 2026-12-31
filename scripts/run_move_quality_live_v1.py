@@ -11,7 +11,12 @@ PROJECT = Path(__file__).resolve().parents[1]
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pilot", action="store_true", help="Use the ten ADR 0136 cases")
+    pilot = parser.add_mutually_exclusive_group()
+    pilot.add_argument("--pilot", action="store_true", help="Use the ten ADR 0136 cases")
+    pilot.add_argument(
+        "--pilot-fresh", action="store_true", help="Use the ten fresh ADR 0138 cases"
+    )
+    parser.add_argument("--resume", type=Path, help="Continue a live receipt into a new output")
     parser.add_argument(
         "--model",
         dest="models",
