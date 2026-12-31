@@ -249,10 +249,12 @@ class Wire:
         self.message = reply
         self.finish_reason = "stop"
         self.lock = threading.Lock()
+        self.batches = {}
 
     def rows(self):
         rows = []
-        for item in reversed(self.posts[-1][1]):
+        posted = self.batches.get(getattr(self, "batch_id", None), self.posts[-1])
+        for item in reversed(posted[1]):
             message = self.message(item)
             if "input" in item["body"]:
                 usage = (
@@ -312,12 +314,15 @@ class Wire:
                 rows = [json.loads(line) for line in file.get_payload().splitlines() if line]
             self.posts.append((payload, rows))
             self.batch_id = "batch-" + str(len(self.posts))
+            self.batches[self.batch_id] = (payload, rows)
             return json.dumps({"id": self.batch_id}).encode()
         assert method == "GET"
         if url == live.OPENAI + "/files/file-output/content":
             self.downloads.append(url)
             return b"\n".join(json.dumps(r).encode() for r in self.rows())
-        assert url == (live.ROUTER if router else live.OPENAI) + "/batches/" + self.batch_id
+        prefix = (live.ROUTER if router else live.OPENAI) + "/batches/"
+        assert url.startswith(prefix)
+        self.batch_id = url.removeprefix(prefix)
         self.polls.append(url)
         if self.polls.count(url) == 1:
             return b'{"status":"in_progress"}'
@@ -1183,13 +1188,15 @@ def _assert_property_schemas(node):
 
 
 def test_tool_parameter_schemas_are_objects_on_both_wires():
-    bare = live.wire_schema({"type": "object", "properties": {"candidates": [{"type": "string"}]}})
-    assert bare["properties"]["candidates"] == {
-        "type": "array",
-        "items": {"type": "string"},
-        "minItems": 1,
-        "maxItems": 1,
-    }
+    from chess_analytics.analyst.tool_catalog import TOOLS_BY_NAME
+
+    source = {"type": "object", "properties": {"candidates": [{"type": "string"}]}}
+    copied = live.wire_schema(source)
+    assert copied == source and copied is not source
+    for tool in live.TOOLS:
+        assert (
+            tool["function"]["parameters"] == TOOLS_BY_NAME[tool["function"]["name"]].input_schema
+        )
     for tool in live.TOOLS:
         _assert_property_schemas(tool["function"]["parameters"])
     for tool in live.RESPONSES_TOOLS:
@@ -1440,8 +1447,13 @@ def test_sync_post_failure_is_recorded_once_and_the_arm_continues(tmp_path):
     assert attempts.count(PILOT[0]) == 1
     assert failed["error_class"] == "BatchHttpError" and failed["error_http_status"] == 503
     assert failed["failures"][PILOT[0]] == "request_failed"
-    assert result["complete"] and model["arms"]["with_engine"]["complete"]
-    assert model["arms"]["with_engine"]["correct"] == 9
+    assert failed["actual_usd"] is None and failed["reserved_usd"] > 0
+    assert (
+        result["providers"]["openrouter"]["unknown_cost_reservation_usd"] == failed["reserved_usd"]
+    )
+    assert not model["arms"]["with_engine"]["complete"]
+    assert len(model["arms"]["with_engine"]["rows"]) == 10
+    assert model["arms"]["with_engine"]["pending"] == []
 
 
 def test_sync_request_cap_stops_cleanly(tmp_path):
@@ -1463,6 +1475,8 @@ def test_sync_request_cap_stops_cleanly(tmp_path):
     assert provider["actual_usd"] <= provider["cap_usd"]
     nxt = sync_batches[-1]["reserved_usd"]
     assert provider["actual_usd"] + nxt > provider["cap_usd"]
+    assert model["arms"]["with_engine"]["rows"]
+    assert set(model["arms"]["with_engine"]["pending"])
 
 
 def test_resume_does_not_resend_answered_sync_cases(tmp_path):
@@ -1561,3 +1575,210 @@ def test_google_sync_costs_use_the_standard_tier(tmp_path):
             for _ in sync_batches
         )
         assert expected > batch_priced
+
+
+def test_sync_timeout_keeps_the_reservation(tmp_path):
+    wire = Wire()
+
+    def timed_out(method, url, headers, data):
+        if method == "POST" and url == live.ROUTER + "/chat/completions":
+            raise TimeoutError("read timed out")
+        return wire(method, url, headers, data)
+
+    result = live.run(ROOT, **options(tmp_path, timed_out, models=["google/gemini-4-neon"]))
+    failed = [
+        batch
+        for batch in result["models"]["google/gemini-4-neon"]["batches"]
+        if batch["arm"] == "with_engine"
+    ]
+    assert failed and all(batch["actual_usd"] is None for batch in failed)
+    assert all(batch["error_class"] == "TimeoutError" for batch in failed)
+    assert result["providers"]["openrouter"]["unknown_cost_reservation_usd"] == sum(
+        batch["reserved_usd"] for batch in failed
+    )
+    assert not result["complete"]
+
+
+def test_sync_client_error_settles_at_zero_and_continues(tmp_path):
+    wire = Wire()
+
+    def rejected(method, url, headers, data):
+        if method == "POST" and url == live.ROUTER + "/chat/completions":
+            body = json.loads(data)
+            question = body["messages"][1]["content"]
+            cid = next(case_id for case_id, case in CASES.items() if case["question"] == question)
+            if cid == PILOT[0]:
+                raise live.BatchHttpError(400)
+        return wire(method, url, headers, data)
+
+    result = live.run(ROOT, **options(tmp_path, rejected, models=["google/gemini-4-neon"]))
+    failed = next(
+        batch
+        for batch in result["models"]["google/gemini-4-neon"]["batches"]
+        if batch["case_ids"] == [PILOT[0]] and batch["arm"] == "with_engine"
+    )
+    assert failed["actual_usd"] == 0 and failed["error_http_status"] == 400
+    assert (
+        result["complete"]
+        and result["models"]["google/gemini-4-neon"]["arms"]["with_engine"]["complete"]
+    )
+
+
+def test_argon_and_neon_sync_ids_resume_without_collision(tmp_path):
+    wire = Wire()
+    first = options(tmp_path, wire, models=["google/gemini-4-argon", "google/gemini-4-neon"])
+    stopped = live.run(ROOT, **first)
+    ids = [
+        batch["batch_id"]
+        for model in stopped["models"].values()
+        for batch in model["batches"]
+        if batch["arm"] == "with_engine"
+    ]
+    assert len(ids) == len(set(ids))
+    sent = len(wire.sync)
+    result = live.run(
+        ROOT,
+        **options(
+            tmp_path,
+            wire,
+            resume=first["output"],
+            output=tmp_path / "both-resume.json",
+            models=["google/gemini-4-argon", "google/gemini-4-neon"],
+        ),
+    )
+    assert result["complete"] and len(wire.sync) == sent
+
+
+def test_subset_resume_counts_omitted_model_spend(tmp_path):
+    wire = Wire()
+    wire.router_cost = 1.00
+    wire.usage = {"prompt_tokens": 300, "completion_tokens": 20, "cost": 0.20}
+    first = options(
+        tmp_path,
+        wire,
+        models=["google/gemini-4-argon", "google/gemini-4-neon"],
+        openrouter_cap_usd=3,
+    )
+    stopped = live.run(ROOT, **first)
+    assert stopped["providers"]["openrouter"]["incomplete_reason"] == "cap_reached"
+    sent = len(wire.sync)
+    result = live.run(
+        ROOT,
+        **options(
+            tmp_path,
+            wire,
+            resume=first["output"],
+            output=tmp_path / "subset-cap.json",
+            models=["google/gemini-4-neon"],
+            openrouter_cap_usd=3,
+        ),
+    )
+    provider = result["providers"]["openrouter"]
+    assert result["carried_batches"]
+    assert provider["known_usd"] > 2
+    assert provider["incomplete_reason"] in {"cap_reached", "cap_overrun"}
+    assert len(wire.sync) == sent
+
+
+def test_resume_rejects_legacy_google_batch_and_old_output_limit(tmp_path):
+    wire = Wire()
+    first = options(tmp_path, wire, models=["google/gemini-4-neon"])
+    receipt = live.run(ROOT, **first)
+    legacy = json.loads(first["output"].read_text())
+    legacy["models"]["google/gemini-4-neon"]["batches"] = [
+        batch
+        for batch in legacy["models"]["google/gemini-4-neon"]["batches"]
+        if batch["arm"] == "no_engine"
+    ] + [
+        {
+            "arm": "with_engine",
+            "round": 1,
+            "case_ids": PILOT,
+            "batch_id": "batch-legacy",
+            "status": "failed",
+            "reserved_usd": 0.4,
+            "pricing": {
+                "input_usd_per_million": 1.5,
+                "output_usd_per_million": 7.5,
+                "price_checked_utc_date": "2026-12-30",
+            },
+            "actual_usd": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "missing_usage": [],
+            "failures": {},
+            "tools": {},
+        }
+    ]
+    legacy_path = tmp_path / "legacy.json"
+    legacy_path.write_text(json.dumps(legacy))
+    with pytest.raises(ValueError, match="pre-sync Google with_engine"):
+        live.run(
+            ROOT,
+            **options(
+                tmp_path,
+                pytest.fail,
+                resume=legacy_path,
+                output=tmp_path / "legacy-resume.json",
+                models=["google/gemini-4-neon"],
+            ),
+        )
+    old = json.loads(first["output"].read_text())
+    old["max_output_tokens"] = 2048
+    old_path = tmp_path / "old-limit.json"
+    old_path.write_text(json.dumps(old))
+    with pytest.raises(ValueError, match="frozen cases or instructions"):
+        live.run(
+            ROOT,
+            **options(
+                tmp_path,
+                pytest.fail,
+                resume=old_path,
+                output=tmp_path / "old-limit-resume.json",
+                models=["google/gemini-4-neon"],
+            ),
+        )
+    assert receipt["complete"]
+
+
+def test_invalid_sync_cost_stops_as_unknown_usage(tmp_path):
+    wire = Wire()
+
+    def bad_cost(method, url, headers, data):
+        raw = wire(method, url, headers, data)
+        if method == "POST" and url == live.ROUTER + "/chat/completions":
+            body = json.loads(raw)
+            body["usage"] = {**body["usage"], "cost": "nope"}
+            return json.dumps(body).encode()
+        return raw
+
+    result = live.run(ROOT, **options(tmp_path, bad_cost, models=["google/gemini-4-neon"]))
+    assert result["providers"]["openrouter"]["incomplete_reason"] == "unknown_usage"
+    assert not result["complete"]
+
+
+def test_live_catalog_can_raise_the_sync_reservation(keys, tmp_path):
+    data = catalog()
+    data["data"].extend(
+        {
+            "id": model_id,
+            "pricing": {"prompt": str(rate_in / 1e6), "completion": str(rate_out / 1e6)},
+        }
+        for model_id, rate_in, rate_out in (
+            ("google/gemini-4-argon", 4, 20),
+            ("google/gemini-4-neon", 8, 40),
+        )
+    )
+    plan = live.run(
+        ROOT,
+        pilot=True,
+        offline_prices=False,
+        models=["google/gemini-4-neon:batch"],
+        fetcher=lambda: data,
+    )
+    frozen = live.run(ROOT, pilot=True, offline_prices=True, models=["google/gemini-4-neon:batch"])
+    assert (
+        plan["models"]["google/gemini-4-neon"]["sync_output_usd_per_million"]
+        > frozen["models"]["google/gemini-4-neon"]["sync_output_usd_per_million"]
+    )
+    assert not keys

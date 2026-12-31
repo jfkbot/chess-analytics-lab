@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
 import re
-import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from http.client import HTTPSConnection, IncompleteRead
 from itertools import combinations
@@ -48,51 +48,11 @@ INSTRUCTIONS = {"no_engine": mq.NO_ENGINE_INSTRUCTIONS, "with_engine": mq.WITH_E
 ENGINE_TOOLS = ("evaluate_position", "compare_candidate_moves")
 
 
-def _schema_node(value):
-    """Return a JSON Schema node Google accepts: an object or a boolean."""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, list | tuple):
-        items = [_schema_node(item) for item in value]
-        if not items or not all(isinstance(item, dict | bool) for item in items):
-            raise ValueError("tool property schema must be an object or boolean")
-        item = items[0] if len(items) == 1 else {"anyOf": items}
-        return {
-            "type": "array",
-            "items": item,
-            "minItems": len(items),
-            "maxItems": len(items),
-        }
-    if not isinstance(value, dict):
-        raise ValueError("tool property schema must be an object or boolean")
-    node = json.loads(json.dumps(value))
-    properties = node.get("properties")
-    if isinstance(properties, dict):
-        node["properties"] = {name: _schema_node(schema) for name, schema in properties.items()}
-    items = node.get("items")
-    if isinstance(items, list | tuple):
-        repaired = [_schema_node(item) for item in items]
-        node["prefixItems"] = repaired
-        node["items"] = repaired[-1] if repaired else {}
-    elif items is not None:
-        node["items"] = _schema_node(items)
-    elif node.get("type") == "array":
-        node["items"] = {}
-    additional = node.get("additionalProperties")
-    if additional is not None:
-        node["additionalProperties"] = _schema_node(additional)
-    for key in ("anyOf", "oneOf", "allOf", "prefixItems"):
-        if isinstance(node.get(key), list):
-            node[key] = [_schema_node(item) for item in node[key]]
-    return node
-
-
 def wire_schema(schema: dict) -> dict:
     """Return a detached copy of a tool schema. This does not change tool semantics."""
-    repaired = _schema_node(schema)
-    if not isinstance(repaired, dict):
+    if not isinstance(schema, dict):
         raise ValueError("tool parameters must be an object schema")
-    return repaired
+    return copy.deepcopy(schema)
 
 
 TOOLS = [
@@ -272,6 +232,13 @@ def _model_plan(spec: Model, cases: dict, date: str, catalog: dict | None) -> di
     }
     if vendor == "google":
         sync_in, sync_out = SYNC_RATES[spec.model_id]
+        if catalog is not None and spec.model_id in catalog:
+            price = catalog[spec.model_id]
+            live_in = _amount(price["prompt"]) * 1_000_000
+            live_out = _amount(price["completion"]) * 1_000_000
+            if not live_in or not live_out or _amount(price.get("request", 0)):
+                raise ValueError("unsupported sync pricing")
+            sync_in, sync_out = max(sync_in, live_in), max(sync_out, live_out)
         model["sync_input_usd_per_million"] = _amount(sync_in)
         model["sync_output_usd_per_million"] = _amount(sync_out)
     model["harness"] = {arm: _arm_harness(model, arm) for arm in INSTRUCTIONS}
@@ -545,7 +512,7 @@ def _reconcile(model: dict, entry: dict, rows: list[dict], batch_usage: dict) ->
 
 
 def _truncated(body: dict, responses: bool) -> bool:
-    if responses:
+    if responses and "choices" not in body:
         details = body.get("incomplete_details")
         return (
             body.get("status") == "incomplete"
@@ -833,19 +800,23 @@ def _sync_call(transport, body):
 def _settle_sync(model, entry, body, exc):
     if exc is not None:
         _record_error(entry, exc, "request_failed")
-        entry["actual_usd"] = Decimal(0)
+        status = _http_status(exc)
+        # A 4xx rejection is not billed. Timeouts, resets and 5xx may be.
+        entry["actual_usd"] = Decimal(0) if status is not None and 400 <= status < 500 else None
         entry["status"] = "failed"
         return {}
     if not isinstance(body, dict):
         _record_error(entry, ValueError("invalid sync response"), "request_failed")
-        entry["actual_usd"] = Decimal(0)
+        entry["actual_usd"] = None
         entry["status"] = "failed"
         return {}
     entry["response"] = body
     try:
         usage = body.get("usage") or {}
         tokens = _tokens(usage)
-    except ValueError as err:
+        cost = usage.get("cost")
+        billed = None if cost is None else _amount(cost)
+    except (ValueError, InvalidOperation) as err:
         _record_error(entry, err, "unknown_usage")
         entry["status"] = "completed"
         return body
@@ -857,25 +828,29 @@ def _settle_sync(model, entry, body, exc):
     prompt, completion = tokens
     entry["prompt_tokens"] = prompt
     entry["completion_tokens"] = completion
-    cost = usage.get("cost")
     priced = {**model, **entry["pricing"]}
-    entry["actual_usd"] = _amount(cost) if cost is not None else _price(priced, prompt, completion)
+    entry["actual_usd"] = billed if billed is not None else _price(priced, prompt, completion)
     entry["status"] = "completed"
     return body
 
 
 def _provider_batches(receipt, provider):
-    return [
+    batches = [
         batch
         for item in receipt["models"].values()
         if item["provider"] == provider
         for batch in item["batches"]
     ]
+    batches.extend(
+        batch for batch in receipt.get("carried_batches", []) if batch["provider"] == provider
+    )
+    return batches
 
 
 def _sync_can_submit(provider, batches, reserve, ready):
     if any(
-        batch["actual_usd"] is None and batch.get("status") != "submitting" for batch in batches
+        batch["actual_usd"] is None and batch.get("status") not in {"submitting", "failed"}
+        for batch in batches
     ):
         provider["incomplete_reason"] = "unknown_usage"
         return False
@@ -884,6 +859,11 @@ def _sync_can_submit(provider, batches, reserve, ready):
             provider.update(stopped_by_cap=True, incomplete_reason="cap_reached")
         return False
     return True
+
+
+def _sync_batch_id(model, arm, number, case_id):
+    slug = model["model_id"].replace("/", "-").replace(".", "-")
+    return f"sync-{slug}-{arm}-r{number}-{case_id}"
 
 
 def _replay_sync_round(provider, pending, saved):
@@ -915,7 +895,6 @@ def _run_sync_arm(project, receipt, model, arm, cases, reference, transport, dis
             saved.setdefault(entry["round"], []).append(entry)
     if any(entry.get("error") == "unknown_usage" for group in saved.values() for entry in group):
         provider["incomplete_reason"] = "unknown_usage"
-    lock = threading.Lock()
     for number in range(1, MAX_ROUNDS + 1):
         bodies = _replay_sync_round(provider, pending, saved.get(number, []))
         if bodies is None:
@@ -933,7 +912,7 @@ def _run_sync_arm(project, receipt, model, arm, cases, reference, transport, dis
                     break
                 todo.pop(0)
                 entry = _new_entry(model, arm, number, [case_id], reserve)
-                entry["batch_id"] = f"sync-{len(model['batches']) + 1}"
+                entry["batch_id"] = _sync_batch_id(model, arm, number, case_id)
                 model["batches"].append(entry)
                 ready.append((entry, request["body"]))
             if not ready:
@@ -942,13 +921,12 @@ def _run_sync_arm(project, receipt, model, arm, cases, reference, transport, dis
             with ThreadPoolExecutor(max_workers=SYNC_CONCURRENCY) as pool:
                 futures = [pool.submit(_sync_call, transport, body) for _entry, body in ready]
                 results = [future.result() for future in futures]
-            with lock:
-                for (entry, _body), (response, exc) in zip(ready, results, strict=True):
-                    bodies[entry["case_ids"][0]] = _settle_sync(model, entry, response, exc)
+            for (entry, _body), (response, exc) in zip(ready, results, strict=True):
+                bodies[entry["case_ids"][0]] = _settle_sync(model, entry, response, exc)
             checkpoint()
             if provider["known_usd"] > provider["cap_usd"]:
                 provider.update(stopped_by_cap=True, incomplete_reason="cap_overrun")
-        if provider["incomplete_reason"] and todo:
+        if provider["incomplete_reason"] and todo and not bodies:
             break
         reached = number
         round_entry = {"arm": arm, "round": number, "tools": {}, "failures": {}}
@@ -978,9 +956,15 @@ def _run_sync_arm(project, receipt, model, arm, cases, reference, transport, dis
         {**mq.score_case(cases[cid], answer, reference["cases"][cid]), "answer": answer}
         for cid, answer in answers.items()
     ]
-    if not pending and not arm_error and not provider["incomplete_reason"]:
-        total = sum(b["actual_usd"] for b in model["batches"] if b["arm"] == arm)
-        model["arms"][arm] = _summarize_arm(receipt, arm, scored, total, model)
+    costs = [b["actual_usd"] for b in model["batches"] if b["arm"] == arm]
+    if (
+        not pending
+        and not arm_error
+        and not provider["incomplete_reason"]
+        and costs
+        and all(cost is not None for cost in costs)
+    ):
+        model["arms"][arm] = _summarize_arm(receipt, arm, scored, sum(costs), model)
     elif scored or reached or saved or provider["incomplete_reason"] == "cap_reached":
         model["arms"][arm] = {"complete": False, "rows": scored, "pending": list(pending)}
     checkpoint()
@@ -1265,6 +1249,21 @@ def _read_resume(resume, output, live, http):
     return source, {"path": str(resume.resolve()), "sha256": sha256(raw).hexdigest()}
 
 
+def _restored_entry(old):
+    pricing = old.get("pricing") or {}
+    return {
+        **old,
+        "pricing": {
+            **pricing,
+            "input_usd_per_million": _amount(pricing["input_usd_per_million"]),
+            "output_usd_per_million": _amount(pricing["output_usd_per_million"]),
+        },
+        "reserved_usd": _amount(old["reserved_usd"]),
+        "known_usd": _amount(old.get("known_usd", 0)),
+        "actual_usd": None if old["actual_usd"] is None else _amount(old["actual_usd"]),
+    }
+
+
 def _restore_batches(plans, source, ids):
     seen = set()
     for name, model in plans.items():
@@ -1276,9 +1275,13 @@ def _restore_batches(plans, source, ids):
             batch_id = old["batch_id"]
             # A pre-submit checkpoint without an ID may have reached the provider.
             arm, number = old["arm"], old["round"]
-            key = (model["provider"], batch_id)
             case_ids = old["case_ids"]
             sync = (old.get("pricing") or {}).get("api_harness") == "sync_chat_completions"
+            if model["vendor"] == "google" and arm == "with_engine" and not sync:
+                raise ValueError(
+                    "resume cannot continue a pre-sync Google with_engine batch; start a new run"
+                )
+            key = (model["provider"], name, batch_id) if sync else (model["provider"], batch_id)
             if (
                 (
                     batch_id is not None
@@ -1303,18 +1306,22 @@ def _restore_batches(plans, source, ids):
             if batch_id is not None:
                 seen.add(key)
             pricing = old.get("pricing") or _pricing(past)
-            entry = {
-                **old,
-                "pricing": {
-                    **pricing,
-                    "input_usd_per_million": _amount(pricing["input_usd_per_million"]),
-                    "output_usd_per_million": _amount(pricing["output_usd_per_million"]),
-                },
-                "reserved_usd": _amount(old["reserved_usd"]),
-                "known_usd": _amount(old.get("known_usd", 0)),
-                "actual_usd": None if old["actual_usd"] is None else _amount(old["actual_usd"]),
-            }
-            model["batches"].append(entry)
+            model["batches"].append(_restored_entry({**old, "pricing": pricing}))
+
+
+def _carry_omitted_models(receipt, source, providers):
+    carried = []
+    for name, past in source["models"].items():
+        if name in receipt["models"]:
+            continue
+        for old in past.get("batches", []):
+            if old.get("batch_id") is None:
+                providers[past["provider"]]["incomplete_reason"] = "unconfirmed_submission"
+            pricing = old.get("pricing") or _pricing(past)
+            entry = _restored_entry({**old, "pricing": pricing})
+            entry["provider"] = past["provider"]
+            carried.append(entry)
+    receipt["carried_batches"] = carried
 
 
 def run(
@@ -1373,6 +1380,7 @@ def run(
     if source is not None and (
         source.get("case_ids") != ids
         or source.get("instructions") != instructions
+        or source.get("max_output_tokens", 2048) != OUTPUT
         or any(
             source.get(field) != manifest[field]
             for field in ("case_set_sha256", "case_file_sha256", "reference_sha256")
@@ -1438,6 +1446,8 @@ def run(
         receipt["resumed_from"] = resumed_from
     if engine_hash is not None:
         receipt.update(engine_sha256=engine_hash, analytical_id=analytical_id)
+    if source is not None:
+        _carry_omitted_models(receipt, source, providers)
 
     transports = {name: _transport(name, http, sleep) for name in providers} if live else {}
     if output is not None:
@@ -1457,9 +1467,7 @@ def _execute(project, receipt, output, cases, reference, transports, dispatch):
             model.update(_totals(model["batches"]))
             model["failure_counts"] = _failure_counts(model["batches"])
         for name, provider in providers.items():
-            batches = [
-                batch for m in plans.values() if m["provider"] == name for batch in m["batches"]
-            ]
+            batches = _provider_batches(receipt, name)
             provider.update(_totals(batches))
             provider["failure_counts"] = _failure_counts(batches)
         receipt["failure_counts"] = _failure_counts(

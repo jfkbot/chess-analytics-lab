@@ -31,8 +31,8 @@ The catalog `candidates` schema was already a valid object:
 {"type":"array","minItems":1,"maxItems":6,"items":{"type":"string","minLength":4,"maxLength":5}}
 ```
 
-`wire_schema` only copies that object onto the request. The copy does not
-change the wire schema and does not fix the Google Batch failure.
+`wire_schema` is a detached copy of that object. The copy does not change
+the wire schema and does not fix the Google Batch failure.
 
 The approved probe found a provider-side bug:
 
@@ -63,12 +63,16 @@ base model id and `usage.include` so per-request cost is recorded. Sync
 calls run with concurrency 2. Before each call, settled known spend plus
 reservations plus that request's worst case at the standard price must
 stay within the provider cap. A POST is never retried. A failed call
-records `error_class` and HTTP status, then the arm continues. Tool loops
+records `error_class` and HTTP status, then the arm continues. A 4xx
+rejection settles at zero. A timeout, reset, 5xx or unreadable response
+keeps the reservation because the provider may have billed it. Tool loops
 continue per case up to `max_rounds`.
 
 The frozen price table keeps the existing batch rates and adds a separate
 sync tier: Argon $4 / $20 per million tokens, Neon $3 / $15 per million
-tokens. Dry runs and reservations use the sync tier for these arms.
+tokens. Dry runs and reservations use the sync tier for these arms. A live
+catalog check raises a sync reservation if the base model price is higher
+than the frozen tier.
 
 Receipts record `api_harness` per model and arm (`batch_api` or
 `sync_chat_completions`) and the price tier. Cost-per-correct notes which
@@ -105,7 +109,11 @@ with a floor of 1,500 tokens. Each batch or sync request settles from
 usage before the next check. If the next unit would exceed the cap, that
 provider stops with `cap_reached` and submits nothing more. Other
 providers continue. Resume never resubmits a stored batch ID or an
-answered sync case and applies the same check.
+answered sync case and applies the same check. A subset resume still
+counts settled spend and reservations from omitted models. Resume rejects
+a receipt whose output limit is not 8,192, and it rejects a pre-sync
+Google `with_engine` batch rather than treating that batch as an
+unconfirmed sync call.
 
 A run may start when the largest single-batch or single-request
 reservation fits under the cap, even if the whole-run worst case does not.
@@ -120,8 +128,11 @@ Resume may keep a subset of the source receipt models.
 
 Offline dry runs at the frozen 2026-12-30 Batch rates, with Google
 `with_engine` on the sync tier and 8,192 output tokens. The first figure
-is the whole-run worst case. The second is the largest single-batch or
-single-request reservation.
+is the planning estimate: one `no_engine` round and two `with_engine`
+rounds, each reserved from the initial request body. It is informational
+and is not a bound over four rounds of growing history. The second figure
+is the largest initial single-batch or single-request reservation. The
+enforced cap is the per-unit check above.
 
 | Scope | OpenRouter | OpenAI |
 |---|---|---|
