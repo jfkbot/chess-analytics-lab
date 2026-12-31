@@ -185,8 +185,19 @@ committed replay checks the harness. No live result is recorded here.
 [ADR 0136](adr/0136-live-move-quality-run-plan.md) freezes a separate
 six-model Batch API comparison. Preview the ten positions and both cost
 estimates with `python scripts/run_move_quality_live_v1.py --pilot --offline-prices`.
-This needs no key, engine or network. A live run needs the engine config
-above and a current local analytical snapshot for the checked worker.
+This needs no key, engine or network.
+
+In a fresh worktree, copy the working `config/engine.json` or start from
+the example above. Point `binary_path` at the absolute path of the pinned
+Stockfish 16 executable. Its SHA-256 and the config's `binary_sha256` must
+both match `00628bd9c9855c1b7ff93d7f8d51b413586cdc6336fe637f9a14a61531a05aca`.
+Restore a compatible local publication under `data/` using
+`data/analytical-moves-current.json` and the complete
+`data/analytical/published/<analytical_id>/` directory, including its manifest
+and warehouse. Include `data/published/<source_snapshot_id>/manifest.json`
+from the same publication for the checked worker's source hash validation.
+The runner checks these inputs and probes the engine before live work.
+
 Only the `with_engine` arm offers `evaluate_position` and
 `compare_candidate_moves`, for up to four batch rounds.
 See [evaluation](EVALUATION.md#move-quality-batch-runs) for spending controls.

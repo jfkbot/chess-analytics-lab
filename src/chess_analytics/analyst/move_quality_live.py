@@ -1,4 +1,4 @@
-"""Budgeted move_quality_v1 Batch API experiment (ADR 0136)."""
+"""Budgeted move_quality_v1 Batch API experiment (ADRs 0136 and 0138)."""
 
 from __future__ import annotations
 
@@ -11,22 +11,28 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
-from http.client import HTTPSConnection
+from hashlib import sha256
+from http.client import HTTPSConnection, IncompleteRead
 from itertools import combinations
 from pathlib import Path
-from urllib.parse import urlencode, urlsplit
+from random import Random
+from urllib.error import HTTPError
+from urllib.parse import quote, urlencode, urlsplit
 from uuid import uuid4
 
 from chess_analytics.analyst import move_quality as mq
 from chess_analytics.analyst.core import run_killable_tool
+from chess_analytics.analyst.engine import _engine_binary
 from chess_analytics.analyst.live_stats import exact_sign_test
 from chess_analytics.analyst.tool_catalog import TOOLS_BY_NAME, arguments_match
+from chess_analytics.dashboard.analysis import current_snapshot
 
 CHECKED_DATE = "2026-12-30"
 PROMPT = 1500
 OUTPUT = 2048
 MAX_ROUNDS = 4
-ENDPOINT = "/v1/chat/completions"
+CHAT_ENDPOINT = "/v1/chat/completions"
+RESPONSES_ENDPOINT = "/v1/responses"
 ROUTER = "https://openrouter.ai/api/v1"
 OPENAI = "https://api.openai.com/v1"
 PILOT_CAPS = {"openrouter": 3, "openai": 2}
@@ -44,6 +50,19 @@ TOOLS = [
     }
     for name in ENGINE_TOOLS
 ]
+RESPONSES_TOOLS = [{"type": "function", **tool["function"], "strict": False} for tool in TOOLS]
+EXPOSED_PILOT_IDS = (
+    "mq_001",
+    "mq_002",
+    "mq_012",
+    "mq_023",
+    "mq_034",
+    "mq_045",
+    "mq_056",
+    "mq_067",
+    "mq_079",
+    "mq_090",
+)
 
 
 @dataclass(frozen=True)
@@ -90,12 +109,32 @@ def select_pilot_cases(cases: list[dict]) -> list[str]:
     raise ValueError("missing pilot candidate")
 
 
+def select_fresh_pilot_cases(cases: list[dict]) -> list[str]:
+    return select_pilot_cases([case for case in cases if case["id"] not in EXPOSED_PILOT_IDS])
+
+
+def _case_ids(cases: list[dict], pilot_set: str | None) -> list[str]:
+    if pilot_set == "original":
+        return select_pilot_cases(cases)
+    if pilot_set == "fresh":
+        return select_fresh_pilot_cases(cases)
+    return [case["id"] for case in cases]
+
+
 class BatchHttpError(OSError):
     """Non-2xx batch HTTP response. The message stays generic so secrets stay out."""
 
     def __init__(self, status: int):
         super().__init__("batch HTTP failure")
         self.status = status
+
+
+def _http_status(exc: Exception) -> int | None:
+    if isinstance(exc, BatchHttpError):
+        return exc.status
+    if isinstance(exc, HTTPError):
+        return exc.code
+    return None
 
 
 def _http(method: str, url: str, headers: dict, data: bytes | None) -> bytes:
@@ -131,7 +170,7 @@ def _price(model: dict, prompt: int, completion: int) -> Decimal:
     ) / 1_000_000
 
 
-def _model_plan(spec: Model, count: int, date: str, catalog: dict | None) -> dict:
+def _model_plan(spec: Model, cases: dict, date: str, catalog: dict | None) -> dict:
     incoming, outgoing = _amount(spec.input_rate), _amount(spec.output_rate)
     if spec.provider == "openrouter" and catalog is not None:
         price = catalog[spec.catalog_id]
@@ -152,11 +191,14 @@ def _model_plan(spec: Model, count: int, date: str, catalog: dict | None) -> dic
         "arms": {},
         "batches": [],
     }
-    model["estimated_usd"] = 3 * count * _price(model, PROMPT, OUTPUT)
+    model["estimated_usd"] = sum(
+        rounds * _reservation(model, _requests(model, arm, _initial_input(cases, arm)))
+        for arm, rounds in (("no_engine", 1), ("with_engine", 2))
+    )
     return model
 
 
-def _plans(selected, count, offline, fetcher, openai_date, today):
+def _plans(selected, cases, offline, fetcher, openai_date, today):
     try:
         catalog = None
         if not offline and any(spec.provider == "openrouter" for spec in selected):
@@ -164,7 +206,7 @@ def _plans(selected, count, offline, fetcher, openai_date, today):
         return {
             spec.model_id: _model_plan(
                 spec,
-                count,
+                cases,
                 openai_date if spec.provider == "openai" else (CHECKED_DATE if offline else today),
                 catalog,
             )
@@ -181,8 +223,19 @@ class BatchTransport:
         self.http = http
         self.sleep = sleep
 
+    def get_bytes(self, path: str) -> bytes:
+        for attempt in range(6):
+            try:
+                return self.http("GET", self.base + path, self.headers, None)
+            except (OSError, IncompleteRead) as exc:
+                status = _http_status(exc)
+                if status is not None and status != 429 and not 500 <= status < 600:
+                    raise
+                self.sleep(min(2**attempt, 16))
+        return self.http("GET", self.base + path, self.headers, None)
+
     def get(self, path):
-        return json.loads(self.http("GET", self.base + path, self.headers, None))
+        return json.loads(self.get_bytes(path))
 
     def post(self, path, body, content_type="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -193,7 +246,7 @@ class BatchTransport:
         # Vertex can take up to 96 hours.
         for _ in range(6000):
             batch = self.get("/batches/" + batch_id)
-            if batch["status"] in {"completed", "failed", "expired", "cancelled"}:
+            if batch["status"] == "completed" or batch["status"] in TERMINAL_FAILURES:
                 return batch
             self.sleep(60)
         raise TimeoutError("batch polling limit")
@@ -205,7 +258,7 @@ class OpenRouterBatch(BatchTransport):
         return self.post(
             "/batches",
             {
-                "endpoint": ENDPOINT,
+                "endpoint": CHAT_ENDPOINT,
                 "model": model_id.removesuffix(":batch"),
                 "requests": requests,
             },
@@ -227,14 +280,14 @@ class OpenRouterBatch(BatchTransport):
 
 
 class OpenAIBatch(BatchTransport):
-    def submit(self, model_id: str, requests: list[dict]) -> str:
+    def submit(self, _model_id: str, requests: list[dict]) -> str:
         lines = [
             json.dumps(
                 {
                     "custom_id": row["custom_id"],
                     "method": "POST",
-                    "url": ENDPOINT,
-                    "body": {"model": model_id, **row["body"]},
+                    "url": RESPONSES_ENDPOINT,
+                    "body": row["body"],
                 }
             )
             for row in requests
@@ -260,7 +313,7 @@ class OpenAIBatch(BatchTransport):
             "/batches",
             {
                 "input_file_id": upload["id"],
-                "endpoint": ENDPOINT,
+                "endpoint": RESPONSES_ENDPOINT,
                 "completion_window": "24h",
             },
         )["id"]
@@ -269,23 +322,39 @@ class OpenAIBatch(BatchTransport):
         rows = []
         for field in ("output_file_id", "error_file_id"):
             if file_id := batch.get(field):
-                url = f"{self.base}/files/{file_id}/content"
-                data = self.http("GET", url, self.headers, None)
+                data = self.get_bytes(f"/files/{quote(file_id, safe='')}/content")
                 rows.extend(json.loads(line) for line in data.splitlines() if line.strip())
         return rows
 
 
-def _requests(provider: str, arm: str, pending: dict) -> list[dict]:
-    options = (
-        {"reasoning": {"effort": "medium"}, "max_tokens": OUTPUT}
-        if provider == "openrouter"
-        else {"reasoning_effort": "medium", "max_completion_tokens": OUTPUT}
-    )
+def _initial_input(cases: dict, arm: str) -> dict:
+    return {
+        case_id: [
+            {"role": "system", "content": INSTRUCTIONS[arm]},
+            {"role": "user", "content": case["question"]},
+        ]
+        for case_id, case in cases.items()
+    }
+
+
+def _requests(model: dict, arm: str, pending: dict) -> list[dict]:
+    options: dict = {"reasoning": {"effort": "medium"}}
+    router = model["provider"] == "openrouter"
+    if router:
+        options["max_tokens"] = OUTPUT
+    else:
+        options.update(
+            model=model["model_id"],
+            max_output_tokens=OUTPUT,
+            store=False,
+            include=["reasoning.encrypted_content"],
+        )
     if arm == "with_engine":
-        options["tools"] = TOOLS
+        options["tools"] = TOOLS if router else RESPONSES_TOOLS
+    input_key = "messages" if router else "input"
     return [
-        {"custom_id": case_id, "body": {"messages": messages, **options}}
-        for case_id, messages in pending.items()
+        {"custom_id": case_id, "body": {input_key: items, **options}}
+        for case_id, items in pending.items()
     ]
 
 
@@ -295,14 +364,19 @@ def _reservation(model, requests):
     return _price(model, prompt, len(requests) * OUTPUT)
 
 
-def _tokens(usage: dict) -> tuple[int, int]:
-    prompt, completion = usage["prompt_tokens"], usage["completion_tokens"]
+def _tokens(usage: dict, *, responses: bool = False) -> tuple[int, int] | None:
+    keys = (
+        ("input_tokens", "output_tokens") if responses else ("prompt_tokens", "completion_tokens")
+    )
+    prompt, completion = (usage.get(key) for key in keys)
+    if prompt is None or completion is None:
+        return None
     if any(type(n) is not int or n < 0 for n in (prompt, completion)):
         raise ValueError("invalid usage")
     return prompt, completion
 
 
-def _reconcile(model: dict, entry: dict, rows: list[dict]) -> dict:
+def _reconcile(model: dict, entry: dict, rows: list[dict], batch_usage: dict) -> dict:
     """Prefer the whole OpenRouter bill over row costs. Never add both."""
     router = model["provider"] == "openrouter"
     bodies = {}
@@ -313,38 +387,87 @@ def _reconcile(model: dict, entry: dict, rows: list[dict]) -> dict:
             raise ValueError("unexpected or duplicate result")
         response = row.get("response") or {}
         body = response.get("body") or {}
-        bodies[case_id] = (
-            body if not row.get("error") and response.get("status_code", 200) == 200 else {}
+        failed = (
+            row.get("error") is not None
+            or body.get("error") is not None
+            or not 200 <= response.get("status_code", 200) < 300
         )
+        bodies[case_id] = {} if failed else body
         usage = body.get("usage") or {}
         cost = usage.get("cost") if router else None
-        if "prompt_tokens" in usage and "completion_tokens" in usage:
-            prompt, completion = _tokens(usage)
+        tokens = _tokens(usage, responses=not router and "prompt_tokens" not in usage)
+        if tokens is not None:
+            prompt, completion = tokens
             entry["prompt_tokens"] += prompt
             entry["completion_tokens"] += completion
             if cost is None:
                 cost = _price(model, prompt, completion)
+        elif failed and not usage:
+            cost = Decimal(0)
         else:
             entry["missing_usage"].append(case_id)
         if cost is not None:
             costs.append(_amount(cost))
+    entry["missing_results"] = sorted(set(entry["case_ids"]) - bodies.keys())
     if entry["actual_usd"] is None:
         if len(costs) == len(entry["case_ids"]):
             entry["actual_usd"] = sum(costs)
+        elif (
+            not router
+            and not entry["missing_results"]
+            and (totals := _tokens(batch_usage, responses="prompt_tokens" not in batch_usage))
+            is not None
+            and all(
+                value >= entry[key]
+                for key, value in zip(("prompt_tokens", "completion_tokens"), totals, strict=True)
+            )
+        ):
+            entry["prompt_tokens"], entry["completion_tokens"] = totals
+            entry["actual_usd"] = _price(model, *totals)
+            entry["usage_source"] = "batch"
         else:
             entry["known_usd"] = sum(costs)
-    entry["missing_results"] = sorted(set(entry["case_ids"]) - bodies.keys())
     return bodies
 
 
-def _follow_up(project, messages, message, dispatch, events):
+def _message(body: dict, responses: bool) -> dict:
+    if not responses or "output" not in body:
+        # Read older OpenAI Chat Completions results during recovery.
+        return body["choices"][0]["message"]
+    items = body["output"]
+    parts = [part for item in items if item["type"] == "message" for part in item["content"]]
+    calls = [
+        {"id": item["call_id"], "function": {"name": item["name"], "arguments": item["arguments"]}}
+        for item in items
+        if item["type"] == "function_call"
+    ]
+    refusal = any(part["type"] == "refusal" for part in parts)
+    texts = [part["text"] for part in parts if part["type"] == "output_text"]
+    return {
+        "content": "".join(texts) if all(isinstance(text, str) for text in texts) else None,
+        "refusal": refusal,
+        "tool_calls": calls,
+    }
+
+
+def _follow_up(project, history, message, dispatch, events, *, responses, output):
     calls = message["tool_calls"]
     if not isinstance(calls, list) or len(calls) > 4:
         raise ValueError("invalid tool calls")
-    assistant = {"role": "assistant", "content": message.get("content"), "tool_calls": calls}
-    if "reasoning_details" in message:
-        assistant["reasoning_details"] = message["reasoning_details"]
-    messages.append(assistant)
+    if responses:
+        if output is None:
+            output = [
+                {"type": "function_call", "call_id": call["id"], **call["function"]}
+                for call in calls
+            ]
+        history.extend(
+            {key: value for key, value in item.items() if key != "status"} for item in output
+        )
+    else:
+        assistant = {"role": "assistant", "content": message.get("content"), "tool_calls": calls}
+        if "reasoning_details" in message:
+            assistant["reasoning_details"] = message["reasoning_details"]
+        history.append(assistant)
     for call in calls:
         function = call["function"]
         name = function["name"]
@@ -353,17 +476,21 @@ def _follow_up(project, messages, message, dispatch, events):
             raise ValueError("unsupported tool or arguments")
         _, result = dispatch(project, name, args)
         events.append(name)
-        messages.append(
-            {
-                "role": "tool",
-                "tool_call_id": call["id"],
-                "content": json.dumps(result),
-            }
-        )
+        if responses:
+            history.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": call["id"],
+                    "output": json.dumps(result),
+                }
+            )
+        else:
+            history.append(
+                {"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)}
+            )
 
 
-def _answer(message: dict) -> dict:
-    answer = json.loads(message["content"])
+def _scoring_fields(answer: dict) -> dict:
     if answer.get("status") not in ("answered", "refused"):
         raise ValueError("invalid answer")
     # Keep only scoring fields. Free text, reasoning and provider errors stay out.
@@ -377,7 +504,49 @@ def _answer(message: dict) -> dict:
     return result
 
 
-def _advance(project, entry, bodies, pending, answers, dispatch):
+def _json_objects(content: str):
+    start = depth = 0
+    quoted = escaped = False
+    for index, char in enumerate(content):
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char in "{[":
+            if depth == 0:
+                start = index
+            depth += 1
+        elif char == '"' and depth:
+            quoted = True
+        elif char in "}]" and depth:
+            depth -= 1
+            if depth == 0 and content[start] == "{" and char == "}":
+                yield content[start : index + 1]
+
+
+def _answer(content, question_type: str) -> tuple[dict, str | None]:
+    try:
+        whole = json.loads(content)
+    except json.JSONDecodeError:
+        whole = None
+    if isinstance(whole, dict):
+        return _scoring_fields(whole), None
+    if isinstance(content, str):
+        field = "move" if question_type == "best_move" else "acceptable"
+        for candidate in _json_objects(content):
+            try:
+                answer = _scoring_fields(json.loads(candidate))
+            except ValueError:
+                continue
+            if answer["status"] == "refused" or field in answer:
+                return answer, "json_with_extra_text"
+    raise ValueError("invalid answer")
+
+
+def _advance(project, entry, bodies, pending, answers, dispatch, cases, responses):
     follow_up = {}
     for case_id, messages in pending.items():
         if case_id not in bodies:
@@ -386,7 +555,7 @@ def _advance(project, entry, bodies, pending, answers, dispatch):
         body = bodies[case_id]
         failure = "request_failed"
         try:
-            message = body["choices"][0]["message"]
+            message = _message(body, responses)
             if message.get("tool_calls"):
                 if entry.get("error"):
                     follow_up[case_id] = messages
@@ -396,11 +565,25 @@ def _advance(project, entry, bodies, pending, answers, dispatch):
                     failure = "unexpected_tool" if entry["arm"] == "no_engine" else "round_limit"
                     raise ValueError
                 events = entry["tools"][case_id] = []
-                _follow_up(project, messages, message, dispatch, events)
+                _follow_up(
+                    project,
+                    messages,
+                    message,
+                    dispatch,
+                    events,
+                    responses=responses,
+                    output=body.get("output") if responses else None,
+                )
                 follow_up[case_id] = messages
             else:
                 failure = "invalid_answer"
-                answers[case_id] = _answer(message)
+                if responses and "output" in body and message["refusal"]:
+                    answers[case_id] = {"status": "refused"}
+                    continue
+                answer, note = _answer(message["content"], cases[case_id]["question_type"])
+                answers[case_id] = answer
+                if note:
+                    entry.setdefault("parse_notes", {})[case_id] = note
         except Exception:
             answers[case_id] = {"status": "refused"}
             entry["failures"][case_id] = failure
@@ -421,6 +604,80 @@ def _totals(batches):
     }
 
 
+def _record_error(entry: dict, exc: Exception, reason="transport_or_result_failure"):
+    entry.update(error=reason, error_class=type(exc).__name__)
+    if (status := _http_status(exc)) is not None:
+        entry["error_http_status"] = status
+
+
+def _pricing(model: dict) -> dict:
+    return {
+        key: model[key]
+        for key in ("input_usd_per_million", "output_usd_per_million", "price_checked_utc_date")
+    }
+
+
+def _new_entry(model, arm, number, pending, reserve):
+    return {
+        "arm": arm,
+        "round": number,
+        "case_ids": list(pending),
+        "batch_id": None,
+        "status": "submitting",
+        "reserved_usd": reserve,
+        "pricing": _pricing(model),
+        "actual_usd": None,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "missing_usage": [],
+        "failures": {},
+        "tools": {},
+    }
+
+
+def _collect(transport, model, entry):
+    current = _new_entry(
+        model, entry["arm"], entry["round"], entry["case_ids"], entry["reserved_usd"]
+    )
+    current.update(batch_id=entry["batch_id"], status=entry["status"], pricing=entry["pricing"])
+    bodies = {}
+    terminal = None
+    try:
+        batch = transport.poll(entry["batch_id"])
+        current["status"] = batch["status"]
+        if batch["status"] in TERMINAL_FAILURES:
+            terminal = "batch_" + batch["status"]
+        usage = batch.get("usage") or {}
+        if model["provider"] == "openrouter" and usage.get("cost") is not None:
+            current["actual_usd"] = _amount(usage["cost"])
+        try:
+            rows = transport.results(batch)
+        except Exception as exc:
+            if (status := _http_status(exc)) is not None:
+                current["results_http_status"] = status
+            raise
+        bodies = _reconcile({**model, **entry["pricing"]}, current, rows, usage)
+    except Exception as exc:
+        _record_error(current, exc, terminal or "transport_or_result_failure")
+
+    if current["actual_usd"] is None:
+        if entry["actual_usd"] is not None:
+            for key in ("actual_usd", "prompt_tokens", "completion_tokens"):
+                current[key] = entry[key]
+        else:
+            current["known_usd"] = max(current.get("known_usd", 0), entry.get("known_usd", 0))
+    if "error" not in current:
+        if terminal:
+            current["error"] = terminal
+        elif current["actual_usd"] is None:
+            current["error"] = "unknown_usage"
+        elif current["missing_results"]:
+            current["error"] = "missing_results"
+    entry.clear()
+    entry.update(current)
+    return bodies
+
+
 def _submit(transport, model, entry, requests, checkpoint):
     try:
         batch_id = transport.submit(model["model_id"], requests)
@@ -430,101 +687,117 @@ def _submit(transport, model, entry, requests, checkpoint):
             or transport.headers["Authorization"].removeprefix("Bearer ") in batch_id
         ):
             raise ValueError("invalid batch id")
-        entry.update(batch_id=batch_id, status="submitted")
-        checkpoint()
-        batch = transport.poll(batch_id)
-        entry["status"] = batch["status"]
-        if model["provider"] == "openrouter":
-            total = (batch.get("usage") or {}).get("cost")
-            if total is not None:
-                entry["actual_usd"] = _amount(total)
-        try:
-            rows = transport.results(batch)
-        except Exception as exc:
-            # A terminal failed/expired/cancelled batch keeps that status even if
-            # the results fetch itself returns non-2xx. Still halt; never retry.
-            if (http_status := getattr(exc, "status", None)) is not None:
-                entry["results_http_status"] = http_status
-            if batch["status"] in TERMINAL_FAILURES:
-                entry["error"] = "batch_" + batch["status"]
-                return {}
-            raise
-        bodies = _reconcile(model, entry, rows)
-    except Exception:
-        entry["error"] = "transport_or_result_failure"
+    except Exception as exc:
+        _record_error(entry, exc)
         return {}
-    if batch["status"] != "completed":
-        entry["error"] = "batch_" + batch["status"]
-    elif entry["actual_usd"] is None:
-        entry["error"] = "unknown_usage"
-    elif entry["missing_results"]:
-        entry["error"] = "missing_results"
-    return bodies
+    entry.update(batch_id=batch_id, status="submitted")
+    checkpoint()
+    return _collect(transport, model, entry)
 
 
-def _run_arm(project, receipt, model, arm, cases, reference, transport, dispatch, checkpoint):
+def _run_arm(
+    project, receipt, model, arm, cases, reference, transport, dispatch, checkpoint, recovered
+):
     provider = receipt["providers"][model["provider"]]
-    pending = {
-        case_id: [
-            {"role": "system", "content": INSTRUCTIONS[arm]},
-            {"role": "user", "content": case["question"]},
-        ]
-        for case_id, case in cases.items()
-    }
+    saved = {entry["round"]: entry for entry in model["batches"] if entry["arm"] == arm}
+    pending = _initial_input(cases, arm)
     answers = {}
+    arm_error = False
+    reached = 0
     for number in range(1, MAX_ROUNDS + 1):
-        requests = _requests(model["provider"], arm, pending)
-        reserve = _reservation(model, requests)
-        spent = provider["actual_usd"]
-        if spent >= provider["cap_usd"] or spent + reserve > provider["cap_usd"]:
-            provider.update(stopped_by_cap=True, incomplete_reason="cap")
-            break
-        entry = {
-            "arm": arm,
-            "round": number,
-            "case_ids": list(pending),
-            "batch_id": None,
-            "status": "submitting",
-            "reserved_usd": reserve,
-            "actual_usd": None,
-            "prompt_tokens": 0,
-            "completion_tokens": 0,
-            "missing_usage": [],
-            "failures": {},
-            "tools": {},
-        }
-        model["batches"].append(entry)
-        checkpoint()
-        bodies = _submit(transport, model, entry, requests, checkpoint)
-        pending = _advance(project, entry, bodies, pending, answers, dispatch)
+        if number in saved:
+            entry = saved[number]
+            if entry["batch_id"] is None:
+                break
+            if set(entry["case_ids"]) != pending.keys():
+                provider["incomplete_reason"] = "resume_case_mismatch"
+                arm_error = True
+                break
+            bodies = recovered[(model["provider"], entry["batch_id"])]
+        else:
+            if provider["incomplete_reason"]:
+                break
+            requests = _requests(model, arm, pending)
+            reserve = _reservation(model, requests)
+            spent = provider["actual_usd"]
+            if spent is None:
+                provider["incomplete_reason"] = "unknown_usage"
+                break
+            if spent >= provider["cap_usd"] or spent + reserve > provider["cap_usd"]:
+                provider.update(stopped_by_cap=True, incomplete_reason="cap")
+                break
+            entry = _new_entry(model, arm, number, pending, reserve)
+            model["batches"].append(entry)
+            checkpoint()
+            bodies = _submit(transport, model, entry, requests, checkpoint)
+        reached = number
+        pending = _advance(
+            project, entry, bodies, pending, answers, dispatch, cases, model["provider"] == "openai"
+        )
         if entry.get("error"):
             provider["incomplete_reason"] = entry["error"]
-        if entry["actual_usd"] is not None and spent + entry["actual_usd"] > provider["cap_usd"]:
-            provider.update(stopped_by_cap=True, incomplete_reason="cap_overrun")
+            arm_error = True
         checkpoint()
-        if provider["incomplete_reason"] or not pending:
+        if provider["known_usd"] > provider["cap_usd"]:
+            provider.update(stopped_by_cap=True, incomplete_reason="cap_overrun")
+        if arm_error or not pending:
             break
 
     scored = [
         {**mq.score_case(cases[cid], answer, reference["cases"][cid]), "answer": answer}
         for cid, answer in answers.items()
     ]
-    if len(scored) == len(cases) and not provider["incomplete_reason"]:
+    if not pending and not arm_error and reached >= max(saved, default=0):
         total = sum(b["actual_usd"] for b in model["batches"] if b["arm"] == arm)
-        meta = {
-            "arm": arm,
-            "instructions_sha256": receipt["instructions"][arm],
-            "cost_usd": float(total),
-        }
-        metrics = mq.summarize(receipt, meta, scored, True)
-        metrics.update(kind=receipt["kind"], complete=True)
-        model["arms"][arm] = metrics
-    else:
+        model["arms"][arm] = _summarize_arm(receipt, arm, scored, total)
+    elif scored or reached or saved or provider["incomplete_reason"] == "cap":
         model["arms"][arm] = {"complete": False, "rows": scored, "pending": list(pending)}
     checkpoint()
 
 
-def _comparisons(models: dict) -> list:
+def _summarize_arm(receipt, arm, scored, total):
+    meta = {
+        "arm": arm,
+        "instructions_sha256": receipt["instructions"][arm],
+        "cost_usd": float(total),
+    }
+    if receipt["pilot"]:
+        metrics = mq.summarize(receipt, meta, scored, True)
+    else:
+        exposed = [row for row in scored if row["case_id"] in EXPOSED_PILOT_IDS]
+        headline = [row for row in scored if row["case_id"] not in EXPOSED_PILOT_IDS]
+        metrics = mq.summarize(receipt, meta, headline, True)
+        excluded = {"rows", "kind", "instructions_sha256", "cost_usd", "cost_per_correct_answer"}
+        for scope, rows in (("all_cases", scored), ("exposed_pilot", exposed)):
+            metrics[scope] = {
+                key: value
+                for key, value in mq.summarize(receipt, {"arm": arm}, rows, True).items()
+                if key not in excluded
+            }
+        metrics.update(headline_scope="unexposed_90", cost_per_correct_answer=None, rows=scored)
+    metrics.update(kind=receipt["kind"], complete=True)
+    return metrics
+
+
+def _compare_cp_loss(left: dict, right: dict) -> dict:
+    differences = [
+        min(row["cp_loss"], mq.CLIP_CP) - min(right[cid]["cp_loss"], mq.CLIP_CP)
+        for cid, row in sorted(left.items())
+        if row["cp_loss"] is not None and right[cid]["cp_loss"] is not None
+    ]
+    n = len(differences)
+    if not n:
+        return {"pairs": 0, "mean_left_minus_right": None, "ci95": None}
+    rng = Random(20261018)
+    estimates = sorted(sum(rng.choices(differences, k=n)) / n for _ in range(2000))
+    return {
+        "pairs": n,
+        "mean_left_minus_right": sum(differences) / n,
+        "ci95": [estimates[math.floor(1999 * 0.025)], estimates[math.ceil(1999 * 0.975)]],
+    }
+
+
+def _comparisons(models: dict, case_scope: set[str]) -> list:
     complete = [
         (name, arm, metrics)
         for name, model in models.items()
@@ -541,14 +814,17 @@ def _comparisons(models: dict) -> list:
             )
         ):
             continue
+        left_rows = {row["case_id"]: row for row in x["rows"] if row["case_id"] in case_scope}
+        right_rows = {row["case_id"]: row for row in y["rows"] if row["case_id"] in case_scope}
         comparisons.append(
             {
                 "left": [left, a],
                 "right": [right, b],
                 **exact_sign_test(
-                    {row["case_id"]: [row["correct"]] for row in x["rows"]},
-                    {row["case_id"]: [row["correct"]] for row in y["rows"]},
+                    {cid: [row["in_tolerance"]] for cid, row in left_rows.items()},
+                    {cid: [row["in_tolerance"]] for cid, row in right_rows.items()},
                 ),
+                "paired_centipawn_loss": _compare_cp_loss(left_rows, right_rows),
             }
         )
     return comparisons
@@ -590,10 +866,115 @@ def _save(receipt, output):
     return public
 
 
+def _preflight_engine(project: Path, fen: str) -> tuple[str, str]:
+    config = project / "config/engine.json"
+    if not config.is_file():
+        raise ValueError(f"missing engine config {config}")
+    try:
+        _, engine_hash = _engine_binary(project)
+    except ValueError as exc:
+        raise ValueError(f"{config}: {exc}") from None
+    if engine_hash != mq.PINNED_ENGINE_SHA256:
+        raise ValueError(f"{config}: engine binary SHA-256 differs from the move-quality pin")
+
+    pointer = project / "data/analytical-moves-current.json"
+    try:
+        identity = json.loads(pointer.read_text()).get("analytical_id")
+        if isinstance(identity, str) and re.fullmatch(r"[0-9a-f]{24}", identity):
+            snapshot = project / "data/analytical/published" / identity
+            if not snapshot.is_dir():
+                raise ValueError(f"missing analytical snapshot directory {snapshot}")
+            manifest = json.loads((snapshot / "manifest.json").read_text())
+            source_id = manifest.get("source_snapshot_id")
+            if isinstance(source_id, str) and re.fullmatch(r"[0-9a-f]{24}", source_id):
+                source = project / "data/published" / source_id / "manifest.json"
+                if not source.is_file():
+                    raise ValueError(f"missing analytical source manifest {source}")
+        snapshot = current_snapshot(project)
+    except Exception as exc:
+        raise ValueError(f"checked analytical snapshot unavailable via {pointer}: {exc}") from None
+    try:
+        dataset_id, probe = run_killable_tool(project, "evaluate_position", {"fen": fen})
+        if probe["engine"]["binary_sha256"] != engine_hash:
+            raise ValueError("checked engine SHA-256 changed")
+        if dataset_id != snapshot.name:
+            raise ValueError("checked analytical snapshot changed")
+    except Exception as exc:
+        raise ValueError(
+            f"checked engine probe failed for {config}: {type(exc).__name__}"
+        ) from None
+    return engine_hash, dataset_id
+
+
+def _read_resume(resume, output, live, http):
+    if not live:
+        raise ValueError("--resume requires --live")
+    if output is not None and output.resolve() == resume.resolve():
+        raise ValueError("--resume requires a new output path")
+    raw = resume.read_bytes()
+    source = json.loads(raw)
+    kinds = {"live"} if http is _http else {"live", "fixture"}
+    if (
+        not isinstance(source, dict)
+        or source.get("schema_version") != "move-quality-batch-v1"
+        or source.get("kind") not in kinds
+        or not isinstance(source.get("models"), dict)
+    ):
+        raise ValueError("--resume requires a live move-quality batch receipt")
+    return source, {"path": str(resume.resolve()), "sha256": sha256(raw).hexdigest()}
+
+
+def _restore_batches(plans, source, ids):
+    seen = set()
+    for name, model in plans.items():
+        past = source["models"][name]
+        if (past["provider"], past["catalog_id"]) != (model["provider"], model["catalog_id"]):
+            raise ValueError("resume model or provider mismatch")
+        rounds = dict.fromkeys(INSTRUCTIONS, 0)
+        for old in past["batches"]:
+            batch_id = old["batch_id"]
+            # A pre-submit checkpoint without an ID may have reached the provider.
+            arm, number = old["arm"], old["round"]
+            key = (model["provider"], batch_id)
+            case_ids = old["case_ids"]
+            if (
+                (
+                    batch_id is not None
+                    and (not re.fullmatch(r"[a-zA-Z0-9_-]+", batch_id) or key in seen)
+                )
+                or arm not in rounds
+                or number != rounds[arm] + 1
+                or number > MAX_ROUNDS
+                or not case_ids
+                or len(case_ids) != len(set(case_ids))
+                or not set(case_ids).issubset(ids)
+                or (number == 1 and set(case_ids) != set(ids))
+            ):
+                raise ValueError("invalid saved batch in resume receipt")
+            rounds[arm] = number
+            if batch_id is not None:
+                seen.add(key)
+            pricing = old.get("pricing") or _pricing(past)
+            entry = {
+                **old,
+                "pricing": {
+                    **pricing,
+                    "input_usd_per_million": _amount(pricing["input_usd_per_million"]),
+                    "output_usd_per_million": _amount(pricing["output_usd_per_million"]),
+                },
+                "reserved_usd": _amount(old["reserved_usd"]),
+                "known_usd": _amount(old.get("known_usd", 0)),
+                "actual_usd": None if old["actual_usd"] is None else _amount(old["actual_usd"]),
+            }
+            model["batches"].append(entry)
+
+
 def run(
     project: Path,
     *,
     pilot: bool = False,
+    pilot_fresh: bool = False,
+    resume: Path | None = None,
     models: list[str] | None = None,
     live: bool = False,
     openrouter_cap_usd: float | None = None,
@@ -607,6 +988,19 @@ def run(
     sleep: Callable = time.sleep,
     dispatch: Callable = run_killable_tool,
 ) -> dict:
+    if pilot and pilot_fresh:
+        raise ValueError("choose only one pilot set")
+    pilot_set = "fresh" if pilot_fresh else "original" if pilot else None
+    source = resumed_from = None
+    if resume is not None:
+        source, resumed_from = _read_resume(resume, output, live, http)
+        saved_set = source.get("pilot_set", "original" if source["pilot"] else None)
+        if pilot_set is not None and pilot_set != saved_set:
+            raise ValueError("resume pilot selection differs from the source receipt")
+        if models is not None or saved_set not in (None, "original", "fresh"):
+            raise ValueError("resume uses the model and pilot scope from the source receipt")
+        pilot_set = saved_set
+        models = list(source["models"])
     selected = [
         spec
         for spec in MATRIX
@@ -617,11 +1011,11 @@ def run(
     now = datetime.now(UTC)
     today = now.date().isoformat()
     caps = {"openai": openai_cap_usd, "openrouter": openrouter_cap_usd}
-    providers = _providers(selected, caps, pilot, live)
     if live and not acknowledge_personal_account:
         raise ValueError("live mode requires --acknowledge-personal-account")
     if live and offline_prices:
         raise ValueError("--offline-prices is for dry runs only")
+    providers = _providers(selected, caps, pilot_set is not None, live)
     if live and "openai" in providers and openai_price_checked_utc_date != today:
         raise ValueError("recheck OpenAI Batch rates and supply --openai-price-checked-utc-date")
 
@@ -632,15 +1026,31 @@ def run(
     instructions = {key: mq.instructions_sha256(value) for key, value in INSTRUCTIONS.items()}
     if instructions != manifest["instructions"]:
         raise ValueError("move-quality instructions changed")
-    ids = select_pilot_cases(frozen) if pilot else [case["id"] for case in frozen]
+    ids = _case_ids(frozen, pilot_set)
     cases = {case["id"]: case for case in frozen if case["id"] in ids}
-    plans = _plans(
-        selected, len(ids), offline_prices, fetcher, openai_price_checked_utc_date, today
-    )
+    if source is not None and (
+        source.get("case_ids") != ids
+        or source.get("instructions") != instructions
+        or any(
+            source.get(field) != manifest[field]
+            for field in ("case_set_sha256", "case_file_sha256", "reference_sha256")
+        )
+    ):
+        raise ValueError("resume receipt differs from the selected frozen cases or instructions")
+    engine_hash = analytical_id = None
+    if live and dispatch is run_killable_tool:
+        engine_hash, analytical_id = _preflight_engine(project, frozen[0]["fen"])
+        if source is not None and source.get("analytical_id", analytical_id) != analytical_id:
+            raise ValueError(
+                "resume requires the analytical snapshot recorded in the source receipt"
+            )
+    plans = _plans(selected, cases, offline_prices, fetcher, openai_price_checked_utc_date, today)
+    if source is not None:
+        _restore_batches(plans, source, ids)
     for name, provider in providers.items():
         estimate = sum(m["estimated_usd"] for m in plans.values() if m["provider"] == name)
         provider["estimated_usd"] = estimate
-        if live and estimate > provider["cap_usd"]:
+        if live and source is None and estimate > provider["cap_usd"]:
             raise ValueError(f"{name} preflight estimate ${estimate} exceeds cap")
 
     receipt = {
@@ -649,7 +1059,9 @@ def run(
         "started_utc": now.isoformat(),
         "api_harness": "batch_api",
         "kind": "dry_run" if not live else ("live" if http is _http else "fixture"),
-        "pilot": pilot,
+        "pilot": pilot_set is not None,
+        "pilot_set": pilot_set,
+        "exposed_pilot_ids": list(EXPOSED_PILOT_IDS),
         "case_ids": ids,
         "case_set_sha256": manifest["case_set_sha256"],
         "case_file_sha256": manifest["case_file_sha256"],
@@ -670,22 +1082,23 @@ def run(
     }
     if live and output is None:
         output = project / "work" / f"move-quality-{receipt['run_id']}.json"
-    transports = {name: _transport(name, http, sleep) for name in providers} if live else {}
-    if live and dispatch is run_killable_tool:
-        # Verify the configured engine and local snapshot before spending.
-        try:
-            _, probe = dispatch(project, "evaluate_position", {"fen": frozen[0]["fen"]})
-            receipt["engine_sha256"] = probe["engine"]["binary_sha256"]
-        except Exception:
-            raise ValueError(
-                "checked engine unavailable, check the local snapshot and config"
-            ) from None
+    if resumed_from is not None:
+        receipt["resumed_from"] = resumed_from
+    if engine_hash is not None:
+        receipt.update(engine_sha256=engine_hash, analytical_id=analytical_id)
 
+    transports = {name: _transport(name, http, sleep) for name in providers} if live else {}
     if output is not None:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.touch(exist_ok=False)
     if not live:
         return _save(receipt, output)
+
+    return _execute(project, receipt, output, cases, reference, transports, dispatch)
+
+
+def _execute(project, receipt, output, cases, reference, transports, dispatch):
+    plans, providers = receipt["models"], receipt["providers"]
 
     def checkpoint():
         for model in plans.values():
@@ -704,11 +1117,23 @@ def run(
         _save(receipt, output)
 
     checkpoint()
+    recovered = {}
+    for model in plans.values():
+        name = model["provider"]
+        for entry in model["batches"]:
+            if entry["batch_id"] is None:
+                providers[name]["incomplete_reason"] = "unconfirmed_submission"
+                continue
+            recovered[(name, entry["batch_id"])] = _collect(transports[name], model, entry)
+            if entry.get("error"):
+                providers[name]["incomplete_reason"] = entry["error"]
+            checkpoint()
+        if providers[name]["known_usd"] > providers[name]["cap_usd"]:
+            providers[name].update(stopped_by_cap=True, incomplete_reason="cap_overrun")
+
     for model in plans.values():
         name = model["provider"]
         for arm in INSTRUCTIONS:
-            if providers[name]["incomplete_reason"]:
-                break
             _run_arm(
                 project,
                 receipt,
@@ -719,7 +1144,15 @@ def run(
                 transports[name],
                 dispatch,
                 checkpoint,
+                recovered,
             )
-    receipt["complete"] = all(p["incomplete_reason"] is None for p in providers.values())
-    receipt["paired_sign_tests"] = _comparisons(plans)
+    receipt["complete"] = all(p["incomplete_reason"] is None for p in providers.values()) and all(
+        model["arms"].get(arm, {}).get("complete")
+        for model in plans.values()
+        for arm in INSTRUCTIONS
+    )
+    if not receipt["pilot"]:
+        all_cases = set(cases)
+        receipt["paired_sign_tests"] = _comparisons(plans, all_cases.difference(EXPOSED_PILOT_IDS))
+        receipt["paired_sign_tests_all_cases"] = _comparisons(plans, all_cases)
     return _save(receipt, output)

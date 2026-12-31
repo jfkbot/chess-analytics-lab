@@ -5,6 +5,7 @@ import runpy
 from collections import Counter
 from datetime import UTC, datetime
 from email.parser import BytesParser
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,18 @@ PILOT = [
     "mq_067",
     "mq_079",
     "mq_090",
+]
+FRESH = [
+    "mq_003",
+    "mq_004",
+    "mq_013",
+    "mq_024",
+    "mq_035",
+    "mq_046",
+    "mq_057",
+    "mq_068",
+    "mq_080",
+    "mq_091",
 ]
 ASTRA = "gpt-6.3-astra"
 OPUS = "anthropic/claude-opus-5.6"
@@ -93,14 +106,15 @@ def test_dry_run_and_pilot(keys, tmp_path):
     plan = live.run(ROOT, pilot=True, offline_prices=True, output=output)
     assert json.loads(output.read_text()) == plan
     assert plan["kind"] == "dry_run" and plan["case_ids"] == PILOT
-    assert plan["providers"]["openrouter"]["estimated_usd"] == 2.2893
-    assert plan["providers"]["openai"]["estimated_usd"] == 1.761
+    assert plan["pilot_set"] == "original" and plan["exposed_pilot_ids"] == PILOT
+    assert plan["providers"]["openrouter"]["estimated_usd"] == 2.370121
+    assert plan["providers"]["openai"]["estimated_usd"] == 1.83273
     assert len(plan["models"]) == 6
     assert all(m["price_checked_utc_date"] == "2026-12-30" for m in plan["models"].values())
     full = live.run(ROOT, fetcher=catalog)
     assert len(full["case_ids"]) == 100
-    assert full["providers"]["openrouter"]["estimated_usd"] == 22.893
-    assert full["providers"]["openai"]["estimated_usd"] == 17.61
+    assert full["providers"]["openrouter"]["estimated_usd"] == 23.699897
+    assert full["providers"]["openai"]["estimated_usd"] == 18.32629
     assert not keys
 
 
@@ -164,8 +178,8 @@ def tool_call(cid):
 
 def reply(row):
     cid, body = row["custom_id"], row["body"]
-    if "tools" in body and len(body["messages"]) == 2 and cid in PILOT[:2]:
-        return {"tool_calls": [tool_call(cid)]}
+    if "tools" in body and len(body.get("messages", body.get("input"))) == 2 and cid in PILOT[:2]:
+        return {"tool_calls": [tool_call(cid)], "content": "Checking the position."}
     ref = REF[cid]
     if "tools" not in body and cid == PILOT[0]:
         answer = {"status": "refused"}
@@ -174,6 +188,30 @@ def reply(row):
     else:
         answer = {"status": "answered", "move": ref["best_move"]}
     return {"content": json.dumps(answer)}
+
+
+def response_output(message):
+    output = [{"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "encrypted"}]
+    for call in message.get("tool_calls", []):
+        output.append(
+            {
+                "type": "function_call",
+                "call_id": call["id"],
+                "status": "completed",
+                **call["function"],
+            }
+        )
+    if message.get("content") is not None:
+        output.append(
+            {
+                "type": "message",
+                "id": "msg_1",
+                "role": "assistant",
+                "status": "completed",
+                "content": [{"type": "output_text", "text": message["content"], "annotations": []}],
+            }
+        )
+    return output
 
 
 class Wire:
@@ -189,19 +227,28 @@ class Wire:
         self.message = reply
 
     def rows(self):
-        return [
-            {
-                "custom_id": item["custom_id"],
-                "response": {
-                    "status_code": 200,
-                    "body": {
-                        "usage": self.usage,
-                        "choices": [{"message": self.message(item)}],
-                    },
-                },
-            }
-            for item in reversed(self.posts[-1][1])
-        ]
+        rows = []
+        for item in reversed(self.posts[-1][1]):
+            message = self.message(item)
+            if "input" in item["body"]:
+                usage = (
+                    None
+                    if self.usage is None
+                    else {
+                        "input_tokens": self.usage["prompt_tokens"],
+                        "output_tokens": self.usage["completion_tokens"],
+                    }
+                )
+                body = {"usage": usage, "output": response_output(message)}
+            else:
+                body = {"usage": self.usage, "choices": [{"message": message}]}
+            rows.append(
+                {
+                    "custom_id": item["custom_id"],
+                    "response": {"status_code": 200, "body": body},
+                }
+            )
+        return rows
 
     def __call__(self, method, url, headers, data):
         router = url.startswith(live.ROUTER)
@@ -275,31 +322,49 @@ def test_matrix_wire_tools_receipt_and_statistics(keys, tmp_path):
         else:
             assert payload == {
                 "input_file_id": "file-input",
-                "endpoint": "/v1/chat/completions",
+                "endpoint": "/v1/responses",
                 "completion_window": "24h",
             }
         assert [r["custom_id"] for r in rows] == (PILOT[:2] if index % 3 == 2 else PILOT)
         for row in rows:
             body = row["body"]
-            messages = body["messages"]
+            messages = body["messages" if router else "input"]
             if router:
                 assert body["reasoning"] == {"effort": "medium"} and body["max_tokens"] == 2048
             else:
-                assert row["method"] == "POST" and row["url"] == "/v1/chat/completions"
+                assert row["method"] == "POST" and row["url"] == "/v1/responses"
                 assert body["model"] == spec.model_id
-                assert (
-                    body["reasoning_effort"] == "medium" and body["max_completion_tokens"] == 2048
-                )
+                assert body["reasoning"] == {"effort": "medium"}
+                assert body["max_output_tokens"] == 2048 and body["store"] is False
+                assert body["include"] == ["reasoning.encrypted_content"]
+                assert "previous_response_id" not in body and "messages" not in body
             assert messages[1]["content"] == CASES[row["custom_id"]]["question"]
             if index % 3:
                 assert messages[0]["content"] == mq.WITH_ENGINE_INSTRUCTIONS
-                assert [t["function"]["name"] for t in body["tools"]] == list(live.ENGINE_TOOLS)
+                if router:
+                    assert [t["function"]["name"] for t in body["tools"]] == list(live.ENGINE_TOOLS)
+                else:
+                    assert body["tools"] == [
+                        {"type": "function", **tool["function"], "strict": False}
+                        for tool in live.TOOLS
+                    ]
             else:
                 assert messages[0]["content"] == mq.NO_ENGINE_INSTRUCTIONS and "tools" not in body
-            if index % 3 == 2:
+            if index % 3 == 2 and router:
                 assert messages[2]["role"] == "assistant" and messages[3]["role"] == "tool"
                 assert messages[3]["tool_call_id"] == messages[2]["tool_calls"][0]["id"]
                 assert "checked" in json.loads(messages[3]["content"])
+            elif index % 3 == 2:
+                initial = wire.posts[index - 1][1][PILOT.index(row["custom_id"])]["body"]["input"]
+                assert messages[:2] == initial
+                assert messages[2]["type"] == "reasoning"
+                assert messages[2]["encrypted_content"] == "encrypted"
+                assert messages[3]["type"] == "function_call" and "status" not in messages[3]
+                assert messages[4]["type"] == "message" and "status" not in messages[4]
+                assert messages[4]["content"][0]["text"] == "Checking the position."
+                assert messages[5]["type"] == "function_call_output"
+                assert messages[5]["call_id"] == messages[3]["call_id"]
+                assert "checked" in json.loads(messages[5]["output"])
     for spec in live.MATRIX:
         model = result["models"][spec.model_id]
         assert model["catalog_id"] == spec.catalog_id and model["provider"] == spec.provider
@@ -317,10 +382,7 @@ def test_matrix_wire_tools_receipt_and_statistics(keys, tmp_path):
         assert with_tools["cost_per_correct_answer"] == with_tools["cost_usd"] / 10
     assert result["providers"]["openrouter"]["actual_usd"] == 0.24
     assert result["providers"]["openai"]["actual_usd"] == 0.044
-    tests = result["paired_sign_tests"]
-    assert len(tests) == 24
-    assert sum(t["favor_right"] for t in tests) == 6
-    assert all(t["method"] == "exact_sign_mcnemar" for t in tests)
+    assert result["paired_sign_tests"] == []
 
 
 @pytest.mark.parametrize(
@@ -348,8 +410,8 @@ def test_independent_cap_before_followup(tmp_path, name, model, other):
             tmp_path,
             wire,
             models=[ASTRA, OPUS],
-            openai_cap_usd=1.41 if name == "openai" else 2,
-            openrouter_cap_usd=0.705 if name == "openrouter" else 3,
+            openai_cap_usd=1.47 if name == "openai" else 2,
+            openrouter_cap_usd=0.74 if name == "openrouter" else 3,
         ),
     )
     provider = result["providers"][name]
@@ -409,6 +471,7 @@ def test_failed_poll_retains_id_reservation_and_no_secret(tmp_path, keys):
     assert not result["complete"] and len(wire.posts) == 1
     batch = result["models"][ASTRA]["batches"][0]
     assert batch["batch_id"] == "batch-1"
+    assert batch["error_class"] == "OSError" and "error_http_status" not in batch
     provider = result["providers"]["openai"]
     assert provider["actual_usd"] is None
     assert provider["unknown_cost_reservation_usd"] == batch["reserved_usd"] > 0
@@ -508,7 +571,14 @@ def test_checked_engine_functions_for_both_providers(tmp_path, monkeypatch):
     result = live.run(ROOT, **opts)
     assert result["complete"] and len(wire.posts) == 6
     for _, rows in wire.posts[2::3]:
-        outputs = [json.loads(r["body"]["messages"][-1]["content"]) for r in rows]
+        outputs = [
+            json.loads(
+                r["body"]["input"][-1]["output"]
+                if "input" in r["body"]
+                else r["body"]["messages"][-1]["content"]
+            )
+            for r in rows
+        ]
         assert all(out["engine"]["binary_sha256"] == digest(binary) for out in outputs)
         assert "root" in outputs[0]
         assert outputs[1]["candidates"][0]["uci"] == CASES[PILOT[1]]["candidate_move"]
@@ -597,7 +667,7 @@ def test_openai_error_file_id_is_ingested(tmp_path):
 
 def test_post_submission_cap_overrun_halts_provider(tmp_path):
     wire = Wire()
-    wire.router_cost = 0.72
+    wire.router_cost = 0.75
     result = live.run(
         ROOT,
         **options(
@@ -605,14 +675,14 @@ def test_post_submission_cap_overrun_halts_provider(tmp_path):
             wire,
             models=[OPUS],
             openai_cap_usd=None,
-            openrouter_cap_usd=0.71,
+            openrouter_cap_usd=0.74,
         ),
     )
     provider = result["providers"]["openrouter"]
     assert len(wire.posts) == 1
     assert not result["complete"] and provider["stopped_by_cap"]
     assert provider["incomplete_reason"] == "cap_overrun"
-    assert provider["actual_usd"] == 0.72
+    assert provider["actual_usd"] == 0.75
     assert provider["actual_usd"] > provider["cap_usd"]
 
 
@@ -680,3 +750,361 @@ def test_terminal_batch_keeps_status_when_results_fetch_fails(tmp_path, status):
     assert provider["unknown_cost_reservation_usd"] == 0
     assert batch["actual_usd"] == 0.02
     assert not result["complete"]
+
+
+def test_fresh_pilot_is_stratified_and_has_pilot_caps(keys, tmp_path, capsys):
+    assert live.select_fresh_pilot_cases(list(reversed(CASES.values()))) == FRESH
+    assert not set(PILOT) & set(FRESH)
+    assert len({(CASES[i]["phase"], CASES[i]["difficulty"]) for i in FRESH}) == 9
+    main = runpy.run_path(str(ROOT / "scripts/run_move_quality_live_v1.py"))["main"]
+    assert main(["--pilot-fresh", "--offline-prices"]) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["pilot_set"] == "fresh" and plan["case_ids"] == FRESH
+    assert plan["exposed_pilot_ids"] == PILOT
+    with pytest.raises(ValueError, match="pilot limit"):
+        live.run(
+            ROOT,
+            **options(tmp_path, pytest.fail, pilot=False, pilot_fresh=True, openai_cap_usd=2.01),
+        )
+    assert not keys
+
+
+@pytest.mark.parametrize("model", [ASTRA, OPUS])
+def test_json_recovery_is_identical_for_both_providers(tmp_path, model):
+    wire = Wire()
+    texts = {
+        PILOT[0]: json.dumps({"status": "answered", "move": REF[PILOT[0]]["best_move"]}),
+        PILOT[1]: '{"status":"answered","acceptable":true}\n\nExplanation.',
+        PILOT[2]: 'Leading text {"status":"answered","acceptable":"true"} then '
+        + json.dumps({"status": "answered", "acceptable": True, "note": 'Escaped } " {'}),
+        PILOT[3]: 'Example: ```json\n{"status":"refused"}\n```',
+        PILOT[4]: 'Invalid {"status":"answered","acceptable":tru}',
+        PILOT[5]: 'Nested {"wrapper":{"status":"refused"}}',
+        PILOT[6]: '[{"status":"refused"}]',
+    }
+    wire.message = lambda row: {"content": texts.get(row["custom_id"], '{"status":"refused"}')}
+    result = live.run(ROOT, **options(tmp_path, wire, models=[model]))
+    batch = result["models"][model]["batches"][0]
+    assert batch["parse_notes"] == dict.fromkeys(PILOT[1:4], "json_with_extra_text")
+    assert batch["failures"] == dict.fromkeys(PILOT[4:7], "invalid_answer")
+    rows = {row["case_id"]: row for row in result["models"][model]["arms"]["no_engine"]["rows"]}
+    assert rows[PILOT[0]]["in_tolerance"]
+    assert (
+        rows[PILOT[1]]["answer"]
+        == rows[PILOT[2]]["answer"]
+        == {
+            "status": "answered",
+            "acceptable": True,
+        }
+    )
+    assert all(rows[cid]["refused"] for cid in PILOT[3:7])
+
+
+def test_openai_batch_usage_accounts_for_missing_row_usage(tmp_path):
+    wire = Wire()
+    rows = wire.rows
+
+    def partly_metered():
+        result = rows()
+        if len(wire.posts) == 1:
+            del result[0]["response"]["body"]["usage"]
+        return result
+
+    def batch_usage(method, url, headers, data):
+        raw = wire(method, url, headers, data)
+        if method == "GET" and url.endswith("/batches/batch-1"):
+            batch = json.loads(raw)
+            if batch["status"] == "completed":
+                batch["usage"] = {"input_tokens": 3001, "output_tokens": 203}
+                return json.dumps(batch).encode()
+        return raw
+
+    wire.rows = partly_metered
+    result = live.run(ROOT, **options(tmp_path, batch_usage, models=[ASTRA]))
+    first = result["models"][ASTRA]["batches"][0]
+    assert result["complete"] and first["usage_source"] == "batch"
+    assert first["prompt_tokens"] == 3001 and first["completion_tokens"] == 203
+    assert first["actual_usd"] == (3001 * 4 + 203 * 20) / 1e6
+
+
+@pytest.mark.parametrize("cap", [0.30, 3])
+def test_resume_polls_saved_id_and_keeps_cumulative_cap(tmp_path, cap):
+    wire = Wire()
+    wire.router_cost = 0.10
+    neon = "google/gemini-4-neon"
+
+    def broken(method, url, headers, data):
+        if method == "GET":
+            raise live.BatchHttpError(403)
+        return wire(method, url, headers, data)
+
+    first = options(tmp_path, broken, models=[OPUS, neon])
+    stopped = live.run(ROOT, **first)
+    source = first["output"]
+    original = source.read_bytes()
+    batch = stopped["models"][OPUS]["batches"][0]
+    assert batch["error_http_status"] == 403 and batch["error_class"] == "BatchHttpError"
+    assert len(wire.posts) == 1 and batch["batch_id"] == "batch-1"
+
+    with pytest.raises(ValueError, match="new output path"):
+        live.run(ROOT, **options(tmp_path, wire, resume=source))
+    with pytest.raises(ValueError, match="requires --live"):
+        live.run(ROOT, resume=source)
+    output = tmp_path / "resumed.json"
+    result = live.run(
+        ROOT, **options(tmp_path, wire, resume=source, output=output, openrouter_cap_usd=cap)
+    )
+    assert source.read_bytes() == original
+    assert result["resumed_from"] == {"path": str(source), "sha256": sha256(original).hexdigest()}
+    assert result == json.loads(output.read_text())
+    assert result["models"][OPUS]["arms"]["no_engine"]["complete"]
+    assert result["models"][OPUS]["batches"][0]["batch_id"] == "batch-1"
+    assert "error_class" not in result["models"][OPUS]["batches"][0]
+    assert wire.polls[:2] == [live.ROUTER + "/batches/batch-1"] * 2
+    if cap == 3:
+        assert result["complete"] and len(wire.posts) == 6
+        assert result["models"][neon]["arms"]["with_engine"]["complete"]
+        assert result["providers"]["openrouter"]["actual_usd"] == 0.60
+        engine_reserve = result["models"][OPUS]["batches"][1]["reserved_usd"]
+        assert engine_reserve < 0.30 < engine_reserve + wire.router_cost
+    else:
+        assert not result["complete"] and len(wire.posts) == 1
+        assert result["providers"]["openrouter"]["incomplete_reason"] == "cap"
+        assert result["providers"]["openrouter"]["actual_usd"] == wire.router_cost
+
+
+def test_resume_retains_reservation_when_interrupted_before_saving_batch_id(tmp_path):
+    wire = Wire()
+    first_batch = None
+
+    def interrupted(method, url, headers, data):
+        nonlocal first_batch
+        raw = wire(method, url, headers, data)
+        if method == "GET" and json.loads(raw)["status"] == "completed":
+            first_batch = raw
+        if method == "POST" and len(wire.posts) == 2:
+            raise KeyboardInterrupt
+        return raw
+
+    first = options(tmp_path, interrupted, models=[OPUS])
+    with pytest.raises(KeyboardInterrupt):
+        live.run(ROOT, **first)
+    source = first["output"]
+    saved = json.loads(source.read_bytes())
+    pending = saved["models"][OPUS]["batches"][1]
+    assert pending["batch_id"] is None and pending["status"] == "submitting"
+    assert "error" not in pending and pending["reserved_usd"] > 0
+    assert first_batch is not None
+
+    def recover(method, url, _headers, _data):
+        assert method == "GET" and url.endswith("/batches/batch-1")
+        return first_batch
+
+    result = live.run(
+        ROOT, **options(tmp_path, recover, resume=source, output=tmp_path / "resumed.json")
+    )
+    provider = result["providers"]["openrouter"]
+    assert not result["complete"] and provider["incomplete_reason"] == "unconfirmed_submission"
+    assert provider["known_usd"] == wire.router_cost and provider["actual_usd"] is None
+    assert provider["unknown_cost_reservation_usd"] == pending["reserved_usd"]
+    model = result["models"][OPUS]
+    assert model["arms"]["no_engine"]["complete"] and not model["arms"]["with_engine"]["complete"]
+    assert model["batches"][1]["batch_id"] is None
+
+
+def test_resume_legacy_openai_error_file_settles_zero_without_resubmission(tmp_path):
+    wire = Wire()
+    saved_rows = None
+
+    def stopped_wire(method, url, headers, data):
+        nonlocal saved_rows
+        if method == "GET" and url.endswith("/batches/batch-2"):
+            raise ConnectionResetError
+        if method == "GET" and url.endswith("/file-output/content"):
+            saved_rows = [
+                {
+                    "custom_id": row["custom_id"],
+                    "response": {
+                        "status_code": 200,
+                        "body": {
+                            "usage": wire.usage,
+                            "choices": [{"message": reply(row)}],
+                        },
+                    },
+                }
+                for row in wire.posts[0][1]
+            ]
+        return wire(method, url, headers, data)
+
+    first = options(tmp_path, stopped_wire, models=[ASTRA])
+    stopped = live.run(ROOT, **first)
+    source = first["output"]
+    stopped.pop("pilot_set")
+    batches = stopped["models"][ASTRA]["batches"]
+    for batch in batches:
+        batch.pop("pricing")
+    batches[1].update(status="completed", error="unknown_usage")
+    original = json.dumps(stopped).encode()
+    source.write_bytes(original)
+    posted = len(wire.posts)
+    assert posted == 2 and batches[1]["actual_usd"] is None
+
+    def recover(method, url, _headers, _data):
+        assert method == "GET"
+        if url.endswith("/batches/batch-1"):
+            return b'{"status":"completed","output_file_id":"file-old-output"}'
+        if url.endswith("/batches/batch-2"):
+            return (
+                b'{"status":"completed","error_file_id":"file-old-error",'
+                b'"usage":{"input_tokens":0,"output_tokens":0}}'
+            )
+        if url.endswith("/file-old-output/content"):
+            return b"\n".join(json.dumps(row).encode() for row in saved_rows)
+        assert url.endswith("/file-old-error/content")
+        return b"\n".join(
+            json.dumps(
+                {
+                    "custom_id": cid,
+                    "response": {
+                        "status_code": 400,
+                        "body": {"error": {"message": "incompatible function tools"}},
+                    },
+                }
+            ).encode()
+            for cid in PILOT
+        )
+
+    result = live.run(
+        ROOT, **options(tmp_path, recover, resume=source, output=tmp_path / "resumed.json")
+    )
+    model = result["models"][ASTRA]
+    assert source.read_bytes() == original
+    assert result["complete"] and result["pilot_set"] == "original"
+    assert model["batches"][1]["actual_usd"] == model["batches"][1]["prompt_tokens"] == 0
+    assert model["batches"][1]["failures"] == dict.fromkeys(PILOT, "request_failed")
+    assert model["unknown_cost_reservation_usd"] == 0 and model["actual_usd"] == 0.016
+    assert model["arms"]["with_engine"]["refusal_rate"] == 1
+
+
+def test_transient_status_and_file_gets_are_retried(tmp_path):
+    wire = Wire()
+    delays = []
+    poll = iter([live.BatchHttpError(429), live.BatchHttpError(503), ConnectionResetError()])
+    download = iter([TimeoutError()])
+
+    def intermittent(method, url, headers, data):
+        if method == "GET":
+            error = next(download if url.endswith("/content") else poll, None)
+            if error is not None:
+                raise error
+        return wire(method, url, headers, data)
+
+    result = live.run(ROOT, **options(tmp_path, intermittent, models=[ASTRA], sleep=delays.append))
+    assert result["complete"] and len(wire.posts) == 3
+    assert delays == [1, 2, 4, 60, 1, 60, 60]
+
+
+@pytest.mark.parametrize("method_to_break", ["POST", "GET"])
+def test_terminal_http_status_and_post_is_never_retried(tmp_path, method_to_break):
+    wire = Wire()
+    failures = []
+    delays = []
+
+    def broken(method, url, headers, data):
+        if method == method_to_break:
+            failures.append(url)
+            raise live.BatchHttpError(503)
+        return wire(method, url, headers, data)
+
+    result = live.run(ROOT, **options(tmp_path, broken, models=[OPUS], sleep=delays.append))
+    batch = result["models"][OPUS]["batches"][0]
+    assert batch["error_class"] == "BatchHttpError" and batch["error_http_status"] == 503
+    assert batch["error"] == "transport_or_result_failure"
+    if method_to_break == "POST":
+        assert len(failures) == 1 and not delays and batch["batch_id"] is None
+    else:
+        assert len(set(failures)) == 1 and len(failures) == 7 and batch["batch_id"]
+        assert delays == [1, 2, 4, 8, 16, 16]
+
+
+@pytest.mark.parametrize(
+    ("problem", "match"),
+    [
+        ("no_config", "missing engine config.*config/engine.json"),
+        ("no_binary", "engine binary is missing"),
+        ("wrong_config_hash", "engine binary hash mismatch"),
+        ("wrong_pin", "SHA-256 differs from the move-quality pin"),
+        ("no_pointer", "analytical-moves-current.json"),
+        ("no_snapshot", "missing analytical snapshot directory"),
+    ],
+)
+def test_local_setup_fails_before_keys_catalog_or_receipt(
+    keys, tmp_path, monkeypatch, problem, match
+):
+    project = tmp_path / "project"
+    (project / "config").mkdir(parents=True)
+    (project / "evals").symlink_to(ROOT / "evals", target_is_directory=True)
+    executable = tmp_path / "stockfish"
+    actual = sha256(b"offline fixture").hexdigest()
+    if problem != "no_binary":
+        executable.write_bytes(b"offline fixture")
+    if problem != "no_config":
+        (project / "config/engine.json").write_text(
+            json.dumps(
+                {
+                    "version": "1",
+                    "binary_path": str(executable),
+                    "binary_sha256": "0" * 64 if problem == "wrong_config_hash" else actual,
+                }
+            )
+        )
+    if problem != "wrong_pin":
+        monkeypatch.setattr(mq, "PINNED_ENGINE_SHA256", actual)
+    if problem == "no_snapshot":
+        (project / "data").mkdir()
+        (project / "data/analytical-moves-current.json").write_text(
+            json.dumps({"analytical_id": "0" * 24})
+        )
+
+    opts = options(
+        tmp_path, pytest.fail, models=[OPUS], dispatch=live.run_killable_tool, fetcher=pytest.fail
+    )
+    with pytest.raises(ValueError, match=match):
+        live.run(project, **opts)
+    assert not keys and not opts["output"].exists()
+
+
+def test_full_report_covers_unexposed_all_and_exposed_cases(tmp_path):
+    result = live.run(
+        ROOT, **options(tmp_path, Wire(), models=[OPUS], pilot=False, openrouter_cap_usd=8)
+    )
+    assert result["complete"] and len(result["case_ids"]) == 100
+    metrics = result["models"][OPUS]["arms"]["no_engine"]
+    assert metrics["headline_scope"] == "unexposed_90"
+    assert len(metrics["rows"]) == 100 and metrics["cases"] == 90 and metrics["correct"] == 90
+    assert metrics["in_tolerance_wilson"] == mq.wilson_interval(90, 90)
+    assert metrics["exposed_pilot"]["cases"] == 10 and metrics["exposed_pilot"]["correct"] == 9
+    all_cases = metrics["all_cases"]
+    assert all_cases["cases"] == 100 and all_cases["correct"] == 99
+    assert all_cases["in_tolerance_wilson"] == mq.wilson_interval(99, 100)
+    assert all_cases.keys() == metrics["exposed_pilot"].keys()
+    assert not {"rows", "kind", "instructions_sha256", "cost_usd", "cost_per_correct_answer"} & (
+        all_cases.keys()
+    )
+    [comparison] = result["paired_sign_tests"]
+    assert comparison["method"] == "exact_sign_mcnemar"
+    assert comparison["ties"] == 90 and comparison["discordant"] == 0
+    cp = comparison["paired_centipawn_loss"]
+    assert 0 < cp["pairs"] <= 45 and cp["mean_left_minus_right"] == 0 and cp["ci95"] == [0, 0]
+
+    [all_comparison] = result["paired_sign_tests_all_cases"]
+    assert all_comparison["method"] == "exact_sign_mcnemar"
+    assert (all_comparison["left"], all_comparison["right"]) == (
+        comparison["left"],
+        comparison["right"],
+    )
+    assert all_comparison["ties"] == 99 and all_comparison["discordant"] == 1
+    assert all_comparison["favor_right"] == 1 and all_comparison["p_value"] == 1
+    all_cp = all_comparison["paired_centipawn_loss"]
+    assert cp["pairs"] < all_cp["pairs"] == all_cases["average_centipawn_loss_n"]
+    assert all_cp["mean_left_minus_right"] == 0 and all_cp["ci95"] == [0, 0]
