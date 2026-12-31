@@ -379,14 +379,17 @@ python scripts/run_move_quality_live_v1.py --pilot --offline-prices
 
 Use `--pilot-fresh` for the second ten-case set, or omit both pilot flags to
 estimate the full run on the existing 100 frozen positions. Repeat `--model`
-to select a subset. Without `--offline-prices`, the dry run checks the public
-OpenRouter catalog when needed. Dry runs never read credentials.
+or pass `--models` with comma-separated catalog IDs to select a subset.
+Without `--offline-prices`, the dry run checks the public OpenRouter catalog
+when needed. Dry runs never read credentials. Every request keeps an
+8,192-token output limit
+([ADR 0139](adr/0139-google-tool-schema-and-output-budget.md)).
 
 Live execution requires [local engine setup](ENGINE.md#engine-config),
 personal keys for selected providers, written approval, `--live`,
 `--acknowledge-personal-account` and explicit `--openrouter-cap-usd` and
-`--openai-cap-usd` for the corresponding providers. Pilot limits are $3 and
-$2 respectively. Confirm OpenAI rates on run day and supply
+`--openai-cap-usd` for the corresponding providers. Pilot limits are $9 and
+$7 respectively. Confirm OpenAI rates on run day and supply
 `--openai-price-checked-utc-date YYYY-MM-DD`. Full runs need new approvals.
 Live receipts default to `work/move-quality-<run_id>.json`. Use `--output`
 for a new path. To continue an incomplete receipt, use `--resume <receipt>`

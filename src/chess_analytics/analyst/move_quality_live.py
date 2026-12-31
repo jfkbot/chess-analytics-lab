@@ -1,4 +1,4 @@
-"""Budgeted move_quality_v1 Batch API experiment (ADRs 0136 and 0138)."""
+"""Budgeted move_quality_v1 Batch API experiment (ADRs 0136, 0138 and 0139)."""
 
 from __future__ import annotations
 
@@ -29,23 +29,72 @@ from chess_analytics.dashboard.analysis import current_snapshot
 
 CHECKED_DATE = "2026-12-30"
 PROMPT = 1500
-OUTPUT = 2048
+OUTPUT = 8192
 MAX_ROUNDS = 4
 CHAT_ENDPOINT = "/v1/chat/completions"
 RESPONSES_ENDPOINT = "/v1/responses"
 ROUTER = "https://openrouter.ai/api/v1"
 OPENAI = "https://api.openai.com/v1"
-PILOT_CAPS = {"openrouter": 3, "openai": 2}
+PILOT_CAPS = {"openrouter": 9, "openai": 7}
 TERMINAL_FAILURES = {"failed", "expired", "cancelled"}
 INSTRUCTIONS = {"no_engine": mq.NO_ENGINE_INSTRUCTIONS, "with_engine": mq.WITH_ENGINE_INSTRUCTIONS}
 ENGINE_TOOLS = ("evaluate_position", "compare_candidate_moves")
+
+
+def _schema_node(value):
+    """Return a JSON Schema node Google accepts: an object or a boolean."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, list | tuple):
+        items = [_schema_node(item) for item in value]
+        if not items or not all(isinstance(item, dict | bool) for item in items):
+            raise ValueError("tool property schema must be an object or boolean")
+        item = items[0] if len(items) == 1 else {"anyOf": items}
+        return {
+            "type": "array",
+            "items": item,
+            "minItems": len(items),
+            "maxItems": len(items),
+        }
+    if not isinstance(value, dict):
+        raise ValueError("tool property schema must be an object or boolean")
+    node = json.loads(json.dumps(value))
+    properties = node.get("properties")
+    if isinstance(properties, dict):
+        node["properties"] = {name: _schema_node(schema) for name, schema in properties.items()}
+    items = node.get("items")
+    if isinstance(items, list | tuple):
+        repaired = [_schema_node(item) for item in items]
+        node["prefixItems"] = repaired
+        node["items"] = repaired[-1] if repaired else {}
+    elif items is not None:
+        node["items"] = _schema_node(items)
+    elif node.get("type") == "array":
+        node["items"] = {}
+    additional = node.get("additionalProperties")
+    if additional is not None:
+        node["additionalProperties"] = _schema_node(additional)
+    for key in ("anyOf", "oneOf", "allOf", "prefixItems"):
+        if isinstance(node.get(key), list):
+            node[key] = [_schema_node(item) for item in node[key]]
+    return node
+
+
+def wire_schema(schema: dict) -> dict:
+    """Detach a tool schema and keep every property schema an object or boolean."""
+    repaired = _schema_node(schema)
+    if not isinstance(repaired, dict):
+        raise ValueError("tool parameters must be an object schema")
+    return repaired
+
+
 TOOLS = [
     {
         "type": "function",
         "function": {
             "name": name,
             "description": TOOLS_BY_NAME[name].description,
-            "parameters": TOOLS_BY_NAME[name].input_schema,
+            "parameters": wire_schema(TOOLS_BY_NAME[name].input_schema),
         },
     }
     for name in ENGINE_TOOLS
@@ -430,6 +479,31 @@ def _reconcile(model: dict, entry: dict, rows: list[dict], batch_usage: dict) ->
     return bodies
 
 
+def _truncated(body: dict, responses: bool) -> bool:
+    if responses:
+        details = body.get("incomplete_details")
+        return (
+            body.get("status") == "incomplete"
+            and isinstance(details, dict)
+            and details.get("reason") == "max_output_tokens"
+        )
+    choices = body.get("choices")
+    return (
+        isinstance(choices, list)
+        and bool(choices)
+        and isinstance(choices[0], dict)
+        and choices[0].get("finish_reason") == "length"
+    )
+
+
+def _failure_counts(batches) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for batch in batches:
+        for reason in batch.get("failures", {}).values():
+            counts[reason] = counts.get(reason, 0) + 1
+    return dict(sorted(counts.items()))
+
+
 def _message(body: dict, responses: bool) -> dict:
     if not responses or "output" not in body:
         # Read older OpenAI Chat Completions results during recovery.
@@ -555,6 +629,9 @@ def _advance(project, entry, bodies, pending, answers, dispatch, cases, response
         body = bodies[case_id]
         failure = "request_failed"
         try:
+            if body and _truncated(body, responses):
+                failure = "truncated_max_tokens"
+                raise ValueError
             message = _message(body, responses)
             if message.get("tool_calls"):
                 if entry.get("error"):
@@ -906,6 +983,26 @@ def _preflight_engine(project: Path, fen: str) -> tuple[str, str]:
     return engine_hash, dataset_id
 
 
+def _resume_models(models: list[str] | None, saved_models: list[str]) -> list[str]:
+    if models is None:
+        return saved_models
+    requested = [spec.model_id for spec in _resolve_models(models)]
+    if not set(requested) <= set(saved_models):
+        raise ValueError("resume models must be in the source receipt")
+    return requested
+
+
+def _resolve_models(models: list[str] | None) -> list[Model]:
+    selected = [
+        spec
+        for spec in MATRIX
+        if models is None or spec.model_id in models or spec.catalog_id in models
+    ]
+    if not selected or (models is not None and len(selected) != len(models)):
+        raise ValueError("select distinct models from ADR 0136")
+    return selected
+
+
 def _read_resume(resume, output, live, http):
     if not live:
         raise ValueError("--resume requires --live")
@@ -997,17 +1094,11 @@ def run(
         saved_set = source.get("pilot_set", "original" if source["pilot"] else None)
         if pilot_set is not None and pilot_set != saved_set:
             raise ValueError("resume pilot selection differs from the source receipt")
-        if models is not None or saved_set not in (None, "original", "fresh"):
+        if saved_set not in (None, "original", "fresh"):
             raise ValueError("resume uses the model and pilot scope from the source receipt")
+        models = _resume_models(models, list(source["models"]))
         pilot_set = saved_set
-        models = list(source["models"])
-    selected = [
-        spec
-        for spec in MATRIX
-        if models is None or spec.model_id in models or spec.catalog_id in models
-    ]
-    if not selected or (models is not None and len(selected) != len(models)):
-        raise ValueError("select distinct models from ADR 0136")
+    selected = _resolve_models(models)
     now = datetime.now(UTC)
     today = now.date().isoformat()
     caps = {"openai": openai_cap_usd, "openrouter": openrouter_cap_usd}
@@ -1072,6 +1163,7 @@ def run(
         "acknowledge_personal_account": acknowledge_personal_account,
         "reasoning_effort": "medium",
         "max_output_tokens": OUTPUT,
+        "failure_counts": {},
         "expected_prompt_tokens": PROMPT,
         "expected_rounds": {"no_engine": 1, "with_engine": 2},
         "max_rounds": MAX_ROUNDS,
@@ -1103,17 +1195,16 @@ def _execute(project, receipt, output, cases, reference, transports, dispatch):
     def checkpoint():
         for model in plans.values():
             model.update(_totals(model["batches"]))
+            model["failure_counts"] = _failure_counts(model["batches"])
         for name, provider in providers.items():
-            provider.update(
-                _totals(
-                    [
-                        batch
-                        for m in plans.values()
-                        if m["provider"] == name
-                        for batch in m["batches"]
-                    ]
-                )
-            )
+            batches = [
+                batch for m in plans.values() if m["provider"] == name for batch in m["batches"]
+            ]
+            provider.update(_totals(batches))
+            provider["failure_counts"] = _failure_counts(batches)
+        receipt["failure_counts"] = _failure_counts(
+            [batch for model in plans.values() for batch in model["batches"]]
+        )
         _save(receipt, output)
 
     checkpoint()
