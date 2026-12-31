@@ -38,6 +38,7 @@ build stages.
 |---|---|---|
 | Assess the AI evidence | [Evaluation guide](EVALUATION.md) → [evidence index](EVIDENCE_INDEX.md) | Fixture tests versus actual responses; frozen references and retained failures |
 | Read the live analyst scores | [Live eval page](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Raw pass rate, intervals, hard fail, and per-case chart from the committed receipts |
+| Compare live move quality | [December 31 results](MOVE_QUALITY_RESULTS.md) and [Pages report](https://jfkbot.github.io/chess-analytics-lab/move-quality.html) | Accuracy, engine lift, paired tests, failures and costs from the full 100-position run |
 | Inspect coach traces | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Span waterfall, status and kind filters, and expandable span details from committed traces or synthetic fixtures |
 | Read the coach-agent plan | [ADR 0130](adr/0130-coach-agent-and-trace-explorer.md) | Multi-turn loop, six-tool backends, `coach_v2` trajectory evals, live runner, Trace Explorer |
 | Call the checked tools from another client | [MCP guide](MCP.md) | Optional stdio server; per-call evidence; planner scores do not transfer. [Real August prefix](MCP_EXAMPLE.md) |

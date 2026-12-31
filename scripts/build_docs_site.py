@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import gzip
 import hashlib
 import html
 import json
@@ -9,12 +10,13 @@ import math
 import re
 import shutil
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal
 from functools import partial
 from html.parser import HTMLParser
-from itertools import pairwise
+from itertools import combinations, pairwise
 from pathlib import Path
+from random import Random
 from urllib.parse import unquote, urlsplit
 
 import chess
@@ -23,6 +25,9 @@ import markdown
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from chess_analytics import cascade_report
+from chess_analytics.analyst import move_quality as mq
+from chess_analytics.analyst.live_stats import exact_sign_test
+from chess_analytics.analyst.move_quality_live import _compare_cp_loss, _comparisons
 from chess_analytics.dashboard_export import CUBE, EXTRACT, export_dashboard
 from chess_analytics.eval_report import build_page, discover_receipts, load_cases
 from chess_analytics.retrieval import (
@@ -46,6 +51,9 @@ def render(template_name: str, **context: object) -> str:
 REPO_URL = "https://github.com/jfkbot/chess-analytics-lab/blob/main/"
 SITE_URL = "https://jfkbot.github.io/chess-analytics-lab/"
 RETRIEVAL_QRELS = Path("evals/retrieval/qrels_v1.json")
+MOVE_QUALITY_RECEIPT = Path("reports/move-quality-full-v1.json.gz")
+MOVE_QUALITY_SHA256 = "7b807da39a00fa8536f9f53889b91f585eb8dc31e912e5132457f37469488822"
+MOVE_QUALITY_DOC = "MOVE_QUALITY_RESULTS.md"
 PAGES = {
     "HOME.md": "index.html",
     "CLASSIFIER_COMPARISON.md": "comparison.html",
@@ -56,6 +64,7 @@ PAGES = {
     "GAME_IMPORT.md": "import-games.html",
     "TRANSPOSITIONS.md": "transpositions.html",
     "TRANSPOSITION_LEARNING.md": "opening-learning.html",
+    MOVE_QUALITY_DOC: "move-quality.html",
 }
 REPORTS = (
     "decisions-development.json",
@@ -112,6 +121,7 @@ MORE_NAV = (
     ("Metrics & data", "metrics.html"),
     ("Run the demo", "demo.html"),
     ("Live model evaluation", "live-eval.html"),
+    ("Live move-quality evaluation", "move-quality.html"),
     ("Trace Explorer", "trace-explorer.html"),
     ("Retrieval benchmark", "retrieval.html"),
 )
@@ -334,7 +344,7 @@ def aligned_table(table):
                 if amount is None:
                     raise ValueError(f"Unrecognized currency cell: {value}")
                 decimal = Decimal(amount[1])
-                precision = max(9, -decimal.as_tuple().exponent)
+                precision = max(9, len(amount[1].partition(".")[2]))
                 value = f'<span class="cell-value">${decimal:.{precision}f}</span>'
                 if amount[2]:
                     value += '<small class="cell-note">Simulated</small>'
@@ -384,6 +394,8 @@ def md(repo, name):
     source = repo / name if name == "PORTFOLIO.md" else repo / "docs" / name
     text = source.read_text()
     text = re.sub(r"^\*\*HTML version:\*\*.*\n", "", text, flags=re.MULTILINE)
+    if name == MOVE_QUALITY_DOC:
+        text = re.sub(r"^# [^\n]+\n", "", text, count=1)
 
     def link(match):
         label, dest = match.groups()
@@ -409,16 +421,21 @@ def md(repo, name):
         content = research_cards(content)
 
     def table_layout(match):
-        return render("scroll_table.html.j2", table=aligned_table(match.group(0)))
+        return render(
+            "scroll_table.html.j2",
+            table=aligned_table(match.group(0)),
+            focusable=name == MOVE_QUALITY_DOC,
+        )
 
     content = re.sub(r"<table>.*?</table>", table_layout, content, flags=re.DOTALL)
     content = re.sub(r"<(/?)h1([ >])", r"<\1h2\2", content)
     if name == "PORTFOLIO.md":
         return portfolio_page(content)
-    toc = re.sub(r'^<div class="toc">\s*|\s*</div>\s*$', "", engine.toc)
+    toc = re.sub(r'^<div class="toc">\s*|\s*</div>\s*$', "", vars(engine)["toc"])
+    toc_tokens = vars(engine)["toc_tokens"]
     contents = (
         render("toc.html.j2", toc=toc)
-        if len(engine.toc_tokens) > 1 or any(t["children"] for t in engine.toc_tokens)
+        if len(toc_tokens) > 1 or any(t["children"] for t in toc_tokens)
         else ""
     )
     return render("article.html.j2", contents=contents, content=content)
@@ -1088,7 +1105,7 @@ def validate_site(output, repo=None):
         for ref in parser.refs:
             url = urlsplit(ref)
             github = repo is not None and ref.startswith(REPO_URL)
-            if github:
+            if github and repo is not None:
                 target = (repo / unquote(url.path.split("/blob/main/", 1)[1])).resolve()
                 root = repo.resolve()
             elif ref.startswith(SITE_URL):
@@ -1309,6 +1326,281 @@ def live_eval(repo):
     return view.title, view.description, body
 
 
+MQ_NAMES = {
+    "gpt-6.3-astra": ("Astra", "GPT-6.3-Astra"),
+    "anthropic/claude-opus-5.6": ("Opus", "Claude Opus 5.6"),
+    "google/gemini-4-argon": ("Argon", "Gemini 4 Argon"),
+    "gpt-6.2-sol": ("Sol", "GPT-6.2-Sol"),
+    "anthropic/claude-sonnet-5.6": ("Sonnet", "Claude Sonnet 5.6"),
+    "google/gemini-4-neon": ("Neon", "Gemini 4 Neon"),
+}
+MQ_ARMS = ("no_engine", "with_engine")
+MQ_SUMMARY_BEGIN = "<!-- BEGIN GENERATED MOVE-QUALITY SUMMARY -->"
+MQ_SUMMARY_END = "<!-- END GENERATED MOVE-QUALITY SUMMARY -->"
+MQ_BEGIN = "<!-- BEGIN GENERATED MOVE-QUALITY RESULTS -->"
+MQ_END = "<!-- END GENERATED MOVE-QUALITY RESULTS -->"
+
+
+def move_quality_receipt(repo: Path) -> bytes:
+    raw = gzip.decompress((repo / MOVE_QUALITY_RECEIPT).read_bytes())
+    if digest(raw) != MOVE_QUALITY_SHA256:
+        raise ValueError("Move-quality receipt SHA-256 mismatch")
+    return raw
+
+
+def markdown_table(headers: str, rows: list[list[str]]) -> str:
+    def line(cells: list[str]) -> str:
+        return "| " + " | ".join(cells) + " |"
+
+    columns = headers.split(" | ")
+    return "\n".join([line(columns), line(["---"] * len(columns)), *(line(row) for row in rows)])
+
+
+def cp_cell(mean: float | None, ci: list[float] | None) -> str:
+    if mean is None or ci is None:
+        return "n/a"
+    return f"{mean:.1f} [{ci[0]:.1f}, {ci[1]:.1f}]"
+
+
+def mean_cp_ci(losses: list[int]) -> list[float] | None:
+    if not losses:
+        return None
+    rng = Random(20261018)
+    n = len(losses)
+    means = sorted(sum(rng.choices(losses, k=n)) / n for _ in range(2000))
+    return [means[math.floor(1999 * 0.025)], means[math.ceil(1999 * 0.975)]]
+
+
+def mq_metrics(receipt: dict, model: dict, arm: str, rows: dict) -> list[str]:
+    metrics = mq.summarize(receipt, {"arm": arm}, list(rows.values()), True)
+    wilson = metrics["in_tolerance_wilson"]
+    losses = [
+        min(row["cp_loss"], mq.CLIP_CP)
+        for _, row in sorted(rows.items())
+        if row["question_type"] == "best_move"
+        and row["answered"]
+        and row["legal"]
+        and row["cp_loss"] is not None
+    ]
+    failures = {
+        cid: failure
+        for batch in model["batches"]
+        if batch["arm"] == arm
+        for cid, failure in (batch.get("failures") or {}).items()
+        if cid in rows
+    }
+    counts = Counter(failures.values())
+    explicit = sum(row["refused"] and cid not in failures for cid, row in rows.items())
+    refused = metrics["refusal_wilson"]["successes"]
+    invalid = [counts.pop(key, 0) for key in ("invalid_answer", "invalid_tool_call")]
+    truncated = counts.pop("truncated_max_tokens", 0)
+    return [
+        f"{metrics['correct']}/{metrics['cases']}",
+        f"{metrics['in_tolerance_rate']:.1%} ({wilson['lower']:.1%}–{wilson['upper']:.1%})",
+        cp_cell(metrics["average_centipawn_loss"], mean_cp_ci(losses)),
+        str(metrics["average_centipawn_loss_n"]),
+        *map(str, invalid),
+        f"{refused} ({explicit})",
+        str(truncated),
+        str(sum(counts.values())),
+    ]
+
+
+def mq_accuracy_pair(left: dict, right: dict) -> dict:
+    return exact_sign_test(
+        {cid: [row["in_tolerance"]] for cid, row in left.items()},
+        {cid: [row["in_tolerance"]] for cid, row in right.items()},
+    )
+
+
+def mq_pair(left: dict, right: dict) -> list[str]:
+    pair = mq_accuracy_pair(left, right)
+    loss = _compare_cp_loss(left, right)
+    return [
+        f"{pair['favor_left']} / {pair['favor_right']}",
+        f"{pair['p_value']:.4g}",
+        cp_cell(loss["mean_left_minus_right"], loss["ci95"]),
+        str(loss["pairs"]),
+    ]
+
+
+def mq_scope(receipt: dict, cases: set[str], stored_pairs: str | None) -> list[str]:
+    models = receipt["models"]
+    pairs = _comparisons(models, cases)
+    if stored_pairs and pairs != receipt[stored_pairs]:
+        raise ValueError(f"Move-quality comparisons disagree with {stored_pairs}")
+    matrix = {(tuple(pair["left"]), tuple(pair["right"])) for pair in pairs}
+    rows = {
+        (name, arm): {r["case_id"]: r for r in model["arms"][arm]["rows"] if r["case_id"] in cases}
+        for name, model in models.items()
+        for arm in MQ_ARMS
+    }
+    metrics, lifts = [], []
+    for name, model in models.items():
+        label = MQ_NAMES[name][0]
+        for arm in MQ_ARMS:
+            metrics.append([label, arm, *mq_metrics(receipt, model, arm, rows[name, arm])])
+        without, with_engine = (rows[name, arm] for arm in MQ_ARMS)
+        diff = sum(r["correct"] for r in with_engine.values()) - sum(
+            r["correct"] for r in without.values()
+        )
+        lifts.append([label, f"{100 * diff / len(cases):+.1f} pp", *mq_pair(with_engine, without)])
+    comparisons = [
+        [
+            arm,
+            f"{MQ_NAMES[left][0]} vs {MQ_NAMES[right][0]}",
+            *mq_pair(rows[left, arm], rows[right, arm]),
+            "Yes" if ((left, arm), (right, arm)) in matrix else "Supplementary",
+        ]
+        for arm in MQ_ARMS
+        for left, right in combinations(models, 2)
+    ]
+    return [
+        markdown_table(
+            "Model | Arm | Correct | Accuracy (Wilson 95%) | Mean cp loss [95% CI] | n "
+            "| Invalid answers | Invalid tool calls | Refusals (explicit) | Truncations | Other",
+            metrics,
+        ),
+        "### Engine lift",
+        markdown_table(
+            "Model | Accuracy change | Only engine / only no-engine correct | Exact p "
+            "| Paired cp (engine minus no engine) [95% CI] | Pairs",
+            lifts,
+        ),
+        "### Model pairs",
+        markdown_table(
+            "Arm | Left vs right | Left-only / right-only correct | Exact p "
+            "| Paired cp (left minus right) [95% CI] | Pairs | Runner matrix",
+            comparisons,
+        ),
+    ]
+
+
+def mq_summary(receipt: dict, cases: set[str]) -> list[str]:
+    without, with_engine = (
+        {name: model["arms"][arm] for name, model in receipt["models"].items()} for arm in MQ_ARMS
+    )
+    no_engine_scores = {name: arm["correct"] for name, arm in without.items()}
+    engine_scores = {name: arm["correct"] for name, arm in with_engine.items()}
+
+    def leaders(scores: dict[str, int]) -> tuple[str, int]:
+        best = max(scores.values())
+        names = [MQ_NAMES[name][0] for name, score in scores.items() if score == best]
+        labels = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
+        return labels, best
+
+    no_engine_leaders, no_engine_best = leaders(no_engine_scores)
+    engine_leaders, engine_best = leaders(engine_scores)
+    lift_leaders, lift = leaders(
+        {name: engine_scores[name] - score for name, score in no_engine_scores.items()}
+    )
+    top_five = sorted(no_engine_scores, key=no_engine_scores.__getitem__, reverse=True)[:5]
+    no_engine_rows = {
+        name: {row["case_id"]: row for row in without[name]["rows"] if row["case_id"] in cases}
+        for name in top_five
+    }
+    p_values = [
+        mq_accuracy_pair(no_engine_rows[left], no_engine_rows[right])["p_value"]
+        for left, right in combinations(top_five, 2)
+    ]
+    alpha = 0.05
+    significant = sum(p <= alpha for p in p_values)
+    argon = "google/gemini-4-argon"
+    return [
+        f"{no_engine_leaders} led without engine access at {no_engine_best}/{len(cases)}. "
+        f"{significant or 'None'} of the {len(p_values)} pairwise no-engine accuracy differences "
+        f"among the top five were significant at {alpha:g} "
+        f"(smallest unadjusted p = {min(p_values):.4f}). "
+        f"{engine_leaders} led with engine access at {engine_best}/{len(cases)}. "
+        f"{lift_leaders} had the largest observed lift at {100 * lift / len(cases):.1f} "
+        "percentage points.",
+        "Centipawn loss (cp) is conditional on scorable best-move answers. "
+        "Argon's headline means use only "
+        f"{without[argon]['average_centipawn_loss_n']} scored answers without engine access and "
+        f"{with_engine[argon]['average_centipawn_loss_n']} with access. "
+        "Each table gives the eligible sample size. `n/a` marks an unavailable estimate.",
+    ]
+
+
+def mq_generated_block(doc: str, begin: str, end: str, sections: list[str]) -> str:
+    before, start, rest = doc.partition(begin)
+    _, stop, after = rest.partition(end)
+    if not start or not stop:
+        raise ValueError(f"Move-quality marker missing for {begin}")
+    return before + begin + "\n\n" + "\n\n".join(sections) + "\n\n" + end + after
+
+
+def move_quality_document(doc: str, receipt: dict) -> str:
+    if not (receipt["kind"] == "live" and receipt["complete"] and not receipt["pilot"]):
+        raise ValueError("Expected a complete full live move-quality receipt")
+    all_cases = set(receipt["case_ids"])
+    exposed = set(receipt["exposed_pilot_ids"])
+    headline_cases = all_cases - exposed
+    doc = mq_generated_block(
+        doc, MQ_SUMMARY_BEGIN, MQ_SUMMARY_END, mq_summary(receipt, headline_cases)
+    )
+    sections = []
+    for heading, cases, stored_pairs in (
+        ("unexposed_90 (headline)", headline_cases, "paired_sign_tests"),
+        ("all_100", all_cases, "paired_sign_tests_all_cases"),
+        ("exposed_10", exposed, None),
+    ):
+        sections.extend([f"## {heading}", *mq_scope(receipt, cases, stored_pairs)])
+
+    def cost_cell(cost: float, correct: int) -> str:
+        per_correct = f"${cost / correct:.6f}" if correct else "n/a"
+        return f"${cost:.6f} / {per_correct}"
+
+    costs = []
+    for name, model in receipt["models"].items():
+        row = [MQ_NAMES[name][1]]
+        correct_total = 0
+        for arm in MQ_ARMS:
+            metrics = model["arms"][arm]
+            correct = metrics["all_cases"]["correct"]
+            correct_total += correct
+            tier = {"batch": "Batch", "sync": "Standard"}[metrics["price_tier"]]
+            row.append(f"{cost_cell(metrics['cost_usd'], correct)} ({tier})")
+        costs.append([*row, cost_cell(model["actual_usd"], correct_total)])
+    providers = receipt["providers"]
+    budget = ", ".join(
+        f"{label} ${providers[key]['actual_usd']} (cap ${providers[key]['cap_usd']:g})"
+        for key, label in (("openai", "OpenAI"), ("openrouter", "OpenRouter"))
+    )
+    sections.extend(
+        [
+            "## Costs, all 100",
+            f"Spend was {budget}. Values below are spend / cost per correct answer in USD.",
+            markdown_table("Model | No engine | With engine | Both arms", costs),
+        ]
+    )
+    return mq_generated_block(doc, MQ_BEGIN, MQ_END, sections)
+
+
+def move_quality_page(repo: Path, raw: bytes) -> str:
+    receipt = json.loads(raw)
+    doc = (repo / "docs" / MOVE_QUALITY_DOC).read_text()
+    if move_quality_document(doc, receipt) != doc:
+        raise ValueError("Stale move-quality results. Run build_docs_site.py --write-move-quality")
+    cards = [
+        {
+            "name": MQ_NAMES[name][1],
+            "arms": [
+                (
+                    label,
+                    f"{model['arms'][arm]['in_tolerance_rate']:.1%}",
+                    f"${model['arms'][arm]['cost_usd']:.6f}",
+                )
+                for arm, label in zip(MQ_ARMS, ("No engine", "With engine"), strict=True)
+            ],
+        }
+        for name, model in receipt["models"].items()
+    ]
+    return render(
+        "move_quality.html.j2", cards=cards, receipt=MOVE_QUALITY_RECEIPT.with_suffix("").as_posix()
+    ) + md(repo, MOVE_QUALITY_DOC)
+
+
 def trace_sources(repo: Path) -> list[Path]:
     for directory in ("reports/coach/traces", "tests/fixtures/traces"):
         paths = sorted(path for path in (repo / directory).glob("*.jsonl") if path.is_file())
@@ -1524,6 +1816,7 @@ def build(repo, output):
             demo_images += render("demo_figure.html.j2", name=name, caption=caption)
     dashboard_sources = export_dashboard(repo, output / "assets", commit)
     live_title, live_description, live_body = live_eval(repo)
+    move_quality_raw = move_quality_receipt(repo)
     trace_body, trace_paths = trace_explorer(repo)
     retrieval_body, retrieval_sources = retrieval_page(repo)
     learning_html = md(repo, "TRANSPOSITION_LEARNING.md")
@@ -1605,6 +1898,11 @@ def build(repo, output):
             render("learning_banner.html.j2") + transpositions() + learning_html,
         ),
         "live-eval.html": (live_title, live_description, live_body),
+        "move-quality.html": (
+            "Full move-quality live evaluation",
+            "Six models answered a frozen set of chess positions with and without engine access.",
+            move_quality_page(repo, move_quality_raw),
+        ),
         "trace-explorer.html": (
             "Trace & Eval Explorer",
             "Inspect coach evaluation timelines, tool evidence and errors from recorded traces.",
@@ -1652,6 +1950,7 @@ def build(repo, output):
     for name, (title, intro, body) in bodies.items():
         (output / name).write_text(shell(title, name, intro, body, commit))
     (output / "reports").mkdir()
+    (output / MOVE_QUALITY_RECEIPT.with_suffix("")).write_bytes(move_quality_raw)
     report = Path("reports/decisions-routing-comparison.html")
     # Preserve the standalone report verbatim except for its bare tables.
     published = re.sub(
@@ -1692,6 +1991,11 @@ def build(repo, output):
     source_files.add(repo / "src/chess_analytics/dashboard_cube.py")
     source_files.add(repo / "evals/cases/analyst_live_v1.json")
     source_files.update(discover_receipts(repo / "reports"))
+    source_files.add(repo / MOVE_QUALITY_RECEIPT)
+    source_files.update(
+        repo / "src/chess_analytics/analyst" / name
+        for name in ("move_quality.py", "move_quality_live.py", "live_stats.py")
+    )
     source_files.update(trace_paths)
     source_files.update(retrieval_sources)
     source_files.update(
@@ -1746,7 +2050,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--output", type=Path, default=Path("work/docs-site"))
+    parser.add_argument(
+        "--write-move-quality",
+        action="store_true",
+        help="Regenerate move-quality summary and tables",
+    )
     args = parser.parse_args()
+    if args.write_move_quality:
+        path = args.project / "docs" / MOVE_QUALITY_DOC
+        receipt = json.loads(move_quality_receipt(args.project))
+        path.write_text(move_quality_document(path.read_text(), receipt))
+        return
     manifest = build(args.project, args.output)
     print(
         json.dumps(

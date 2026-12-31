@@ -19,6 +19,7 @@ SQL is disabled.
 | Offline analyst gate | Deterministic replay of tools, metrics, boundaries, caveats, and the scorer | 24 `gate_v1` cases, 15 engine cases, and 50 saved M5 answers; not LLM quality |
 | Live-eval fixture | 100 synthetic games, an independent reference, and 48 frozen questions | Harness consistency only: oracle plans score 48/48; this checkout makes no model calls |
 | Live-eval receipts | Artifact JSON under `reports/`, pinned in `tests/test_live_eval_receipts.py` | Luna 207/240, `hard_fail` false. Sol 234/240, `hard_fail` true, `unsafe_answer` 0. See the section below |
+| Live move quality | Six models on the frozen 100-position set, with and without engine access | [December 31 results and receipt](MOVE_QUALITY_RESULTS.md), with `unexposed_90` as the headline |
 
 The M7 checkpoint covers 41 answerable and nine boundary cases per run, with
 five high-severity boundary cases included. All gates in the frozen
@@ -366,9 +367,12 @@ and the settings used for the frozen reference.
 questions ([ADR 0134](adr/0134-offline-move-quality-eval.md)). The dry-run
 command scores replayed answers against depth-12 Stockfish evidence and
 reports Wilson intervals for the rates. The committed replay is a harness
-check. No live result is recorded for that set.
+check. The live results are recorded separately.
 
 ## Move-quality batch runs
+
+The [December 31, 2026 report](MOVE_QUALITY_RESULTS.md) presents the full run,
+including engine lift, failure counts, costs and the original scoring receipt.
 
 [ADR 0136](adr/0136-live-move-quality-run-plan.md) specifies the two arms,
 six models, pilot IDs and separate billing limits. Preview the plan offline.

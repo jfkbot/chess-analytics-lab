@@ -1,5 +1,6 @@
 """Publication checks: bounded output, preserved evidence and fail-closed source drift."""
 
+import gzip
 import hashlib
 import importlib.util
 import json
@@ -23,6 +24,7 @@ from chess_analytics.retrieval import (
 pytest.importorskip("markdown", reason="Documentation build uses the optional docs extra")
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("docs_site", ROOT / "scripts/build_docs_site.py")
+assert spec is not None and spec.loader is not None
 site = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(site)
 
@@ -229,7 +231,7 @@ class TableParser(HTMLParser):
         if tag == "table":
             assert self.parents and "scroll" in self.parents[-1], (self.page, self.getpos())
         if tag not in self.void:
-            self.parents.append(dict(attrs).get("class", "").split())
+            self.parents.append((dict(attrs).get("class") or "").split())
 
     def handle_endtag(self, tag):
         if tag not in self.void:
@@ -244,7 +246,7 @@ def built_site(tmp_path_factory):
 
 def test_site_publishes_guides(built_site):
     output, result = built_site
-    assert len(result["pages"]) == 13
+    assert len(result["pages"]) == 14
     assert "portfolio.html" in result["pages"]
     assert "dashboard.html" in result["pages"]
     sources = result["sources"]
@@ -279,7 +281,8 @@ def test_site_publishes_guides(built_site):
     for page in output.rglob("*.html"):
         TableParser(page).feed(page.read_text())
     assert set(p.name for p in (output / "reports").iterdir()) == {
-        "decisions-routing-comparison.html"
+        "decisions-routing-comparison.html",
+        "move-quality-full-v1.json",
     }
     assert not any(".env" in str(p) for p in output.rglob("*"))
     comparison = (output / "comparison.html").read_text()
@@ -307,6 +310,7 @@ def test_site_publishes_guides(built_site):
         ("Metrics & data", "metrics.html"),
         ("Run the demo", "demo.html"),
         ("Live model evaluation", "live-eval.html"),
+        ("Live move-quality evaluation", "move-quality.html"),
         ("Trace Explorer", "trace-explorer.html"),
         ("Retrieval benchmark", "retrieval.html"),
     )
@@ -496,6 +500,50 @@ def test_site_publishes_guides(built_site):
     assert 'rel="preload"' in report
     assert "inter-latin-wght-normal.woff2" in report
     assert "live-eval.html" in (output / "sitemap.xml").read_text()
+
+
+def test_move_quality_publishes_verified_tables_and_original_receipt(built_site):
+    output, result = built_site
+    receipt_path = Path("reports/move-quality-full-v1.json.gz")
+    compressed = (ROOT / receipt_path).read_bytes()
+    assert len(compressed) < 1_048_576
+    raw = gzip.decompress(compressed)
+    assert len(raw) == 3_566_871
+    assert (output / receipt_path.with_suffix("")).read_bytes() == raw
+    assert result["sources"][receipt_path.as_posix()] == site.digest(compressed)
+    doc = (ROOT / "docs/MOVE_QUALITY_RESULTS.md").read_text()
+    assert doc == site.move_quality_document(doc, json.loads(raw))
+    page = (output / "move-quality.html").read_text()
+    assert 'href="reports/move-quality-full-v1.json" download' in page
+    assert 'docs/adr/0134-offline-move-quality-eval.md#metrics">move-quality rubric</a>' in page
+    assert "the ten cases used in the fresh pilot and the Google rerun" in page
+    assert (
+        "None of the 10 pairwise no-engine accuracy differences among the top five were "
+        "significant at 0.05 (smallest unadjusted p = 0.0703)." in page
+    )
+    assert page.index('id="unexposed_90-headline"') < page.index('id="all_100"')
+    assert page.index('id="all_100"') < page.index('id="exposed_10"')
+
+
+@pytest.mark.parametrize(
+    ("original", "altered"),
+    [
+        ("at 76/90", "at 75/90"),
+        ("at 82/90", "at 81/90"),
+        ("at 12.2 percentage points", "at 11.2 percentage points"),
+        ("only 5 scored answers", "only 6 scored answers"),
+        ("and 7 with access", "and 8 with access"),
+        ("unadjusted p = 0.0703", "unadjusted p = 0.0704"),
+    ],
+)
+def test_move_quality_page_rejects_altered_headline_figures(tmp_path, original, altered):
+    raw = site.move_quality_receipt(ROOT)
+    doc = (ROOT / "docs" / site.MOVE_QUALITY_DOC).read_text()
+    assert original in doc
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / site.MOVE_QUALITY_DOC).write_text(doc.replace(original, altered, 1))
+    with pytest.raises(ValueError, match="Stale move-quality results"):
+        site.move_quality_page(tmp_path, raw)
 
 
 def test_site_checks_positions_once_and_rebuild_preserves_source_evidence(tmp_path):
