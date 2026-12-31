@@ -1619,6 +1619,47 @@ figure .full-size {
   background: var(--soft);
 }
 
+.mq-cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+.mq-card {
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.mq-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.mq-card dl {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.mq-card dt {
+  margin-top: 10px;
+}
+.mq-card dd {
+  margin: 0;
+}
+.page-move-quality .article table {
+  min-width: 680px;
+}
+@media (max-width: 1000px) {
+  .mq-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .mq-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .page-live-eval main {
   max-width: 1200px;
 }

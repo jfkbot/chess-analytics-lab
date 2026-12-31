@@ -1,1 +1,1 @@
-<div class="scroll">{{ table }}</div>
+<div class="scroll"{% if focusable is defined and focusable %} tabindex="0" role="region" aria-label="Scrollable results table"{% endif %}>{{ table }}</div>

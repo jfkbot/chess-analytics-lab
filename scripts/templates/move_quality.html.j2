@@ -1,0 +1,18 @@
+<section aria-labelledby="mq-scorecards">
+  <h2 id="mq-scorecards">Headline accuracy and arm spend</h2>
+  <p>Accuracy uses <a href="#unexposed_90-headline">unexposed_90</a>. Spend covers all cases submitted for each arm.</p>
+  <div class="mq-cards">
+    {% for card in cards %}
+    <div class="mq-card">
+      <h3>{{ card.name | e }}</h3>
+      <dl>
+        {% for label, rate, cost in card.arms %}
+        <dt>{{ label | e }}</dt>
+        <dd><strong>{{ rate | e }}</strong><br>{{ cost | e }}</dd>
+        {% endfor %}
+      </dl>
+    </div>
+    {% endfor %}
+  </div>
+  <p><a href="{{ receipt | e }}" download>Download the original runner receipt (JSON)</a></p>
+</section>
