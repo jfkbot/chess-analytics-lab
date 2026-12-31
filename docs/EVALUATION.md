@@ -384,14 +384,17 @@ Without `--offline-prices`, the dry run checks the public OpenRouter catalog
 when needed. Dry runs never read credentials. Every request keeps an
 8,192-token output limit
 ([ADR 0139](adr/0139-google-tool-schema-and-output-budget.md)).
+Google `with_engine` requests use OpenRouter synchronous Chat Completions
+at the standard price. Their `no_engine` arm and every other model stay
+on the batch path.
 
 Live execution requires [local engine setup](ENGINE.md#engine-config),
 personal keys for selected providers, written approval, `--live`,
 `--acknowledge-personal-account` and explicit `--openrouter-cap-usd` and
 `--openai-cap-usd` for the corresponding providers. Pilot limits are $3 and
 $2 respectively. The dry run reports the whole-run worst case and the
-largest single-batch reservation. A run may start when that largest batch
-fits under the written cap. Confirm OpenAI rates on run day and supply
+largest single-batch or single-request reservation. A run may start when
+that largest unit fits under the written cap. Confirm OpenAI rates on run day and supply
 `--openai-price-checked-utc-date YYYY-MM-DD`. Full runs need new approvals.
 Live receipts default to `work/move-quality-<run_id>.json`. Use `--output`
 for a new path. To continue an incomplete receipt, use `--resume <receipt>`

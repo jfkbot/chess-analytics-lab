@@ -2,6 +2,7 @@
 
 import json
 import runpy
+import threading
 from collections import Counter
 from datetime import UTC, datetime
 from email.parser import BytesParser
@@ -107,7 +108,7 @@ def test_dry_run_and_pilot(keys, tmp_path):
     assert json.loads(output.read_text()) == plan
     assert plan["kind"] == "dry_run" and plan["case_ids"] == PILOT
     assert plan["pilot_set"] == "original" and plan["exposed_pilot_ids"] == PILOT
-    assert plan["providers"]["openrouter"]["estimated_usd"] == 8.360521
+    assert plan["providers"]["openrouter"]["estimated_usd"] == 11.38486
     assert plan["providers"]["openai"]["estimated_usd"] == 6.44073
     assert plan["providers"]["openrouter"]["largest_batch_usd"] == 0.861634
     assert plan["providers"]["openai"]["largest_batch_usd"] == 1.727108
@@ -116,12 +117,12 @@ def test_dry_run_and_pilot(keys, tmp_path):
     assert all(m["price_checked_utc_date"] == "2026-12-30" for m in plan["models"].values())
     full = live.run(ROOT, fetcher=catalog)
     assert len(full["case_ids"]) == 100
-    assert full["providers"]["openrouter"]["estimated_usd"] == 83.603897
+    assert full["providers"]["openrouter"]["estimated_usd"] == 113.84658
     assert full["providers"]["openai"]["estimated_usd"] == 64.40629
     assert full["providers"]["openrouter"]["largest_batch_usd"] == 8.616138
     assert full["providers"]["openai"]["largest_batch_usd"] == 17.270676
     fresh = live.run(ROOT, pilot_fresh=True, offline_prices=True)
-    assert fresh["providers"]["openrouter"]["estimated_usd"] == 8.360404
+    assert fresh["providers"]["openrouter"]["estimated_usd"] == 11.38468
     assert fresh["providers"]["openai"]["estimated_usd"] == 6.44064
     assert fresh["providers"]["openrouter"]["largest_batch_usd"] == 0.861616
     assert fresh["providers"]["openai"]["largest_batch_usd"] == 1.727072
@@ -132,8 +133,8 @@ def test_dry_run_and_pilot(keys, tmp_path):
         models=["google/gemini-4-argon:batch", "google/gemini-4-neon:batch"],
     )
     assert list(subset["models"]) == ["google/gemini-4-argon", "google/gemini-4-neon"]
-    assert subset["providers"]["openrouter"]["estimated_usd"] == 4.501756
-    assert subset["providers"]["openrouter"]["largest_batch_usd"] == 0.861616
+    assert subset["providers"]["openrouter"]["estimated_usd"] == 7.526032
+    assert subset["providers"]["openrouter"]["largest_batch_usd"] == 0.8492
     assert "openai" not in subset["providers"]
     assert not keys
 
@@ -239,12 +240,15 @@ class Wire:
 
     def __init__(self):
         self.posts = []
+        self.sync = []
         self.polls = []
         self.uploads = []
         self.downloads = []
         self.router_cost = 0.02
         self.usage = {"prompt_tokens": 300, "completion_tokens": 20}
         self.message = reply
+        self.finish_reason = "stop"
+        self.lock = threading.Lock()
 
     def rows(self):
         rows = []
@@ -278,6 +282,20 @@ class Wire:
             assert method == "POST"
             self.uploads.append((headers, data))
             return b'{"id":"file-input"}'
+        if method == "POST" and url == live.ROUTER + "/chat/completions":
+            body = json.loads(data)
+            question = body["messages"][1]["content"]
+            cid = next(case_id for case_id, case in CASES.items() if case["question"] == question)
+            with self.lock:
+                self.sync.append(body)
+            message = self.message({"custom_id": cid, "body": body})
+            return json.dumps(
+                {
+                    "id": "sync-" + cid,
+                    "choices": [{"message": message, "finish_reason": self.finish_reason}],
+                    "usage": self.usage,
+                }
+            ).encode()
         if method == "POST":
             assert url == (live.ROUTER if router else live.OPENAI) + "/batches"
             payload = json.loads(data)
@@ -323,43 +341,45 @@ def test_matrix_wire_tools_receipt_and_statistics(keys, tmp_path):
     result = live.run(ROOT, **opts)
     assert result["complete"] and result["kind"] == "fixture"
     assert result["schema_version"] == "move-quality-batch-v1"
-    assert result["api_harness"] == "batch_api"
+    assert result["api_harness"] == "mixed"
     assert sorted(keys) == sorted(KEYS)
     assert json.loads(opts["output"].read_text()) == result
     assert not any(key in opts["output"].read_text() for key in KEYS.values())
-    assert len(wire.posts) == 18 and len(wire.polls) == 36
+    assert len(wire.posts) == 14 and len(wire.polls) == 28
+    assert len(wire.sync) == 24
     assert len(wire.uploads) == len(wire.downloads) == 6
     assert len(events) == 12
     assert [name for name, args in events] == list(live.ENGINE_TOOLS) * 6
     assert events[1][1]["candidates"] == [CASES["mq_002"]["candidate_move"]]
-    for index, (payload, rows) in enumerate(wire.posts):
-        spec = live.MATRIX[index // 3]
-        router = spec.provider == "openrouter"
+    google = {"google/gemini-4-argon", "google/gemini-4-neon"}
+    for payload, rows in wire.posts:
+        router = "requests" in payload
         if router:
             assert list(payload) == ["endpoint", "model", "requests"]
             assert payload["endpoint"] == "/v1/chat/completions"
-            assert payload["model"] == spec.catalog_id.removesuffix(":batch")
+            assert payload["model"] not in google or all("tools" not in row["body"] for row in rows)
         else:
             assert payload == {
                 "input_file_id": "file-input",
                 "endpoint": "/v1/responses",
                 "completion_window": "24h",
             }
-        assert [r["custom_id"] for r in rows] == (PILOT[:2] if index % 3 == 2 else PILOT)
+        follow_up = [r["custom_id"] for r in rows] == PILOT[:2]
+        assert [r["custom_id"] for r in rows] == (PILOT[:2] if follow_up else PILOT)
         for row in rows:
             body = row["body"]
             messages = body["messages" if router else "input"]
             if router:
                 assert body["reasoning"] == {"effort": "medium"} and body["max_tokens"] == 8192
+                assert "usage" not in body
             else:
                 assert row["method"] == "POST" and row["url"] == "/v1/responses"
-                assert body["model"] == spec.model_id
                 assert body["reasoning"] == {"effort": "medium"}
                 assert body["max_output_tokens"] == 8192 and body["store"] is False
                 assert body["include"] == ["reasoning.encrypted_content"]
                 assert "previous_response_id" not in body and "messages" not in body
             assert messages[1]["content"] == CASES[row["custom_id"]]["question"]
-            if index % 3:
+            if "tools" in body:
                 assert messages[0]["content"] == mq.WITH_ENGINE_INSTRUCTIONS
                 if router:
                     assert [t["function"]["name"] for t in body["tools"]] == list(live.ENGINE_TOOLS)
@@ -369,14 +389,12 @@ def test_matrix_wire_tools_receipt_and_statistics(keys, tmp_path):
                         for tool in live.TOOLS
                     ]
             else:
-                assert messages[0]["content"] == mq.NO_ENGINE_INSTRUCTIONS and "tools" not in body
-            if index % 3 == 2 and router:
+                assert messages[0]["content"] == mq.NO_ENGINE_INSTRUCTIONS
+            if follow_up and router:
                 assert messages[2]["role"] == "assistant" and messages[3]["role"] == "tool"
                 assert messages[3]["tool_call_id"] == messages[2]["tool_calls"][0]["id"]
                 assert "checked" in json.loads(messages[3]["content"])
-            elif index % 3 == 2:
-                initial = wire.posts[index - 1][1][PILOT.index(row["custom_id"])]["body"]["input"]
-                assert messages[:2] == initial
+            elif follow_up:
                 assert messages[2]["type"] == "reasoning"
                 assert messages[2]["encrypted_content"] == "encrypted"
                 assert messages[3]["type"] == "function_call" and "status" not in messages[3]
@@ -385,10 +403,25 @@ def test_matrix_wire_tools_receipt_and_statistics(keys, tmp_path):
                 assert messages[5]["type"] == "function_call_output"
                 assert messages[5]["call_id"] == messages[3]["call_id"]
                 assert "checked" in json.loads(messages[5]["output"])
+    for body in wire.sync:
+        assert body["model"] in google
+        assert body["max_tokens"] == 8192 and body["reasoning"] == {"effort": "medium"}
+        assert body["usage"] == {"include": True}
+        assert [t["function"]["name"] for t in body["tools"]] == list(live.ENGINE_TOOLS)
+        assert body["messages"][0]["content"] == mq.WITH_ENGINE_INSTRUCTIONS
+        if len(body["messages"]) > 2:
+            assert body["messages"][2]["role"] == "assistant"
+            assert body["messages"][3]["role"] == "tool"
+            assert "checked" in json.loads(body["messages"][3]["content"])
     for spec in live.MATRIX:
         model = result["models"][spec.model_id]
+        google_model = spec.model_id in google
         assert model["catalog_id"] == spec.catalog_id and model["provider"] == spec.provider
-        assert model["api_harness"] == "batch_api"
+        assert model["api_harness"] == ("mixed" if google_model else "batch_api")
+        assert model["harness"]["no_engine"] == {"api_harness": "batch_api", "price_tier": "batch"}
+        assert model["harness"]["with_engine"]["api_harness"] == (
+            "sync_chat_completions" if google_model else "batch_api"
+        )
         assert model["prompt_tokens"] == 6600 and model["completion_tokens"] == 440
         assert model["input_usd_per_million"] == spec.input_rate
         assert model["output_usd_per_million"] == spec.output_rate
@@ -400,7 +433,9 @@ def test_matrix_wire_tools_receipt_and_statistics(keys, tmp_path):
         assert with_tools["in_tolerance_wilson"] == mq.wilson_interval(10, 10)
         assert without["top1_wilson"] == mq.wilson_interval(4, 5)
         assert with_tools["cost_per_correct_answer"] == with_tools["cost_usd"] / 10
-    assert result["providers"]["openrouter"]["actual_usd"] == 0.24
+        assert without["cost_per_correct_price_tier"] == "batch"
+        assert with_tools["cost_per_correct_price_tier"] == ("sync" if google_model else "batch")
+    assert result["providers"]["openrouter"]["actual_usd"] == 0.1936
     assert result["providers"]["openai"]["actual_usd"] == 0.044
     assert result["paired_sign_tests"] == []
 
@@ -882,9 +917,9 @@ def test_resume_polls_saved_id_and_keeps_cumulative_cap(tmp_path, cap):
     assert "error_class" not in result["models"][OPUS]["batches"][0]
     assert wire.polls[:2] == [live.ROUTER + "/batches/batch-1"] * 2
     if cap == 3:
-        assert result["complete"] and len(wire.posts) == 6
+        assert result["complete"] and len(wire.posts) == 4
         assert result["models"][neon]["arms"]["with_engine"]["complete"]
-        assert result["providers"]["openrouter"]["actual_usd"] == 0.60
+        assert result["providers"]["openrouter"]["actual_usd"] == 0.4144
         engine_reserve = result["models"][OPUS]["batches"][1]["reserved_usd"]
         assert engine_reserve < 0.90 < engine_reserve + wire.router_cost
     else:
@@ -1201,6 +1236,7 @@ def test_truncated_output_is_a_distinct_failure(tmp_path, model):
         return built
 
     wire.rows = rows
+    wire.finish_reason = "length"
     result = live.run(ROOT, **options(tmp_path, wire, models=[model]))
     batch = result["models"][model]["batches"][0]
     assert set(batch["failures"].values()) == {"truncated_max_tokens"}
@@ -1221,7 +1257,7 @@ def test_models_flag_selects_fresh_pilot_subset_and_resume_skips_saved_batches(
     plan = json.loads(capsys.readouterr().out)
     assert plan["pilot_set"] == "fresh"
     assert list(plan["models"]) == ["google/gemini-4-argon", "google/gemini-4-neon"]
-    assert plan["providers"]["openrouter"]["estimated_usd"] == 4.501756
+    assert plan["providers"]["openrouter"]["estimated_usd"] == 7.526032
     assert not keys
     wire = Wire()
 
@@ -1260,7 +1296,8 @@ def test_models_flag_selects_fresh_pilot_subset_and_resume_skips_saved_batches(
     assert result["complete"] and result["case_ids"] == FRESH
     assert result["models"]["google/gemini-4-argon"]["batches"][0]["batch_id"] == saved_id
     assert wire.polls[0] == live.ROUTER + f"/batches/{saved_id}"
-    assert len(wire.posts) == 4
+    assert len(wire.posts) == 2
+    assert wire.sync
     with pytest.raises(ValueError, match="source receipt"):
         live.run(
             ROOT,
@@ -1331,3 +1368,196 @@ def test_resume_stops_when_the_next_batch_would_exceed_the_cap(tmp_path):
     assert len(wire.posts) == 1
     assert not result["complete"] and provider["incomplete_reason"] == "cap_reached"
     assert provider["actual_usd"] == 0.20
+
+
+def test_google_with_engine_uses_sync_and_other_arms_use_batch(tmp_path):
+    wire = Wire()
+    urls = []
+
+    def track(method, url, headers, data):
+        urls.append((method, url))
+        return wire(method, url, headers, data)
+
+    result = live.run(
+        ROOT,
+        **options(
+            tmp_path,
+            track,
+            models=[OPUS, "google/gemini-4-argon", "google/gemini-4-neon", ASTRA],
+        ),
+    )
+    assert result["complete"]
+    sync_urls = [
+        url for method, url in urls if method == "POST" and url.endswith("/chat/completions")
+    ]
+    batch_urls = [url for method, url in urls if method == "POST" and url.endswith("/batches")]
+    assert sync_urls and all(url == live.ROUTER + "/chat/completions" for url in sync_urls)
+    assert batch_urls
+    assert {body["model"] for body in wire.sync} == {
+        "google/gemini-4-argon",
+        "google/gemini-4-neon",
+    }
+    for model_id in ("google/gemini-4-argon", "google/gemini-4-neon"):
+        model = result["models"][model_id]
+        assert model["arms"]["no_engine"]["api_harness"] == "batch_api"
+        assert model["arms"]["with_engine"]["api_harness"] == "sync_chat_completions"
+        assert all(
+            batch["pricing"]["api_harness"] == "batch_api"
+            for batch in model["batches"]
+            if batch["arm"] == "no_engine"
+        )
+        assert all(
+            batch["pricing"]["api_harness"] == "sync_chat_completions"
+            for batch in model["batches"]
+            if batch["arm"] == "with_engine"
+        )
+    assert result["models"][OPUS]["arms"]["with_engine"]["api_harness"] == "batch_api"
+    assert result["models"][ASTRA]["arms"]["with_engine"]["api_harness"] == "batch_api"
+    assert all("tools" not in body or body["model"].startswith("google/") for body in wire.sync)
+
+
+def test_sync_post_failure_is_recorded_once_and_the_arm_continues(tmp_path):
+    wire = Wire()
+    attempts = []
+
+    def flaky(method, url, headers, data):
+        if method == "POST" and url == live.ROUTER + "/chat/completions":
+            body = json.loads(data)
+            question = body["messages"][1]["content"]
+            cid = next(case_id for case_id, case in CASES.items() if case["question"] == question)
+            attempts.append(cid)
+            if cid == PILOT[0] and attempts.count(cid) == 1:
+                raise live.BatchHttpError(503)
+        return wire(method, url, headers, data)
+
+    result = live.run(ROOT, **options(tmp_path, flaky, models=["google/gemini-4-neon"]))
+    model = result["models"]["google/gemini-4-neon"]
+    failed = next(
+        batch
+        for batch in model["batches"]
+        if batch["arm"] == "with_engine" and batch["case_ids"] == [PILOT[0]]
+    )
+    assert attempts.count(PILOT[0]) == 1
+    assert failed["error_class"] == "BatchHttpError" and failed["error_http_status"] == 503
+    assert failed["failures"][PILOT[0]] == "request_failed"
+    assert result["complete"] and model["arms"]["with_engine"]["complete"]
+    assert model["arms"]["with_engine"]["correct"] == 9
+
+
+def test_sync_request_cap_stops_cleanly(tmp_path):
+    wire = Wire()
+    wire.usage = {"prompt_tokens": 300, "completion_tokens": 20, "cost": 0.12}
+    result = live.run(
+        ROOT,
+        **options(tmp_path, wire, models=["google/gemini-4-neon"], openrouter_cap_usd=0.70),
+    )
+    provider = result["providers"]["openrouter"]
+    model = result["models"]["google/gemini-4-neon"]
+    sync_batches = [batch for batch in model["batches"] if batch["arm"] == "with_engine"]
+    assert not result["complete"] and provider["stopped_by_cap"]
+    assert provider["incomplete_reason"] == "cap_reached"
+    assert model["arms"]["no_engine"]["complete"]
+    assert not model["arms"]["with_engine"]["complete"]
+    assert 0 < len(wire.sync) < 12
+    assert len(sync_batches) == len(wire.sync)
+    assert provider["actual_usd"] <= provider["cap_usd"]
+    nxt = sync_batches[-1]["reserved_usd"]
+    assert provider["actual_usd"] + nxt > provider["cap_usd"]
+
+
+def test_resume_does_not_resend_answered_sync_cases(tmp_path):
+    wire = Wire()
+    wire.usage = {"prompt_tokens": 300, "completion_tokens": 20, "cost": 0.12}
+    first = options(tmp_path, wire, models=["google/gemini-4-neon"], openrouter_cap_usd=0.70)
+    stopped = live.run(ROOT, **first)
+    answered = {
+        (batch["case_ids"][0], batch["round"])
+        for batch in stopped["models"]["google/gemini-4-neon"]["batches"]
+        if batch["arm"] == "with_engine" and batch.get("response") is not None
+    }
+    assert answered and stopped["providers"]["openrouter"]["incomplete_reason"] == "cap_reached"
+    sent = len(wire.sync)
+    output = tmp_path / "sync-resume.json"
+    result = live.run(
+        ROOT,
+        **options(
+            tmp_path,
+            wire,
+            resume=first["output"],
+            output=output,
+            models=["google/gemini-4-neon"],
+            openrouter_cap_usd=3,
+        ),
+    )
+    resumed = [
+        (
+            next(
+                case_id
+                for case_id, case in CASES.items()
+                if case["question"] == body["messages"][1]["content"]
+            ),
+            1 if len(body["messages"]) == 2 else 2,
+        )
+        for body in wire.sync[sent:]
+    ]
+    assert result["complete"]
+    assert answered.isdisjoint(resumed)
+    assert result["models"]["google/gemini-4-neon"]["arms"]["with_engine"]["complete"]
+    complete_wire = Wire()
+    complete = live.run(
+        ROOT,
+        **options(
+            tmp_path, complete_wire, models=["google/gemini-4-neon"], output=tmp_path / "done.json"
+        ),
+    )
+    sent_complete = len(complete_wire.sync)
+    live.run(
+        ROOT,
+        **options(
+            tmp_path,
+            complete_wire,
+            resume=tmp_path / "done.json",
+            output=tmp_path / "done-resume.json",
+            models=["google/gemini-4-neon"],
+        ),
+    )
+    assert complete["complete"] and len(complete_wire.sync) == sent_complete
+
+
+def test_google_sync_costs_use_the_standard_tier(tmp_path):
+    plan = live.run(
+        ROOT,
+        pilot=True,
+        offline_prices=True,
+        models=["google/gemini-4-argon:batch", "google/gemini-4-neon:batch"],
+    )
+    argon = plan["models"]["google/gemini-4-argon"]
+    neon = plan["models"]["google/gemini-4-neon"]
+    assert argon["input_usd_per_million"] == 2 and argon["output_usd_per_million"] == 10
+    assert neon["input_usd_per_million"] == 1.5 and neon["output_usd_per_million"] == 7.5
+    assert argon["sync_input_usd_per_million"] == 4 and argon["sync_output_usd_per_million"] == 20
+    assert neon["sync_input_usd_per_million"] == 3 and neon["sync_output_usd_per_million"] == 15
+    wire = Wire()
+    result = live.run(
+        ROOT,
+        **options(tmp_path, wire, models=["google/gemini-4-argon", "google/gemini-4-neon"]),
+    )
+    for model_id, rate_in, rate_out in (
+        ("google/gemini-4-argon", 4, 20),
+        ("google/gemini-4-neon", 3, 15),
+    ):
+        model = result["models"][model_id]
+        sync_batches = [batch for batch in model["batches"] if batch["arm"] == "with_engine"]
+        expected = sum((300 * rate_in + 20 * rate_out) / 1e6 for _ in sync_batches)
+        assert model["arms"]["no_engine"]["cost_usd"] == 0.02
+        assert model["arms"]["no_engine"]["price_tier"] == "batch"
+        assert model["arms"]["with_engine"]["price_tier"] == "sync"
+        assert model["arms"]["with_engine"]["cost_per_correct_price_tier"] == "sync"
+        assert model["arms"]["with_engine"]["cost_usd"] == pytest.approx(expected)
+        assert all(batch["pricing"]["price_tier"] == "sync" for batch in sync_batches)
+        assert all(batch["pricing"]["input_usd_per_million"] == rate_in for batch in sync_batches)
+        batch_priced = sum(
+            (300 * model["input_usd_per_million"] + 20 * model["output_usd_per_million"]) / 1e6
+            for _ in sync_batches
+        )
+        assert expected > batch_priced

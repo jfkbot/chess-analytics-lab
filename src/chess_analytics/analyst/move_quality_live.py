@@ -6,8 +6,10 @@ import json
 import math
 import os
 import re
+import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -36,6 +38,11 @@ RESPONSES_ENDPOINT = "/v1/responses"
 ROUTER = "https://openrouter.ai/api/v1"
 OPENAI = "https://api.openai.com/v1"
 PILOT_CAPS = {"openrouter": 3, "openai": 2}
+SYNC_CONCURRENCY = 2
+SYNC_RATES = {
+    "google/gemini-4-argon": (4.0, 20.0),
+    "google/gemini-4-neon": (3.0, 15.0),
+}
 TERMINAL_FAILURES = {"failed", "expired", "cancelled"}
 INSTRUCTIONS = {"no_engine": mq.NO_ENGINE_INSTRUCTIONS, "with_engine": mq.WITH_ENGINE_INSTRUCTIONS}
 ENGINE_TOOLS = ("evaluate_position", "compare_candidate_moves")
@@ -219,6 +226,28 @@ def _price(model: dict, prompt: int, completion: int) -> Decimal:
     ) / 1_000_000
 
 
+def _sync_arm(model: dict, arm: str) -> bool:
+    return model.get("vendor") == "google" and arm == "with_engine"
+
+
+def _priced(model: dict, arm: str) -> dict:
+    if not _sync_arm(model, arm):
+        return model
+    return {
+        **model,
+        "input_usd_per_million": model["sync_input_usd_per_million"],
+        "output_usd_per_million": model["sync_output_usd_per_million"],
+    }
+
+
+def _arm_harness(model: dict, arm: str) -> dict:
+    sync = _sync_arm(model, arm)
+    return {
+        "api_harness": "sync_chat_completions" if sync else "batch_api",
+        "price_tier": "sync" if sync else "batch",
+    }
+
+
 def _model_plan(spec: Model, cases: dict, date: str, catalog: dict | None) -> dict:
     incoming, outgoing = _amount(spec.input_rate), _amount(spec.output_rate)
     if spec.provider == "openrouter" and catalog is not None:
@@ -227,24 +256,40 @@ def _model_plan(spec: Model, cases: dict, date: str, catalog: dict | None) -> di
         outgoing = _amount(price["completion"]) * 1_000_000
         if not incoming or not outgoing or _amount(price.get("request", 0)):
             raise ValueError("unsupported batch pricing")
+    vendor = spec.model_id.partition("/")[0] if spec.provider == "openrouter" else "openai"
     model = {
         "model_id": spec.model_id,
         "catalog_id": spec.catalog_id,
         "tier": spec.tier,
-        "vendor": spec.model_id.partition("/")[0] if spec.provider == "openrouter" else "openai",
+        "vendor": vendor,
         "provider": spec.provider,
-        "api_harness": "batch_api",
+        "api_harness": "mixed" if vendor == "google" else "batch_api",
         "price_checked_utc_date": date,
         "input_usd_per_million": incoming,
         "output_usd_per_million": outgoing,
         "arms": {},
         "batches": [],
     }
+    if vendor == "google":
+        sync_in, sync_out = SYNC_RATES[spec.model_id]
+        model["sync_input_usd_per_million"] = _amount(sync_in)
+        model["sync_output_usd_per_million"] = _amount(sync_out)
+    model["harness"] = {arm: _arm_harness(model, arm) for arm in INSTRUCTIONS}
     model["estimated_usd"] = sum(
-        rounds * _reservation(model, _requests(model, arm, _initial_input(cases, arm)))
+        _arm_estimate(model, cases, arm, rounds)
         for arm, rounds in (("no_engine", 1), ("with_engine", 2))
     )
     return model
+
+
+def _arm_estimate(model, cases, arm, rounds):
+    priced = _priced(model, arm)
+    requests = _requests(priced, arm, _initial_input(cases, arm))
+    if _sync_arm(model, arm):
+        unit = sum((_reservation(priced, [request]) for request in requests), Decimal(0))
+    else:
+        unit = _reservation(priced, requests)
+    return rounds * unit
 
 
 def _plans(selected, cases, offline, fetcher, openai_date, today):
@@ -391,6 +436,9 @@ def _requests(model: dict, arm: str, pending: dict) -> list[dict]:
     router = model["provider"] == "openrouter"
     if router:
         options["max_tokens"] = OUTPUT
+        if _sync_arm(model, arm):
+            options["model"] = model["model_id"]
+            options["usage"] = {"include": True}
     else:
         options.update(
             model=model["model_id"],
@@ -414,10 +462,15 @@ def _reservation(model, requests):
 
 
 def _largest_batch(model, cases):
-    return max(
-        _reservation(model, _requests(model, arm, _initial_input(cases, arm)))
-        for arm in INSTRUCTIONS
-    )
+    sizes = []
+    for arm in INSTRUCTIONS:
+        priced = _priced(model, arm)
+        requests = _requests(priced, arm, _initial_input(cases, arm))
+        if _sync_arm(model, arm):
+            sizes.extend(_reservation(priced, [request]) for request in requests)
+        else:
+            sizes.append(_reservation(priced, requests))
+    return max(sizes)
 
 
 def _committed(provider_batches):
@@ -699,10 +752,13 @@ def _record_error(entry: dict, exc: Exception, reason="transport_or_result_failu
         entry["error_http_status"] = status
 
 
-def _pricing(model: dict) -> dict:
+def _pricing(model: dict, arm: str | None = None) -> dict:
+    priced = _priced(model, arm) if arm else model
     return {
-        key: model[key]
-        for key in ("input_usd_per_million", "output_usd_per_million", "price_checked_utc_date")
+        "input_usd_per_million": priced["input_usd_per_million"],
+        "output_usd_per_million": priced["output_usd_per_million"],
+        "price_checked_utc_date": model["price_checked_utc_date"],
+        **(_arm_harness(model, arm) if arm else {}),
     }
 
 
@@ -714,7 +770,7 @@ def _new_entry(model, arm, number, pending, reserve):
         "batch_id": None,
         "status": "submitting",
         "reserved_usd": reserve,
-        "pricing": _pricing(model),
+        "pricing": _pricing(model, arm),
         "actual_usd": None,
         "prompt_tokens": 0,
         "completion_tokens": 0,
@@ -767,6 +823,169 @@ def _collect(transport, model, entry):
     return bodies
 
 
+def _sync_call(transport, body):
+    try:
+        return transport.post("/chat/completions", body), None
+    except Exception as exc:
+        return None, exc
+
+
+def _settle_sync(model, entry, body, exc):
+    if exc is not None:
+        _record_error(entry, exc, "request_failed")
+        entry["actual_usd"] = Decimal(0)
+        entry["status"] = "failed"
+        return {}
+    if not isinstance(body, dict):
+        _record_error(entry, ValueError("invalid sync response"), "request_failed")
+        entry["actual_usd"] = Decimal(0)
+        entry["status"] = "failed"
+        return {}
+    entry["response"] = body
+    try:
+        usage = body.get("usage") or {}
+        tokens = _tokens(usage)
+    except ValueError as err:
+        _record_error(entry, err, "unknown_usage")
+        entry["status"] = "completed"
+        return body
+    if tokens is None:
+        entry["missing_usage"].append(entry["case_ids"][0])
+        entry["error"] = "unknown_usage"
+        entry["status"] = "completed"
+        return body
+    prompt, completion = tokens
+    entry["prompt_tokens"] = prompt
+    entry["completion_tokens"] = completion
+    cost = usage.get("cost")
+    priced = {**model, **entry["pricing"]}
+    entry["actual_usd"] = _amount(cost) if cost is not None else _price(priced, prompt, completion)
+    entry["status"] = "completed"
+    return body
+
+
+def _provider_batches(receipt, provider):
+    return [
+        batch
+        for item in receipt["models"].values()
+        if item["provider"] == provider
+        for batch in item["batches"]
+    ]
+
+
+def _sync_can_submit(provider, batches, reserve, ready):
+    if any(
+        batch["actual_usd"] is None and batch.get("status") != "submitting" for batch in batches
+    ):
+        provider["incomplete_reason"] = "unknown_usage"
+        return False
+    if _committed(batches) + reserve > provider["cap_usd"]:
+        if not ready:
+            provider.update(stopped_by_cap=True, incomplete_reason="cap_reached")
+        return False
+    return True
+
+
+def _replay_sync_round(provider, pending, saved):
+    bodies = {}
+    for entry in saved:
+        case_id = entry["case_ids"][0]
+        if case_id not in pending:
+            provider["incomplete_reason"] = "resume_case_mismatch"
+            return None
+        if entry.get("response") is not None:
+            bodies[case_id] = entry["response"]
+        elif entry.get("error"):
+            bodies[case_id] = {}
+        else:
+            provider["incomplete_reason"] = "unconfirmed_submission"
+            return None
+    return bodies
+
+
+def _run_sync_arm(project, receipt, model, arm, cases, reference, transport, dispatch, checkpoint):
+    provider = receipt["providers"][model["provider"]]
+    pending = _initial_input(cases, arm)
+    answers = {}
+    arm_error = False
+    reached = 0
+    saved = {}
+    for entry in model["batches"]:
+        if entry["arm"] == arm:
+            saved.setdefault(entry["round"], []).append(entry)
+    if any(entry.get("error") == "unknown_usage" for group in saved.values() for entry in group):
+        provider["incomplete_reason"] = "unknown_usage"
+    lock = threading.Lock()
+    for number in range(1, MAX_ROUNDS + 1):
+        bodies = _replay_sync_round(provider, pending, saved.get(number, []))
+        if bodies is None:
+            arm_error = True
+            break
+        todo = [case_id for case_id in pending if case_id not in bodies]
+        while todo and not provider["incomplete_reason"]:
+            ready = []
+            while todo and len(ready) < SYNC_CONCURRENCY:
+                case_id = todo[0]
+                request = _requests(model, arm, {case_id: pending[case_id]})[0]
+                reserve = _reservation(_priced(model, arm), [request])
+                batches = _provider_batches(receipt, model["provider"])
+                if not _sync_can_submit(provider, batches, reserve, ready):
+                    break
+                todo.pop(0)
+                entry = _new_entry(model, arm, number, [case_id], reserve)
+                entry["batch_id"] = f"sync-{len(model['batches']) + 1}"
+                model["batches"].append(entry)
+                ready.append((entry, request["body"]))
+            if not ready:
+                break
+            checkpoint()
+            with ThreadPoolExecutor(max_workers=SYNC_CONCURRENCY) as pool:
+                futures = [pool.submit(_sync_call, transport, body) for _entry, body in ready]
+                results = [future.result() for future in futures]
+            with lock:
+                for (entry, _body), (response, exc) in zip(ready, results, strict=True):
+                    bodies[entry["case_ids"][0]] = _settle_sync(model, entry, response, exc)
+            checkpoint()
+            if provider["known_usd"] > provider["cap_usd"]:
+                provider.update(stopped_by_cap=True, incomplete_reason="cap_overrun")
+        if provider["incomplete_reason"] and todo:
+            break
+        reached = number
+        round_entry = {"arm": arm, "round": number, "tools": {}, "failures": {}}
+        pending = _advance(
+            project,
+            round_entry,
+            bodies,
+            pending,
+            answers,
+            dispatch,
+            cases,
+            False,
+        )
+        for item in model["batches"]:
+            if item["arm"] == arm and item["round"] == number:
+                case_id = item["case_ids"][0]
+                if case_id in round_entry["failures"]:
+                    item["failures"][case_id] = round_entry["failures"][case_id]
+                if case_id in round_entry.get("tools", {}):
+                    item.setdefault("tools", {})[case_id] = round_entry["tools"][case_id]
+        checkpoint()
+        if provider["known_usd"] > provider["cap_usd"]:
+            provider.update(stopped_by_cap=True, incomplete_reason="cap_overrun")
+        if provider["incomplete_reason"] or not pending:
+            break
+    scored = [
+        {**mq.score_case(cases[cid], answer, reference["cases"][cid]), "answer": answer}
+        for cid, answer in answers.items()
+    ]
+    if not pending and not arm_error and not provider["incomplete_reason"]:
+        total = sum(b["actual_usd"] for b in model["batches"] if b["arm"] == arm)
+        model["arms"][arm] = _summarize_arm(receipt, arm, scored, total, model)
+    elif scored or reached or saved or provider["incomplete_reason"] == "cap_reached":
+        model["arms"][arm] = {"complete": False, "rows": scored, "pending": list(pending)}
+    checkpoint()
+
+
 def _submit(transport, model, entry, requests, checkpoint):
     try:
         batch_id = transport.submit(model["model_id"], requests)
@@ -787,6 +1006,11 @@ def _submit(transport, model, entry, requests, checkpoint):
 def _run_arm(
     project, receipt, model, arm, cases, reference, transport, dispatch, checkpoint, recovered
 ):
+    if _sync_arm(model, arm):
+        _run_sync_arm(
+            project, receipt, model, arm, cases, reference, transport, dispatch, checkpoint
+        )
+        return
     provider = receipt["providers"][model["provider"]]
     saved = {entry["round"]: entry for entry in model["batches"] if entry["arm"] == arm}
     pending = _initial_input(cases, arm)
@@ -807,7 +1031,7 @@ def _run_arm(
             if provider["incomplete_reason"]:
                 break
             requests = _requests(model, arm, pending)
-            reserve = _reservation(model, requests)
+            reserve = _reservation(_priced(model, arm), requests)
             batches = [
                 batch
                 for item in receipt["models"].values()
@@ -843,17 +1067,19 @@ def _run_arm(
     ]
     if not pending and not arm_error and reached >= max(saved, default=0):
         total = sum(b["actual_usd"] for b in model["batches"] if b["arm"] == arm)
-        model["arms"][arm] = _summarize_arm(receipt, arm, scored, total)
+        model["arms"][arm] = _summarize_arm(receipt, arm, scored, total, model)
     elif scored or reached or saved or provider["incomplete_reason"] == "cap_reached":
         model["arms"][arm] = {"complete": False, "rows": scored, "pending": list(pending)}
     checkpoint()
 
 
-def _summarize_arm(receipt, arm, scored, total):
+def _summarize_arm(receipt, arm, scored, total, model):
+    harness = _arm_harness(model, arm)
     meta = {
         "arm": arm,
         "instructions_sha256": receipt["instructions"][arm],
         "cost_usd": float(total),
+        **harness,
     }
     if receipt["pilot"]:
         metrics = mq.summarize(receipt, meta, scored, True)
@@ -869,7 +1095,8 @@ def _summarize_arm(receipt, arm, scored, total):
                 if key not in excluded
             }
         metrics.update(headline_scope="unexposed_90", cost_per_correct_answer=None, rows=scored)
-    metrics.update(kind=receipt["kind"], complete=True)
+    metrics.update(kind=receipt["kind"], complete=True, **harness)
+    metrics["cost_per_correct_price_tier"] = harness["price_tier"]
     return metrics
 
 
@@ -1051,21 +1278,28 @@ def _restore_batches(plans, source, ids):
             arm, number = old["arm"], old["round"]
             key = (model["provider"], batch_id)
             case_ids = old["case_ids"]
+            sync = (old.get("pricing") or {}).get("api_harness") == "sync_chat_completions"
             if (
                 (
                     batch_id is not None
                     and (not re.fullmatch(r"[a-zA-Z0-9_-]+", batch_id) or key in seen)
                 )
                 or arm not in rounds
-                or number != rounds[arm] + 1
                 or number > MAX_ROUNDS
                 or not case_ids
                 or len(case_ids) != len(set(case_ids))
                 or not set(case_ids).issubset(ids)
-                or (number == 1 and set(case_ids) != set(ids))
+                or (
+                    sync
+                    and (len(case_ids) != 1 or number < rounds[arm] or number > rounds[arm] + 1)
+                )
+                or (
+                    not sync
+                    and (number != rounds[arm] + 1 or (number == 1 and set(case_ids) != set(ids)))
+                )
             ):
                 raise ValueError("invalid saved batch in resume receipt")
-            rounds[arm] = number
+            rounds[arm] = max(rounds[arm], number)
             if batch_id is not None:
                 seen.add(key)
             pricing = old.get("pricing") or _pricing(past)
@@ -1170,7 +1404,11 @@ def run(
         "schema_version": "move-quality-batch-v1",
         "run_id": uuid4().hex,
         "started_utc": now.isoformat(),
-        "api_harness": "batch_api",
+        "api_harness": (
+            "mixed"
+            if any(spec.model_id.startswith("google/") for spec in selected)
+            else "batch_api"
+        ),
         "kind": "dry_run" if not live else ("live" if http is _http else "fixture"),
         "pilot": pilot_set is not None,
         "pilot_set": pilot_set,
@@ -1236,6 +1474,12 @@ def _execute(project, receipt, output, cases, reference, transports, dispatch):
         for entry in model["batches"]:
             if entry["batch_id"] is None:
                 providers[name]["incomplete_reason"] = "unconfirmed_submission"
+                continue
+            if entry.get("pricing", {}).get("api_harness") == "sync_chat_completions":
+                if entry.get("error") == "unknown_usage" or (
+                    entry.get("response") is not None and entry["actual_usd"] is None
+                ):
+                    providers[name]["incomplete_reason"] = "unknown_usage"
                 continue
             recovered[(name, entry["batch_id"])] = _collect(transports[name], model, entry)
             if entry.get("error"):

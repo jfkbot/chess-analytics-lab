@@ -8,6 +8,7 @@
 John approved this plan and model at 21:59 CT on 2026-12-30. The fresh
 ADR 0138 pilot then failed on the two Google models. Later decisions at
 23:25 CT on 2026-12-30 revised the cap rule and the schema diagnosis.
+John chose the Google `with_engine` route at 04:58 CT on 2026-12-31.
 
 - Every `with_engine` request to `google/gemini-4-argon` and
   `google/gemini-4-neon` through OpenRouter Batch failed with zero tokens:
@@ -45,10 +46,37 @@ The approved probe found a provider-side bug:
 - The same two-tool Batch failure remained after stripping `minLength`,
   `maxLength`, `minItems`, `maxItems` and `additionalProperties`.
 
-The failure is in the provider conversion of multi-tool Google Batch
-requests. It is not an invalid local schema. The Google `with_engine`
-route stays TBD. The open choices are OpenRouter synchronous Chat
-Completions at the standard price, or another route.
+The failure is in OpenRouter's Vertex batch conversion of multi-tool
+Google requests. It is not an invalid local schema.
+
+## Google with_engine route
+
+`google/gemini-4-argon` and `google/gemini-4-neon` send `with_engine`
+requests through OpenRouter synchronous Chat Completions
+(`POST https://openrouter.ai/api/v1/chat/completions`) at the standard
+non-batch price. Their `no_engine` arm and every other model stay on the
+batch path.
+
+Each sync request uses the same body as the batch path: messages, both
+tools, `max_tokens` 8192 and reasoning effort medium. It also sends the
+base model id and `usage.include` so per-request cost is recorded. Sync
+calls run with concurrency 2. Before each call, settled known spend plus
+reservations plus that request's worst case at the standard price must
+stay within the provider cap. A POST is never retried. A failed call
+records `error_class` and HTTP status, then the arm continues. Tool loops
+continue per case up to `max_rounds`.
+
+The frozen price table keeps the existing batch rates and adds a separate
+sync tier: Argon $4 / $20 per million tokens, Neon $3 / $15 per million
+tokens. Dry runs and reservations use the sync tier for these arms.
+
+Receipts record `api_harness` per model and arm (`batch_api` or
+`sync_chat_completions`) and the price tier. Cost-per-correct notes which
+tier was used. Resume skips cases already answered via sync and never
+resends them.
+
+Revisit this route if OpenRouter fixes Vertex batch conversion of
+multi-tool Google requests.
 
 ## Output limit and truncation
 
@@ -68,18 +96,19 @@ Pilot hard caps stay $3.00 OpenRouter and $2.00 OpenAI. Code does not
 raise those ceilings. John sets each run cap in writing
 ([ADR 0089](0089-llm-quality-evaluation.md)).
 
-Whole-run worst-case cost is informational. Before each batch submit, the
-runner requires settled known spend plus unknown-cost reservations plus
-that batch's worst-case reservation to stay within the provider cap. Each
-reservation uses 8,192 output tokens per request. The input allowance is
-the serialized body size plus 128 bytes, with a floor of 1,500 tokens.
-Each batch settles from usage before the next check. If the next batch
-would exceed the cap, that provider stops with `cap_reached` and submits
-nothing more. Other providers continue. Resume never resubmits a stored
-batch ID and applies the same check.
+Whole-run worst-case cost is informational. Before each batch submit, or
+each Google sync request, the runner requires settled known spend plus
+unknown-cost reservations plus that unit's worst-case reservation to stay
+within the provider cap. Each reservation uses 8,192 output tokens per
+request. The input allowance is the serialized body size plus 128 bytes,
+with a floor of 1,500 tokens. Each batch or sync request settles from
+usage before the next check. If the next unit would exceed the cap, that
+provider stops with `cap_reached` and submits nothing more. Other
+providers continue. Resume never resubmits a stored batch ID or an
+answered sync case and applies the same check.
 
-A run may start when the largest single-batch reservation fits under the
-cap, even if the whole-run worst case does not.
+A run may start when the largest single-batch or single-request
+reservation fits under the cap, even if the whole-run worst case does not.
 
 ## Subset rerun
 
@@ -89,12 +118,13 @@ Resume may keep a subset of the source receipt models.
 
 ## Planning estimates
 
-Offline dry runs at the frozen 2026-12-30 Batch rates, with 8,192 output
-tokens. The first figure is the whole-run worst case. The second is the
-largest single-batch reservation.
+Offline dry runs at the frozen 2026-12-30 Batch rates, with Google
+`with_engine` on the sync tier and 8,192 output tokens. The first figure
+is the whole-run worst case. The second is the largest single-batch or
+single-request reservation.
 
 | Scope | OpenRouter | OpenAI |
 |---|---|---|
-| Fresh pilot, Argon and Neon | $4.501756 / $0.861616 | — |
-| Fresh pilot, all six | $8.360404 / $0.861616 | $6.44064 / $1.727072 |
-| Full 100 cases | $83.603897 / $8.616138 | $64.40629 / $17.270676 |
+| Fresh pilot, Argon and Neon | $7.526032 / $0.8492 | — |
+| Fresh pilot, all six | $11.38468 / $0.861616 | $6.44064 / $1.727072 |
+| Full 100 cases | $113.84658 / $8.616138 | $64.40629 / $17.270676 |
