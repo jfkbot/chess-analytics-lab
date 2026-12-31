@@ -539,19 +539,47 @@ def test_move_quality_publishes_verified_tables_and_original_receipt(built_site)
         < main.index('id="unexposed_90-headline"')
     )
     findings = main.split('id="key-findings"', 1)[1].split("</section>", 1)[0]
-    assert re.findall(r"<tr>\s*<td>([^<]+)</td>", findings) == [
-        "GPT-6.3-Astra",
-        "Claude Opus 5.6",
-        "GPT-6.2-Sol",
-        "Gemini 4 Neon",
-        "Claude Sonnet 5.6",
-        "Gemini 4 Argon",
+    assert (
+        '<div class="scroll" tabindex="0" role="region" '
+        'aria-label="Scrollable results table"><table>' in findings
+    )
+    assert re.findall(r"<th[^>]*>([^<]+)</th>", findings) == [
+        "Model",
+        "Tier",
+        "No engine",
+        "With engine",
+        "Price",
+        "Cost per correct",
     ]
+    table_body = findings.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+    rows = [
+        re.findall(r"<td>(.*?)</td>", row)
+        for row in re.findall(r"<tr>(.*?)</tr>", table_body, re.S)
+    ]
+    assert [(name, tier, price) for name, tier, _, _, price, _ in rows] == [
+        ("GPT-6.3-Astra", "Top", "$4/$20 Batch"),
+        ("Claude Opus 5.6", "Top", "$2/$10 Batch"),
+        ("Gemini 4 Argon", "Top", "$2/$10 Batch<br>$4/$20 Standard"),
+        ("GPT-6.2-Sol", "Mid", "$1/$5 Batch"),
+        ("Gemini 4 Neon", "Mid", "$1.5/$7.5 Batch<br>$3/$15 Standard"),
+        ("Claude Sonnet 5.6", "Mid", "$1/$5 Batch"),
+    ]
+    assert "USD per million input/output tokens" in findings
+    assert "Google's with-engine arms used synchronous Standard rates" in findings
+    assert (
+        "The tiers are matched by price within each provider's lineup and are not each provider's "
+        "flagship (" in findings
+    )
+    assert 'docs/adr/0136-live-move-quality-run-plan.md#matrix-and-prices">ADR 0136</a>' in findings
     assert findings.count("<li>") == 4
-    assert "Astra, Opus, Sol, Neon, and Sonnet) were statistically tied" in findings
+    assert "Astra, Opus, Sol, Neon, and Sonnet) had no significant pairwise differences" in findings
     assert "smallest unadjusted pairwise p = 0.0703" in findings
     assert "Only Argon scored significantly below every other model." in findings
-    assert "Sol matched the leaders and had the lowest cost per correct" in findings
+    assert "Argon trailed price-matched Opus by 42.2 percentage points" in findings
+    assert (
+        "Mid-tier Sol matched the leaders and had the lowest cost per correct without the engine "
+        "($0.002324)." in findings
+    )
     assert "The engine improved all 6 models." in findings
     assert "Sonnet (+12.2 pp, p=0.013) and Sol (+8.9 pp, p=0.039)" in findings
     assert "Neon barely changed (+1.1 pp)" in findings
@@ -566,11 +594,15 @@ def test_move_quality_publishes_verified_tables_and_original_receipt(built_site)
 @pytest.mark.parametrize(
     ("original", "altered"),
     [
+        ("| Gemini 4 Argon | Top |", "| Gemini 4 Argon | Mid |"),
+        ("| $2/$10 Batch |", "| $4/$20 Batch |"),
+        ("$4/$20 Standard |", "$2/$10 Standard |"),
         ("| 76/90 |", "| 75/90 |"),
         ("| 82/90 |", "| 81/90 |"),
         ("| $0.002324 |", "| $0.002325 |"),
         ("unadjusted pairwise p = 0.0703", "unadjusted pairwise p = 0.0704"),
-        ("Sol matched the leaders", "Neon matched the leaders"),
+        ("42.2 percentage points", "38 percentage points"),
+        ("Mid-tier Sol matched the leaders", "Mid-tier Neon matched the leaders"),
         ("+12.2 pp, p=0.013", "+11.2 pp, p=0.013"),
         ("14 explicit refusals out of 99 misses", "15 explicit refusals out of 99 misses"),
         ("the 10 fresh-pilot cases", "the 9 fresh-pilot cases"),

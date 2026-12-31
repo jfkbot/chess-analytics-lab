@@ -419,13 +419,12 @@ def md(repo, name, *, after_summary=""):
     content = engine.convert(text)
     if name == "TRANSPOSITION_LEARNING.md":
         content = research_cards(content)
-    summary_end = content.index(MQ_SUMMARY_END) if name == MOVE_QUALITY_DOC else 0
 
     def table_layout(match):
         return render(
             "scroll_table.html.j2",
             table=aligned_table(match.group(0)),
-            focusable=name == MOVE_QUALITY_DOC and match.start() > summary_end,
+            focusable=name == MOVE_QUALITY_DOC,
         )
 
     content = re.sub(r"<table>.*?</table>", table_layout, content, flags=re.DOTALL)
@@ -1349,6 +1348,7 @@ MQ_NAMES = {
 }
 MQ_ARMS = ("no_engine", "with_engine")
 MQ_ARGON = "google/gemini-4-argon"
+MQ_OPUS = "anthropic/claude-opus-5.6"
 MQ_ALPHA = 0.05
 # ADR 0138 lists the fresh-pilot IDs. The full receipt records only the original pilot IDs.
 MQ_FRESH_PILOT_IDS = {
@@ -1550,12 +1550,36 @@ def mq_miss_summary(name: str, model: dict, rows: dict) -> str:
     )
 
 
+def mq_arm_price(model: dict, arm: str) -> tuple[str, float, float]:
+    entries = (batch["pricing"] for batch in model["batches"] if batch["arm"] == arm)
+    prices = {
+        (price["price_tier"], price["input_usd_per_million"], price["output_usd_per_million"])
+        for price in entries
+    }
+    if len(prices) != 1:
+        raise ValueError(f"Expected one rate for {model['model_id']} {arm} in the receipt")
+    return prices.pop()
+
+
 def mq_summary(receipt: dict, cases: set[str]) -> list[str]:
     models = receipt["models"]
     rows = mq_scope_rows(models, cases)
     correct = {key: sum(row["correct"] for row in scored.values()) for key, scored in rows.items()}
     no_engine, with_engine = MQ_ARMS
     ranked = sorted(models, key=lambda name: correct[name, no_engine], reverse=True)
+    grouped = sorted(ranked, key=lambda name: ("top", "mid").index(models[name]["tier"]))
+    prices = {
+        (name, arm): mq_arm_price(model, arm) for name, model in models.items() for arm in MQ_ARMS
+    }
+
+    def price_cell(name: str) -> str:
+        entries = []
+        for arm in MQ_ARMS:
+            tier, incoming, outgoing = prices[name, arm]
+            label = {"batch": "Batch", "sync": "Standard"}[tier]
+            entries.append(f"${incoming:g}/${outgoing:g} {label}")
+        return "<br>".join(dict.fromkeys(entries))
+
     leaders = ranked[:5]
     comparisons = {
         (left, right): mq_accuracy_pair(rows[left, no_engine], rows[right, no_engine])["p_value"]
@@ -1565,15 +1589,15 @@ def mq_summary(receipt: dict, cases: set[str]) -> list[str]:
     losses = Counter(right for (_, right), p in comparisons.items() if p <= MQ_ALPHA)
     if leader_p and min(leader_p) > MQ_ALPHA:
         accuracy = (
-            f"The top {len(leaders)} models ({mq_name_list(leaders)}) were statistically tied "
-            f"without the engine at the {MQ_ALPHA:g} threshold "
+            f"Without the engine, the {len(leaders)} highest-scoring models "
+            f"({mq_name_list(leaders)}) had no significant pairwise differences at {MQ_ALPHA:g} "
             f"(smallest unadjusted pairwise p = {min(leader_p):.4f})."
         )
     else:
         significant = sum(p <= MQ_ALPHA for p in leader_p)
         accuracy = (
             f"Without the engine, {significant} of {len(leader_p)} comparisons among the "
-            f"top {len(leaders)} models were significant at the {MQ_ALPHA:g} threshold."
+            f"{len(leaders)} highest-scoring models were significant at the {MQ_ALPHA:g} threshold."
         )
     if len(losses) == 1:
         name, count = next(iter(losses.items()))
@@ -1582,6 +1606,15 @@ def mq_summary(receipt: dict, cases: set[str]) -> list[str]:
     elif losses:
         names = mq_name_list([name for name in ranked if name in losses])
         accuracy += f" {names} each scored significantly below another model."
+    gap = 100 * (correct[MQ_OPUS, no_engine] - correct[MQ_ARGON, no_engine]) / len(cases)
+    tier = models[MQ_ARGON]["tier"]
+    if gap > 0 and tier == models[MQ_OPUS]["tier"]:
+        match = (
+            "price-matched " if prices[MQ_OPUS, no_engine] == prices[MQ_ARGON, no_engine] else ""
+        )
+        accuracy += (
+            f" In the {tier} tier, Argon trailed {match}Opus by {gap:.1f} percentage points."
+        )
 
     costs = {}
     for name in ranked:
@@ -1597,8 +1630,9 @@ def mq_summary(receipt: dict, cases: set[str]) -> list[str]:
             if (left in leaders and right in cheapest) or (left in cheapest and right in leaders)
         )
         performance = " matched the leaders and" if matched and len(leaders) > 1 else ""
+        tier = f"{models[cheapest[0]]['tier'].capitalize()}-tier " if len(cheapest) == 1 else ""
         value = (
-            f"{mq_name_list(cheapest)}{performance} had the lowest cost per correct "
+            f"{tier}{mq_name_list(cheapest)}{performance} had the lowest cost per correct "
             f"without the engine ({cost_per_correct_cell(lowest)})."
         )
 
@@ -1639,16 +1673,22 @@ def mq_summary(receipt: dict, cases: set[str]) -> list[str]:
         "## Key findings",
         "Accuracy uses the `unexposed_90` scope. Cost per correct divides the no-engine arm's "
         f"actual spend by its correct answers across all {len(receipt['case_ids'])} cases.",
+        "Prices are USD per million input/output tokens. Google's with-engine arms used "
+        "synchronous Standard rates. All no-engine arms and the other with-engine arms used Batch.",
+        "The tiers are matched by price within each provider's lineup and are not each provider's "
+        "flagship ([ADR 0136](adr/0136-live-move-quality-run-plan.md#matrix-and-prices)).",
         markdown_table(
-            "Model | No engine | With engine | Cost per correct",
+            "Model | Tier | No engine | With engine | Price | Cost per correct",
             [
                 [
                     MQ_NAMES[name][1],
+                    models[name]["tier"].capitalize(),
                     f"{correct[name, no_engine]}/{len(cases)}",
                     f"{correct[name, with_engine]}/{len(cases)}",
+                    price_cell(name),
                     cost_per_correct_cell(costs[name]),
                 ]
-                for name in ranked
+                for name in grouped
             ],
         ),
         "\n".join(
