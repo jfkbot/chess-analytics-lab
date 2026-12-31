@@ -78,11 +78,33 @@ tokens. Dry runs and reservations use the sync tier for these arms.
 Receipts record `api_harness` per model and arm (`batch_api` or
 `sync_chat_completions`) and the price tier. Cost-per-correct notes which
 tier was used. Sync receipts keep the scoring and audit fields from each
-response, not the full free text or reasoning content. Sync request IDs
-include the model, arm, round and case. Resume skips cases already
-answered via sync and never resends them. A receipt that still holds a
-Google `with_engine` batch ID is resumed by polling that batch, never by
-resending it.
+response. For tool-call responses, they also keep `reasoning_details`
+when every entry is `reasoning.encrypted`, retaining only `type`, `data`,
+`id`, `index` and `format` in the original order. This carries Gemini
+thought signatures in `google-gemini-v1` blocks. The saved OpenRouter
+reasoning guide documents these blocks and requires replaying the full
+sequence in order. Its examples do not show signatures on tool calls.
+For Gemini's OpenAI-compatible tool-call form, the runner also keeps a
+string at `extra_content.google.thought_signature` when present on a
+replayable tool call. It drops the remaining tool-call metadata.
+
+`reasoning.text`, `reasoning.summary`, unknown types, malformed details,
+or a message-level `reasoning` or `reasoning_content` string cause the
+receipt to omit the entire sequence and set `reasoning_replay` to
+`restart`. Resume starts the case again from its initial input at round 1
+only when its current attempt ends with a marked tool-call response and
+the loop still needs a follow-up. When a later response is already
+stored, resume replays it as written. A complete receipt sends no new
+sync requests on resume. Requests from all attempts remain in the receipt
+and count toward the cap. Sync request IDs include model,
+arm, round and case. Restarted requests also carry `sync_attempt` and its
+`-aN` ID suffix. Older 8,192-token receipts that stripped reasoning have
+no way to distinguish a stripped sequence from an absent one, so resume
+uses their stored responses as written. Resume polls legacy Google
+`with_engine` batch IDs and replays sync responses when available.
+Mocked HTTP cases cover encrypted replay, the
+tool-call signature field, restart after a cap stops an unfinished loop,
+and resume without new sync requests for completed loops.
 
 Revisit this route if OpenRouter fixes Vertex batch conversion of
 multi-tool Google requests.
@@ -93,6 +115,10 @@ The 2,048-token limit was too small for medium reasoning on Neon. After
 seeing that pilot output, the per-request output limit is 8,192 tokens
 for every model and both providers. The comparison stays equal. OpenRouter
 always sends `max_tokens`. OpenAI always sends `max_output_tokens`.
+Resume checks the receipt's `max_output_tokens` before any provider
+request and rejects a mismatch. A missing field is treated as 2,048.
+The 2026-12-30 fresh-pilot receipt used 2,048 tokens, so the Argon and
+Neon rerun will start fresh with `--pilot-fresh --models`.
 
 A Chat Completions `finish_reason` of `length`, or a Responses status of
 `incomplete` with `incomplete_details.reason` of `max_output_tokens`, is
@@ -113,8 +139,8 @@ request. The input allowance is the serialized body size plus 128 bytes,
 with a floor of 1,500 tokens. Each batch or sync request settles from
 usage before the next check. If the next unit would exceed the cap, that
 provider stops with `cap_reached` and submits nothing more. Other
-providers continue. Resume never resubmits a stored batch ID or an
-answered sync case and applies the same check. A subset resume loads
+providers continue. Resume applies the same check to any fresh
+submissions, including reasoning restarts. A subset resume loads
 every model's prior known spend and unresolved reservations from the
 source receipt, and it carries omitted models through unchanged.
 
@@ -126,6 +152,13 @@ reservation fits under the cap, even if the whole-run worst case does not.
 `--models` takes comma-separated catalog IDs and defaults to all six
 models. It works with `--pilot-fresh`, `--live`, `--resume` and the caps.
 Resume may keep a subset of the source receipt models.
+`selected_models` lists the models executed by this run. `complete` and
+the CLI exit status cover the selected models' arms and provider status.
+Unresolved billing or submissions on an omitted model still block a
+shared provider because its cap covers both models. A reason on a provider
+used only by omitted models affects `all_models_complete`, which requires
+complete arms for every model in the receipt and no provider
+`incomplete_reason`. Both completion fields agree on a fresh run.
 
 ## Planning estimates
 

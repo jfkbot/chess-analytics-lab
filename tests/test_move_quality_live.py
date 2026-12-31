@@ -1540,6 +1540,193 @@ def test_resume_does_not_resend_answered_sync_cases(tmp_path):
     assert complete["complete"] and len(complete_wire.sync) == sent_complete
 
 
+def test_resumed_google_followup_preserves_opaque_reasoning(tmp_path):
+    neon = "google/gemini-4-neon"
+    wire = Wire()
+    wire.usage = {"prompt_tokens": 300, "completion_tokens": 20, "cost": 0.06}
+    opaque = [
+        {
+            "type": "reasoning.encrypted",
+            "data": f"opaque-{index}",
+            "id": detail_id,
+            "index": index,
+            "format": "google-gemini-v1",
+        }
+        for index, detail_id in enumerate([None, "detail-1"])
+    ]
+    signature = {"google": {"thought_signature": "opaque-tool-signature"}}
+
+    def signed(row):
+        message = reply(row)
+        if row["custom_id"] == PILOT[0] and message.get("tool_calls"):
+            message["reasoning_details"] = [{**item, "text": "private detail"} for item in opaque]
+            message["tool_calls"][0]["extra_content"] = {
+                "google": {**signature["google"], "text": "private tool text"},
+                "other": "private metadata",
+            }
+        elif not message.get("tool_calls"):
+            message["reasoning_details"] = [
+                {"type": "reasoning.text", "text": "private final reasoning"},
+                {"type": "reasoning.summary", "summary": "private final summary"},
+            ]
+        return message
+
+    wire.message = signed
+    first = options(tmp_path, wire, models=[neon], openrouter_cap_usd=0.70)
+    stopped = live.run(ROOT, **first)
+    assert stopped["providers"]["openrouter"]["incomplete_reason"] == "cap_reached"
+    assert all(len(body["messages"]) == 2 for body in wire.sync)
+    stored = next(
+        batch["response"]["choices"][0]["message"]
+        for batch in stopped["models"][neon]["batches"]
+        if batch["arm"] == "with_engine" and batch["case_ids"] == [PILOT[0]]
+    )
+    assert stored["reasoning_details"] == opaque
+    assert stored["tool_calls"][0]["extra_content"] == signature
+    sent = len(wire.sync)
+    output = tmp_path / "resumed.json"
+    result = live.run(
+        ROOT, **options(tmp_path, wire, models=[neon], resume=first["output"], output=output)
+    )
+    followup = next(body for body in wire.sync[sent:] if _sync_case(body) == PILOT[0])
+    assert result["complete"]
+    assert followup["messages"][2] == {"role": "assistant", **stored}
+    assert "private" not in first["output"].read_text()
+    assert "private" not in output.read_text()
+
+
+@pytest.mark.parametrize(
+    "reasoning",
+    [
+        {"reasoning_details": [{"type": "reasoning.text", "text": "private trace"}]},
+        {
+            "reasoning_details": [
+                {"type": "reasoning.encrypted", "data": "opaque"},
+                {"type": "reasoning.summary", "summary": "private trace"},
+            ]
+        },
+        {"reasoning_details": [{"type": "reasoning.future", "text": "private trace"}]},
+        {"reasoning_details": {"text": "private trace"}},
+        {"reasoning": "private trace"},
+        {"reasoning_content": "private trace"},
+    ],
+    ids=["text", "mixed", "unknown", "non-list", "reasoning", "reasoning_content"],
+)
+def test_resume_restarts_case_with_unreplayable_reasoning(tmp_path, reasoning):
+    neon = "google/gemini-4-neon"
+    wire = Wire()
+    wire.usage = {"prompt_tokens": 300, "completion_tokens": 20, "cost": 0.06}
+    cid = PILOT[0]
+
+    def chatty(row):
+        message = reply(row)
+        if row["custom_id"] == cid and message.get("tool_calls"):
+            message.update(reasoning)
+            message["tool_calls"][0]["extra_content"] = {"google": {"thought_signature": "opaque"}}
+        return message
+
+    wire.message = chatty
+    first = options(tmp_path, wire, models=[neon], openrouter_cap_usd=0.70)
+    initial = live.run(ROOT, **first)
+    old_batches = initial["models"][neon]["batches"]
+    old_case = [batch for batch in old_batches if batch["case_ids"] == [cid]]
+    assert not initial["complete"]
+    assert initial["providers"]["openrouter"]["incomplete_reason"] == "cap_reached"
+    assert [batch["round"] for batch in old_case] == [1]
+    assert all(len(body["messages"]) == 2 for body in wire.sync)
+    assert old_case[0]["reasoning_replay"] == "restart"
+    stored = old_case[0]["response"]["choices"][0]["message"]
+    assert not {"reasoning", "reasoning_content", "reasoning_details"} & stored.keys()
+    assert "extra_content" not in stored["tool_calls"][0]
+    assert "private trace" not in first["output"].read_text()
+
+    sent = len(wire.sync)
+    output = tmp_path / "restarted.json"
+    result = live.run(
+        ROOT, **options(tmp_path, wire, models=[neon], resume=first["output"], output=output)
+    )
+    assert result["complete"]
+    assert Counter(
+        (_sync_case(body), len(body["messages"])) for body in wire.sync[sent:]
+    ) == Counter([(cid, 2), (cid, 4), (PILOT[1], 4)])
+    new_batches = result["models"][neon]["batches"]
+    assert new_batches[: len(old_batches)] == old_batches
+    added = new_batches[len(old_batches) :]
+    restarted = [batch for batch in added if batch["case_ids"] == [cid]]
+    assert [(batch["round"], batch["sync_attempt"]) for batch in restarted] == [(1, 2), (2, 2)]
+    assert restarted[0]["reasoning_replay"] == "restart"
+    assert all(batch["batch_id"].endswith("-a2") for batch in restarted)
+    ids = [batch["batch_id"] for batch in new_batches]
+    assert len(ids) == len(set(ids))
+    assert result["providers"]["openrouter"]["known_usd"] == pytest.approx(
+        initial["providers"]["openrouter"]["known_usd"]
+        + sum(batch["actual_usd"] for batch in added)
+    )
+
+    sent = len(wire.sync)
+    resumed = live.run(
+        ROOT,
+        **options(tmp_path, wire, models=[neon], resume=output, output=tmp_path / "again.json"),
+    )
+    assert resumed["complete"] and resumed["all_models_complete"]
+    assert resumed["models"][neon]["batches"] == new_batches
+    assert len(wire.sync) == sent
+
+
+@pytest.mark.parametrize(
+    ("followup", "last_round", "failure"),
+    [
+        ("answer", 2, None),
+        ("http_error", 2, "request_failed"),
+        ("tool", 3, None),
+        ("round_limit", live.MAX_ROUNDS, "round_limit"),
+    ],
+)
+def test_resume_keeps_completed_sync_loop_with_unreplayable_reasoning(
+    tmp_path, followup, last_round, failure
+):
+    neon = "google/gemini-4-neon"
+    wire = Wire()
+    cid = PILOT[0]
+
+    def chatty(row):
+        message = reply(row)
+        body = row["body"]
+        if row["custom_id"] != cid or "tools" not in body:
+            return message
+        second_round = len(body["messages"]) == 4
+        if second_round and followup == "http_error":
+            raise live.BatchHttpError(400)
+        if followup == "round_limit" or (second_round and followup == "tool"):
+            message = {"tool_calls": [tool_call(cid)]}
+        if message.get("tool_calls"):
+            message["reasoning"] = "private trace"
+        return message
+
+    wire.message = chatty
+    first = options(tmp_path, wire, models=[neon])
+    initial = live.run(ROOT, **first)
+    model = initial["models"][neon]
+    batches = model["batches"]
+    case_batches = [batch for batch in batches if batch["case_ids"] == [cid]]
+    assert initial["complete"]
+    assert case_batches[0]["reasoning_replay"] == "restart"
+    assert case_batches[-1]["round"] == last_round
+    assert case_batches[-1]["failures"].get(cid) == failure
+
+    sent = len(wire.sync)
+    resumed = live.run(
+        ROOT,
+        **options(
+            tmp_path, wire, models=[neon], resume=first["output"], output=tmp_path / "resumed.json"
+        ),
+    )
+    assert resumed["complete"] and resumed["all_models_complete"]
+    assert len(wire.sync) == sent
+    assert resumed["models"][neon]["batches"] == batches
+    assert resumed["models"][neon]["arms"] == model["arms"]
+
+
 def test_google_sync_costs_use_the_standard_tier(tmp_path):
     plan = live.run(
         ROOT,
@@ -1739,6 +1926,87 @@ def test_subset_resume_counts_omitted_model_spend(tmp_path):
     assert provider["known_usd"] > 2
     assert provider["incomplete_reason"] in {"cap_reached", "cap_overrun"}
     assert len(wire.sync) == sent
+
+
+def test_neon_subset_resume_completes_with_argon_unfinished(tmp_path):
+    argon, neon = "google/gemini-4-argon", "google/gemini-4-neon"
+    wire = Wire()
+    wire.usage = {"prompt_tokens": 300, "completion_tokens": 20, "cost": 0.12}
+    first = options(tmp_path, wire, models=[argon, neon], openrouter_cap_usd=0.90)
+    stopped = live.run(ROOT, **first)
+    assert stopped["selected_models"] == [argon, neon]
+    assert not stopped["complete"] and not stopped["all_models_complete"]
+    assert stopped["providers"]["openrouter"]["incomplete_reason"] == "cap_reached"
+    assert not stopped["models"][argon]["arms"]["with_engine"]["complete"]
+    sent = len(wire.sync)
+    result = live.run(
+        ROOT,
+        **options(
+            tmp_path, wire, models=[neon], resume=first["output"], output=tmp_path / "neon.json"
+        ),
+    )
+    assert result["selected_models"] == [neon]
+    assert result["complete"] and not result["all_models_complete"]
+    assert result["models"][argon] == stopped["models"][argon]
+    assert all(arm["complete"] for arm in result["models"][neon]["arms"].values())
+    assert len(wire.sync) > sent and all(body["model"] == neon for body in wire.sync[sent:])
+
+
+def test_subset_completion_excludes_provider_used_only_by_omitted_models(tmp_path, keys):
+    neon = "google/gemini-4-neon"
+    wire = Wire()
+
+    def broken(method, url, headers, data):
+        if method == "GET" and url.startswith(live.OPENAI):
+            raise live.BatchHttpError(403)
+        return wire(method, url, headers, data)
+
+    first = options(tmp_path, broken, models=[ASTRA, neon])
+    stopped = live.run(ROOT, **first)
+    assert not stopped["complete"] and stopped["providers"]["openai"]["incomplete_reason"]
+    keys.clear()
+    result = live.run(
+        ROOT,
+        **options(
+            tmp_path,
+            wire,
+            models=[neon],
+            openai_cap_usd=None,
+            resume=first["output"],
+            output=tmp_path / "neon.json",
+        ),
+    )
+    assert result["complete"] and not result["all_models_complete"]
+    assert result["providers"]["openai"]["incomplete_reason"]
+    assert keys == ["OPENROUTER_API_KEY"]
+
+
+@pytest.mark.parametrize("recorded", [True, False])
+def test_resume_rejects_mismatched_output_limit(tmp_path, recorded):
+    neon = "google/gemini-4-neon"
+    first = options(tmp_path, Wire(), models=[neon])
+    source = live.run(ROOT, **first)
+    if recorded:
+        source["max_output_tokens"] = 2048
+    else:
+        del source["max_output_tokens"]
+    first["output"].write_text(json.dumps(source))
+    output = tmp_path / "rejected.json"
+    with pytest.raises(
+        ValueError, match="resume receipt max_output_tokens 2048 differs from the current 8192"
+    ):
+        live.run(
+            ROOT,
+            **options(
+                tmp_path,
+                pytest.fail,
+                models=[neon],
+                resume=first["output"],
+                output=output,
+                fetcher=lambda: pytest.fail("unexpected catalog fetch"),
+            ),
+        )
+    assert not output.exists()
 
 
 def test_resume_polls_legacy_google_with_engine_batch(tmp_path):
