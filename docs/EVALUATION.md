@@ -392,11 +392,9 @@ Live execution requires [local engine setup](ENGINE.md#engine-config),
 personal keys for selected providers, written approval, `--live`,
 `--acknowledge-personal-account` and explicit `--openrouter-cap-usd` and
 `--openai-cap-usd` for the corresponding providers. Pilot limits are $3 and
-$2 respectively. The dry run reports a planning estimate for one
-`no_engine` round and two `with_engine` rounds, plus the largest initial
-single-batch or single-request reservation. A run may start when that
-largest unit fits under the written cap. The cap itself is checked before
-each batch or sync request. Confirm OpenAI rates on run day and supply
+$2 respectively. The dry run reports the whole-run worst case and the
+largest single-batch or single-request reservation. A run may start when
+that largest unit fits under the written cap. Confirm OpenAI rates on run day and supply
 `--openai-price-checked-utc-date YYYY-MM-DD`. Full runs need new approvals.
 Live receipts default to `work/move-quality-<run_id>.json`. Use `--output`
 for a new path. To continue an incomplete receipt, use `--resume <receipt>`

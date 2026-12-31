@@ -232,13 +232,6 @@ def _model_plan(spec: Model, cases: dict, date: str, catalog: dict | None) -> di
     }
     if vendor == "google":
         sync_in, sync_out = SYNC_RATES[spec.model_id]
-        if catalog is not None and spec.model_id in catalog:
-            price = catalog[spec.model_id]
-            live_in = _amount(price["prompt"]) * 1_000_000
-            live_out = _amount(price["completion"]) * 1_000_000
-            if not live_in or not live_out or _amount(price.get("request", 0)):
-                raise ValueError("unsupported sync pricing")
-            sync_in, sync_out = max(sync_in, live_in), max(sync_out, live_out)
         model["sync_input_usd_per_million"] = _amount(sync_in)
         model["sync_output_usd_per_million"] = _amount(sync_out)
     model["harness"] = {arm: _arm_harness(model, arm) for arm in INSTRUCTIONS}
@@ -797,32 +790,80 @@ def _sync_call(transport, body):
         return None, exc
 
 
+def _audit_sync_response(body):
+    """Keep scoring and audit fields only. Drop reasoning and unused provider text."""
+    raw_choices = body.get("choices")
+    choices = raw_choices if isinstance(raw_choices, list) else []
+    choice = choices[0] if choices and isinstance(choices[0], dict) else {}
+    raw_message = choice.get("message")
+    message = raw_message if isinstance(raw_message, dict) else {}
+    kept = {}
+    content = message.get("content")
+    if isinstance(content, str):
+        kept["content"] = content
+    calls = []
+    for call in message.get("tool_calls") or []:
+        function = call.get("function") if isinstance(call, dict) else None
+        if not isinstance(function, dict):
+            continue
+        calls.append(
+            {
+                "id": call.get("id"),
+                "type": "function",
+                "function": {
+                    "name": function.get("name"),
+                    "arguments": function.get("arguments"),
+                },
+            }
+        )
+    if calls:
+        kept["tool_calls"] = calls
+    usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+    kept_usage = {
+        key: usage[key] for key in ("prompt_tokens", "completion_tokens", "cost") if key in usage
+    }
+    return {
+        "choices": [{"finish_reason": choice.get("finish_reason"), "message": kept}],
+        "usage": kept_usage,
+    }
+
+
 def _settle_sync(model, entry, body, exc):
     if exc is not None:
         _record_error(entry, exc, "request_failed")
         status = _http_status(exc)
-        # A 4xx rejection is not billed. Timeouts, resets and 5xx may be.
+        # Only a clear 4xx releases the reservation. Timeouts, drops and 5xx may bill.
         entry["actual_usd"] = Decimal(0) if status is not None and 400 <= status < 500 else None
         entry["status"] = "failed"
+        if entry["actual_usd"] is None:
+            entry["error"] = "unknown_billing"
         return {}
     if not isinstance(body, dict):
-        _record_error(entry, ValueError("invalid sync response"), "request_failed")
+        _record_error(entry, ValueError("invalid sync response"), "unknown_billing")
         entry["actual_usd"] = None
         entry["status"] = "failed"
         return {}
-    entry["response"] = body
+    try:
+        entry["response"] = _audit_sync_response(body)
+    except (TypeError, AttributeError, ValueError) as err:
+        _record_error(entry, err, "unknown_usage")
+        entry["actual_usd"] = None
+        entry["status"] = "completed"
+        return body
     try:
         usage = body.get("usage") or {}
         tokens = _tokens(usage)
         cost = usage.get("cost")
         billed = None if cost is None else _amount(cost)
-    except (ValueError, InvalidOperation) as err:
+    except (ValueError, InvalidOperation, TypeError, AttributeError) as err:
         _record_error(entry, err, "unknown_usage")
+        entry["actual_usd"] = None
         entry["status"] = "completed"
         return body
     if tokens is None:
         entry["missing_usage"].append(entry["case_ids"][0])
         entry["error"] = "unknown_usage"
+        entry["actual_usd"] = None
         entry["status"] = "completed"
         return body
     prompt, completion = tokens
@@ -835,19 +876,18 @@ def _settle_sync(model, entry, body, exc):
 
 
 def _provider_batches(receipt, provider):
-    batches = [
+    return [
         batch
         for item in receipt["models"].values()
         if item["provider"] == provider
         for batch in item["batches"]
     ]
-    batches.extend(
-        batch for batch in receipt.get("carried_batches", []) if batch["provider"] == provider
-    )
-    return batches
 
 
 def _sync_can_submit(provider, batches, reserve, ready):
+    if any(batch.get("error") == "unknown_billing" for batch in batches):
+        provider["incomplete_reason"] = "unknown_billing"
+        return False
     if any(
         batch["actual_usd"] is None and batch.get("status") not in {"submitting", "failed"}
         for batch in batches
@@ -883,7 +923,81 @@ def _replay_sync_round(provider, pending, saved):
     return bodies
 
 
-def _run_sync_arm(project, receipt, model, arm, cases, reference, transport, dispatch, checkpoint):
+def _legacy_sync_round(provider, model, pending, saved_round, recovered):
+    entry = saved_round[0]
+    if entry["batch_id"] is None:
+        provider["incomplete_reason"] = "unconfirmed_submission"
+        return None, True
+    if set(entry["case_ids"]) != pending.keys():
+        provider["incomplete_reason"] = "resume_case_mismatch"
+        return None, True
+    bodies = recovered[(model["provider"], entry["batch_id"])]
+    if entry.get("error"):
+        provider["incomplete_reason"] = entry["error"]
+        return bodies, True
+    return bodies, False
+
+
+def _settle_sync_wave(model, provider, bodies, ready, results, checkpoint):
+    for (entry, _body), (response, exc) in zip(ready, results, strict=True):
+        try:
+            bodies[entry["case_ids"][0]] = _settle_sync(model, entry, response, exc)
+        except Exception as err:
+            _record_error(entry, err, "unknown_usage")
+            entry["actual_usd"] = None
+            entry["status"] = "completed"
+            if isinstance(response, dict) and "response" not in entry:
+                entry["response"] = _audit_sync_response(response)
+            bodies[entry["case_ids"][0]] = response if isinstance(response, dict) else {}
+        status = entry.get("error_http_status")
+        if status in {401, 402, 429}:
+            provider["incomplete_reason"] = f"provider_http_{status}"
+        elif entry.get("error") == "unknown_billing":
+            provider["incomplete_reason"] = "unknown_billing"
+        checkpoint()
+
+
+def _fill_sync_todo(receipt, model, arm, number, pending, todo, bodies, transport, checkpoint):
+    provider = receipt["providers"][model["provider"]]
+    while todo and not provider["incomplete_reason"]:
+        ready = []
+        while todo and len(ready) < SYNC_CONCURRENCY:
+            case_id = todo[0]
+            request = _requests(model, arm, {case_id: pending[case_id]})[0]
+            reserve = _reservation(_priced(model, arm), [request])
+            batches = _provider_batches(receipt, model["provider"])
+            if not _sync_can_submit(provider, batches, reserve, ready):
+                break
+            todo.pop(0)
+            entry = _new_entry(model, arm, number, [case_id], reserve)
+            entry["batch_id"] = _sync_batch_id(model, arm, number, case_id)
+            model["batches"].append(entry)
+            ready.append((entry, request["body"]))
+        if not ready:
+            break
+        checkpoint()
+        with ThreadPoolExecutor(max_workers=SYNC_CONCURRENCY) as pool:
+            futures = [pool.submit(_sync_call, transport, body) for _entry, body in ready]
+            results = [future.result() for future in futures]
+        _settle_sync_wave(model, provider, bodies, ready, results, checkpoint)
+        if provider["known_usd"] > provider["cap_usd"]:
+            provider.update(stopped_by_cap=True, incomplete_reason="cap_overrun")
+
+
+def _copy_round_marks(model, arm, number, round_entry):
+    for item in model["batches"]:
+        if item["arm"] != arm or item["round"] != number:
+            continue
+        for case_id in item["case_ids"]:
+            if case_id in round_entry["failures"]:
+                item["failures"][case_id] = round_entry["failures"][case_id]
+            if case_id in round_entry.get("tools", {}):
+                item.setdefault("tools", {})[case_id] = round_entry["tools"][case_id]
+
+
+def _run_sync_arm(
+    project, receipt, model, arm, cases, reference, transport, dispatch, checkpoint, recovered
+):
     provider = receipt["providers"][model["provider"]]
     pending = _initial_input(cases, arm)
     answers = {}
@@ -893,40 +1007,30 @@ def _run_sync_arm(project, receipt, model, arm, cases, reference, transport, dis
     for entry in model["batches"]:
         if entry["arm"] == arm:
             saved.setdefault(entry["round"], []).append(entry)
-    if any(entry.get("error") == "unknown_usage" for group in saved.values() for entry in group):
+    if any(entry.get("error") == "unknown_billing" for group in saved.values() for entry in group):
+        provider["incomplete_reason"] = "unknown_billing"
+    elif any(entry.get("error") == "unknown_usage" for group in saved.values() for entry in group):
         provider["incomplete_reason"] = "unknown_usage"
     for number in range(1, MAX_ROUNDS + 1):
-        bodies = _replay_sync_round(provider, pending, saved.get(number, []))
-        if bodies is None:
-            arm_error = True
-            break
-        todo = [case_id for case_id in pending if case_id not in bodies]
-        while todo and not provider["incomplete_reason"]:
-            ready = []
-            while todo and len(ready) < SYNC_CONCURRENCY:
-                case_id = todo[0]
-                request = _requests(model, arm, {case_id: pending[case_id]})[0]
-                reserve = _reservation(_priced(model, arm), [request])
-                batches = _provider_batches(receipt, model["provider"])
-                if not _sync_can_submit(provider, batches, reserve, ready):
-                    break
-                todo.pop(0)
-                entry = _new_entry(model, arm, number, [case_id], reserve)
-                entry["batch_id"] = _sync_batch_id(model, arm, number, case_id)
-                model["batches"].append(entry)
-                ready.append((entry, request["body"]))
-            if not ready:
+        saved_round = saved.get(number, [])
+        if saved_round and all(
+            (entry.get("pricing") or {}).get("api_harness") != "sync_chat_completions"
+            for entry in saved_round
+        ):
+            bodies, failed = _legacy_sync_round(provider, model, pending, saved_round, recovered)
+            if bodies is None:
+                arm_error = True
                 break
-            checkpoint()
-            with ThreadPoolExecutor(max_workers=SYNC_CONCURRENCY) as pool:
-                futures = [pool.submit(_sync_call, transport, body) for _entry, body in ready]
-                results = [future.result() for future in futures]
-            for (entry, _body), (response, exc) in zip(ready, results, strict=True):
-                bodies[entry["case_ids"][0]] = _settle_sync(model, entry, response, exc)
-            checkpoint()
-            if provider["known_usd"] > provider["cap_usd"]:
-                provider.update(stopped_by_cap=True, incomplete_reason="cap_overrun")
-        if provider["incomplete_reason"] and todo and not bodies:
+            arm_error = arm_error or failed
+            todo = []
+        else:
+            bodies = _replay_sync_round(provider, pending, saved_round)
+            if bodies is None:
+                arm_error = True
+                break
+            todo = [case_id for case_id in pending if case_id not in bodies]
+        _fill_sync_todo(receipt, model, arm, number, pending, todo, bodies, transport, checkpoint)
+        if provider["incomplete_reason"] and todo:
             break
         reached = number
         round_entry = {"arm": arm, "round": number, "tools": {}, "failures": {}}
@@ -940,13 +1044,7 @@ def _run_sync_arm(project, receipt, model, arm, cases, reference, transport, dis
             cases,
             False,
         )
-        for item in model["batches"]:
-            if item["arm"] == arm and item["round"] == number:
-                case_id = item["case_ids"][0]
-                if case_id in round_entry["failures"]:
-                    item["failures"][case_id] = round_entry["failures"][case_id]
-                if case_id in round_entry.get("tools", {}):
-                    item.setdefault("tools", {})[case_id] = round_entry["tools"][case_id]
+        _copy_round_marks(model, arm, number, round_entry)
         checkpoint()
         if provider["known_usd"] > provider["cap_usd"]:
             provider.update(stopped_by_cap=True, incomplete_reason="cap_overrun")
@@ -965,7 +1063,7 @@ def _run_sync_arm(project, receipt, model, arm, cases, reference, transport, dis
         and all(cost is not None for cost in costs)
     ):
         model["arms"][arm] = _summarize_arm(receipt, arm, scored, sum(costs), model)
-    elif scored or reached or saved or provider["incomplete_reason"] == "cap_reached":
+    elif scored or reached or saved or provider["incomplete_reason"]:
         model["arms"][arm] = {"complete": False, "rows": scored, "pending": list(pending)}
     checkpoint()
 
@@ -992,7 +1090,16 @@ def _run_arm(
 ):
     if _sync_arm(model, arm):
         _run_sync_arm(
-            project, receipt, model, arm, cases, reference, transport, dispatch, checkpoint
+            project,
+            receipt,
+            model,
+            arm,
+            cases,
+            reference,
+            transport,
+            dispatch,
+            checkpoint,
+            recovered,
         )
         return
     provider = receipt["providers"][model["provider"]]
@@ -1277,10 +1384,6 @@ def _restore_batches(plans, source, ids):
             arm, number = old["arm"], old["round"]
             case_ids = old["case_ids"]
             sync = (old.get("pricing") or {}).get("api_harness") == "sync_chat_completions"
-            if model["vendor"] == "google" and arm == "with_engine" and not sync:
-                raise ValueError(
-                    "resume cannot continue a pre-sync Google with_engine batch; start a new run"
-                )
             key = (model["provider"], name, batch_id) if sync else (model["provider"], batch_id)
             if (
                 (
@@ -1309,19 +1412,34 @@ def _restore_batches(plans, source, ids):
             model["batches"].append(_restored_entry({**old, "pricing": pricing}))
 
 
-def _carry_omitted_models(receipt, source, providers):
-    carried = []
+def _carry_omitted_models(receipt, source):
+    receipt["active_models"] = list(receipt["models"])
     for name, past in source["models"].items():
         if name in receipt["models"]:
             continue
-        for old in past.get("batches", []):
-            if old.get("batch_id") is None:
-                providers[past["provider"]]["incomplete_reason"] = "unconfirmed_submission"
-            pricing = old.get("pricing") or _pricing(past)
-            entry = _restored_entry({**old, "pricing": pricing})
-            entry["provider"] = past["provider"]
-            carried.append(entry)
-    receipt["carried_batches"] = carried
+        carried = copy.deepcopy(past)
+        for old in carried.get("batches", []):
+            provider = receipt["providers"].get(past.get("provider"))
+            if provider is not None and old.get("batch_id") is None:
+                provider["incomplete_reason"] = "unconfirmed_submission"
+            elif provider is not None and old.get("error") == "unknown_billing":
+                provider["incomplete_reason"] = "unknown_billing"
+            elif (
+                provider is not None
+                and old.get("actual_usd") is None
+                and old.get("status") not in {"submitting", "failed"}
+            ):
+                provider["incomplete_reason"] = "unknown_usage"
+            pricing = old.get("pricing") or {}
+            if "input_usd_per_million" in pricing:
+                pricing["input_usd_per_million"] = _amount(pricing["input_usd_per_million"])
+                pricing["output_usd_per_million"] = _amount(pricing["output_usd_per_million"])
+            old["pricing"] = pricing
+            old["reserved_usd"] = _amount(old["reserved_usd"])
+            old["known_usd"] = _amount(old.get("known_usd", 0))
+            if old.get("actual_usd") is not None:
+                old["actual_usd"] = _amount(old["actual_usd"])
+        receipt["models"][name] = carried
 
 
 def run(
@@ -1380,7 +1498,6 @@ def run(
     if source is not None and (
         source.get("case_ids") != ids
         or source.get("instructions") != instructions
-        or source.get("max_output_tokens", 2048) != OUTPUT
         or any(
             source.get(field) != manifest[field]
             for field in ("case_set_sha256", "case_file_sha256", "reference_sha256")
@@ -1447,7 +1564,7 @@ def run(
     if engine_hash is not None:
         receipt.update(engine_sha256=engine_hash, analytical_id=analytical_id)
     if source is not None:
-        _carry_omitted_models(receipt, source, providers)
+        _carry_omitted_models(receipt, source)
 
     transports = {name: _transport(name, http, sleep) for name in providers} if live else {}
     if output is not None:
@@ -1477,26 +1594,31 @@ def _execute(project, receipt, output, cases, reference, transports, dispatch):
 
     checkpoint()
     recovered = {}
-    for model in plans.values():
-        name = model["provider"]
+    active = receipt.get("active_models", list(plans))
+    for name in active:
+        model = plans[name]
+        provider = model["provider"]
         for entry in model["batches"]:
             if entry["batch_id"] is None:
-                providers[name]["incomplete_reason"] = "unconfirmed_submission"
+                providers[provider]["incomplete_reason"] = "unconfirmed_submission"
                 continue
             if entry.get("pricing", {}).get("api_harness") == "sync_chat_completions":
-                if entry.get("error") == "unknown_usage" or (
+                if entry.get("error") == "unknown_billing":
+                    providers[provider]["incomplete_reason"] = "unknown_billing"
+                elif entry.get("error") == "unknown_usage" or (
                     entry.get("response") is not None and entry["actual_usd"] is None
                 ):
-                    providers[name]["incomplete_reason"] = "unknown_usage"
+                    providers[provider]["incomplete_reason"] = "unknown_usage"
                 continue
-            recovered[(name, entry["batch_id"])] = _collect(transports[name], model, entry)
+            recovered[(provider, entry["batch_id"])] = _collect(transports[provider], model, entry)
             if entry.get("error"):
-                providers[name]["incomplete_reason"] = entry["error"]
+                providers[provider]["incomplete_reason"] = entry["error"]
             checkpoint()
-        if providers[name]["known_usd"] > providers[name]["cap_usd"]:
-            providers[name].update(stopped_by_cap=True, incomplete_reason="cap_overrun")
+        if providers[provider]["known_usd"] > providers[provider]["cap_usd"]:
+            providers[provider].update(stopped_by_cap=True, incomplete_reason="cap_overrun")
 
-    for model in plans.values():
+    for model_name in active:
+        model = plans[model_name]
         name = model["provider"]
         for arm in INSTRUCTIONS:
             _run_arm(
