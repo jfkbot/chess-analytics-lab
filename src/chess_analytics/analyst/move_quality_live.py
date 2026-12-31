@@ -35,7 +35,7 @@ CHAT_ENDPOINT = "/v1/chat/completions"
 RESPONSES_ENDPOINT = "/v1/responses"
 ROUTER = "https://openrouter.ai/api/v1"
 OPENAI = "https://api.openai.com/v1"
-PILOT_CAPS = {"openrouter": 9, "openai": 7}
+PILOT_CAPS = {"openrouter": 3, "openai": 2}
 TERMINAL_FAILURES = {"failed", "expired", "cancelled"}
 INSTRUCTIONS = {"no_engine": mq.NO_ENGINE_INSTRUCTIONS, "with_engine": mq.WITH_ENGINE_INSTRUCTIONS}
 ENGINE_TOOLS = ("evaluate_position", "compare_candidate_moves")
@@ -81,7 +81,7 @@ def _schema_node(value):
 
 
 def wire_schema(schema: dict) -> dict:
-    """Detach a tool schema and keep every property schema an object or boolean."""
+    """Return a detached copy of a tool schema. This does not change tool semantics."""
     repaired = _schema_node(schema)
     if not isinstance(repaired, dict):
         raise ValueError("tool parameters must be an object schema")
@@ -411,6 +411,18 @@ def _reservation(model, requests):
     # Reserve more for long histories, including the serialized tool schemas.
     prompt = sum(max(PROMPT, len(json.dumps(row["body"]).encode()) + 128) for row in requests)
     return _price(model, prompt, len(requests) * OUTPUT)
+
+
+def _largest_batch(model, cases):
+    return max(
+        _reservation(model, _requests(model, arm, _initial_input(cases, arm)))
+        for arm in INSTRUCTIONS
+    )
+
+
+def _committed(provider_batches):
+    totals = _totals(provider_batches)
+    return totals["known_usd"] + totals["unknown_cost_reservation_usd"]
 
 
 def _tokens(usage: dict, *, responses: bool = False) -> tuple[int, int] | None:
@@ -796,12 +808,17 @@ def _run_arm(
                 break
             requests = _requests(model, arm, pending)
             reserve = _reservation(model, requests)
-            spent = provider["actual_usd"]
-            if spent is None:
+            batches = [
+                batch
+                for item in receipt["models"].values()
+                if item["provider"] == model["provider"]
+                for batch in item["batches"]
+            ]
+            if any(batch["actual_usd"] is None for batch in batches):
                 provider["incomplete_reason"] = "unknown_usage"
                 break
-            if spent >= provider["cap_usd"] or spent + reserve > provider["cap_usd"]:
-                provider.update(stopped_by_cap=True, incomplete_reason="cap")
+            if _committed(batches) + reserve > provider["cap_usd"]:
+                provider.update(stopped_by_cap=True, incomplete_reason="cap_reached")
                 break
             entry = _new_entry(model, arm, number, pending, reserve)
             model["batches"].append(entry)
@@ -827,7 +844,7 @@ def _run_arm(
     if not pending and not arm_error and reached >= max(saved, default=0):
         total = sum(b["actual_usd"] for b in model["batches"] if b["arm"] == arm)
         model["arms"][arm] = _summarize_arm(receipt, arm, scored, total)
-    elif scored or reached or saved or provider["incomplete_reason"] == "cap":
+    elif scored or reached or saved or provider["incomplete_reason"] == "cap_reached":
         model["arms"][arm] = {"complete": False, "rows": scored, "pending": list(pending)}
     checkpoint()
 
@@ -1139,10 +1156,15 @@ def run(
     if source is not None:
         _restore_batches(plans, source, ids)
     for name, provider in providers.items():
-        estimate = sum(m["estimated_usd"] for m in plans.values() if m["provider"] == name)
+        provider_models = [plan for plan in plans.values() if plan["provider"] == name]
+        estimate = sum(plan["estimated_usd"] for plan in provider_models)
+        largest = max(_largest_batch(plan, cases) for plan in provider_models)
         provider["estimated_usd"] = estimate
-        if live and source is None and estimate > provider["cap_usd"]:
-            raise ValueError(f"{name} preflight estimate ${estimate} exceeds cap")
+        provider["largest_batch_usd"] = largest
+        cap = provider["cap_usd"]
+        provider["start_allowed"] = None if cap is None else largest <= cap
+        if live and source is None and provider["start_allowed"] is False:
+            raise ValueError(f"{name} largest batch reservation ${largest} exceeds cap")
 
     receipt = {
         "schema_version": "move-quality-batch-v1",

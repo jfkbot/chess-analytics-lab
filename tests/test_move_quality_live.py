@@ -83,8 +83,8 @@ def options(tmp_path, http, **overrides):
         "pilot": True,
         "live": True,
         "acknowledge_personal_account": True,
-        "openai_cap_usd": 7,
-        "openrouter_cap_usd": 9,
+        "openai_cap_usd": 2,
+        "openrouter_cap_usd": 3,
         "openai_price_checked_utc_date": datetime.now(UTC).date().isoformat(),
         "output": tmp_path / "receipt.json",
         "fetcher": catalog,
@@ -109,6 +109,8 @@ def test_dry_run_and_pilot(keys, tmp_path):
     assert plan["pilot_set"] == "original" and plan["exposed_pilot_ids"] == PILOT
     assert plan["providers"]["openrouter"]["estimated_usd"] == 8.360521
     assert plan["providers"]["openai"]["estimated_usd"] == 6.44073
+    assert plan["providers"]["openrouter"]["largest_batch_usd"] == 0.861634
+    assert plan["providers"]["openai"]["largest_batch_usd"] == 1.727108
     assert plan["max_output_tokens"] == 8192
     assert len(plan["models"]) == 6
     assert all(m["price_checked_utc_date"] == "2026-12-30" for m in plan["models"].values())
@@ -116,9 +118,13 @@ def test_dry_run_and_pilot(keys, tmp_path):
     assert len(full["case_ids"]) == 100
     assert full["providers"]["openrouter"]["estimated_usd"] == 83.603897
     assert full["providers"]["openai"]["estimated_usd"] == 64.40629
+    assert full["providers"]["openrouter"]["largest_batch_usd"] == 8.616138
+    assert full["providers"]["openai"]["largest_batch_usd"] == 17.270676
     fresh = live.run(ROOT, pilot_fresh=True, offline_prices=True)
     assert fresh["providers"]["openrouter"]["estimated_usd"] == 8.360404
     assert fresh["providers"]["openai"]["estimated_usd"] == 6.44064
+    assert fresh["providers"]["openrouter"]["largest_batch_usd"] == 0.861616
+    assert fresh["providers"]["openai"]["largest_batch_usd"] == 1.727072
     subset = live.run(
         ROOT,
         pilot_fresh=True,
@@ -127,6 +133,7 @@ def test_dry_run_and_pilot(keys, tmp_path):
     )
     assert list(subset["models"]) == ["google/gemini-4-argon", "google/gemini-4-neon"]
     assert subset["providers"]["openrouter"]["estimated_usd"] == 4.501756
+    assert subset["providers"]["openrouter"]["largest_batch_usd"] == 0.861616
     assert "openai" not in subset["providers"]
     assert not keys
 
@@ -134,15 +141,15 @@ def test_dry_run_and_pilot(keys, tmp_path):
 @pytest.mark.parametrize(
     ("field", "bad", "match"),
     [
-        ("openai_cap_usd", 6.440729999, "openai preflight"),
-        ("openrouter_cap_usd", 8.360520999, "openrouter preflight"),
+        ("openai_cap_usd", 1.727107999, "openai largest batch"),
+        ("openrouter_cap_usd", 0.861633999, "openrouter largest batch"),
         ("openai_cap_usd", None, "openai-cap"),
         ("openrouter_cap_usd", None, "openrouter-cap"),
         ("openai_cap_usd", float("nan"), "positive"),
         ("openrouter_cap_usd", float("inf"), "positive"),
         ("openai_cap_usd", 0, "positive"),
         ("openrouter_cap_usd", -1, "positive"),
-        ("openrouter_cap_usd", 9.1, "pilot limit"),
+        ("openrouter_cap_usd", 3.1, "pilot limit"),
         ("acknowledge_personal_account", False, "personal-account"),
         ("offline_prices", True, "dry runs"),
         ("openai_price_checked_utc_date", "2000-01-01", "recheck"),
@@ -158,7 +165,7 @@ def test_preflight_refusal(keys, tmp_path, field, bad, match):
 def test_catalog_uses_only_batch_price_and_fails_closed(keys, tmp_path):
     data = catalog()
     data["data"][0]["pricing"]["completion"] = "0.0001"
-    with pytest.raises(ValueError, match="openrouter preflight"):
+    with pytest.raises(ValueError, match="openrouter largest batch"):
         live.run(ROOT, **options(tmp_path, pytest.fail, fetcher=lambda: data))
     data["data"][0]["id"] = OPUS
     with pytest.raises(ValueError, match=":batch prices"):
@@ -407,9 +414,9 @@ def test_matrix_wire_tools_receipt_and_statistics(keys, tmp_path):
 )
 def test_independent_cap_before_followup(tmp_path, name, model, other):
     wire = Wire()
-    wire.router_cost = 0.60 if name == "openrouter" else 0.01
+    wire.router_cost = 0.20 if name == "openrouter" else 0.01
     if name == "openai":
-        wire.usage = {"prompt_tokens": 1400, "completion_tokens": 6000}
+        wire.usage = {"prompt_tokens": 1400, "completion_tokens": 320}
 
     def repeat(row):
         if "tools" in row["body"]:
@@ -423,14 +430,14 @@ def test_independent_cap_before_followup(tmp_path, name, model, other):
             tmp_path,
             wire,
             models=[ASTRA, OPUS],
-            openai_cap_usd=5.16 if name == "openai" else 7,
-            openrouter_cap_usd=2.58 if name == "openrouter" else 9,
+            openai_cap_usd=1.90 if name == "openai" else 2,
+            openrouter_cap_usd=1.10 if name == "openrouter" else 3,
         ),
     )
     provider = result["providers"][name]
     assert not result["complete"] and provider["stopped_by_cap"]
     assert provider["actual_usd"] < provider["cap_usd"]
-    assert provider["incomplete_reason"] == "cap"
+    assert provider["incomplete_reason"] == "cap_reached"
     assert not result["providers"][other]["stopped_by_cap"]
     stopped = result["models"][model]
     assert not stopped["arms"]["with_engine"]["complete"]
@@ -617,8 +624,8 @@ def test_terminal_failures_keep_partial_results_and_cost(tmp_path, status):
 
 def test_stop_on_exact_cap_without_submitting_another_batch(tmp_path):
     wire = Wire()
-    wire.router_cost = 2.58
-    result = live.run(ROOT, **options(tmp_path, wire, models=[OPUS], openrouter_cap_usd=2.58))
+    wire.router_cost = 0.90
+    result = live.run(ROOT, **options(tmp_path, wire, models=[OPUS], openrouter_cap_usd=0.90))
     assert len(wire.posts) == 1
     assert result["providers"]["openrouter"]["stopped_by_cap"]
     assert not result["complete"]
@@ -680,7 +687,7 @@ def test_openai_error_file_id_is_ingested(tmp_path):
 
 def test_post_submission_cap_overrun_halts_provider(tmp_path):
     wire = Wire()
-    wire.router_cost = 2.59
+    wire.router_cost = 0.91
     result = live.run(
         ROOT,
         **options(
@@ -688,14 +695,14 @@ def test_post_submission_cap_overrun_halts_provider(tmp_path):
             wire,
             models=[OPUS],
             openai_cap_usd=None,
-            openrouter_cap_usd=2.58,
+            openrouter_cap_usd=0.90,
         ),
     )
     provider = result["providers"]["openrouter"]
     assert len(wire.posts) == 1
     assert not result["complete"] and provider["stopped_by_cap"]
     assert provider["incomplete_reason"] == "cap_overrun"
-    assert provider["actual_usd"] == 2.59
+    assert provider["actual_usd"] == 0.91
     assert provider["actual_usd"] > provider["cap_usd"]
 
 
@@ -777,7 +784,7 @@ def test_fresh_pilot_is_stratified_and_has_pilot_caps(keys, tmp_path, capsys):
     with pytest.raises(ValueError, match="pilot limit"):
         live.run(
             ROOT,
-            **options(tmp_path, pytest.fail, pilot=False, pilot_fresh=True, openai_cap_usd=7.01),
+            **options(tmp_path, pytest.fail, pilot=False, pilot_fresh=True, openai_cap_usd=2.01),
         )
     assert not keys
 
@@ -840,7 +847,7 @@ def test_openai_batch_usage_accounts_for_missing_row_usage(tmp_path):
     assert first["actual_usd"] == (3001 * 4 + 203 * 20) / 1e6
 
 
-@pytest.mark.parametrize("cap", [0.90, 9])
+@pytest.mark.parametrize("cap", [0.90, 3])
 def test_resume_polls_saved_id_and_keeps_cumulative_cap(tmp_path, cap):
     wire = Wire()
     wire.router_cost = 0.10
@@ -874,7 +881,7 @@ def test_resume_polls_saved_id_and_keeps_cumulative_cap(tmp_path, cap):
     assert result["models"][OPUS]["batches"][0]["batch_id"] == "batch-1"
     assert "error_class" not in result["models"][OPUS]["batches"][0]
     assert wire.polls[:2] == [live.ROUTER + "/batches/batch-1"] * 2
-    if cap == 9:
+    if cap == 3:
         assert result["complete"] and len(wire.posts) == 6
         assert result["models"][neon]["arms"]["with_engine"]["complete"]
         assert result["providers"]["openrouter"]["actual_usd"] == 0.60
@@ -882,7 +889,7 @@ def test_resume_polls_saved_id_and_keeps_cumulative_cap(tmp_path, cap):
         assert engine_reserve < 0.90 < engine_reserve + wire.router_cost
     else:
         assert not result["complete"] and len(wire.posts) == 1
-        assert result["providers"]["openrouter"]["incomplete_reason"] == "cap"
+        assert result["providers"]["openrouter"]["incomplete_reason"] == "cap_reached"
         assert result["providers"]["openrouter"]["actual_usd"] == wire.router_cost
 
 
@@ -1230,7 +1237,7 @@ def test_models_flag_selects_fresh_pilot_subset_and_resume_skips_saved_batches(
         pilot_fresh=True,
         models=[argon, neon],
         openai_cap_usd=None,
-        openrouter_cap_usd=9,
+        openrouter_cap_usd=3,
     )
     stopped = live.run(ROOT, **first)
     source = first["output"]
@@ -1247,7 +1254,7 @@ def test_models_flag_selects_fresh_pilot_subset_and_resume_skips_saved_batches(
             output=output,
             models=[argon, neon],
             openai_cap_usd=None,
-            openrouter_cap_usd=9,
+            openrouter_cap_usd=3,
         ),
     )
     assert result["complete"] and result["case_ids"] == FRESH
@@ -1263,6 +1270,64 @@ def test_models_flag_selects_fresh_pilot_subset_and_resume_skips_saved_batches(
                 resume=source,
                 output=tmp_path / "bad-resume.json",
                 models=[ASTRA],
-                openrouter_cap_usd=9,
+                openrouter_cap_usd=3,
             ),
         )
+
+
+def test_next_batch_stops_when_settled_spend_would_exceed_cap(tmp_path):
+    wire = Wire()
+    wire.router_cost = 0.20
+    result = live.run(ROOT, **options(tmp_path, wire, models=[OPUS], openrouter_cap_usd=1.00))
+    provider = result["providers"]["openrouter"]
+    assert len(wire.posts) == 1
+    assert not result["complete"] and provider["stopped_by_cap"]
+    assert provider["incomplete_reason"] == "cap_reached"
+    assert provider["actual_usd"] == 0.20
+    assert provider["actual_usd"] + provider["largest_batch_usd"] > provider["cap_usd"]
+
+
+def test_full_run_starts_when_only_the_whole_run_worst_case_exceeds_cap(tmp_path):
+    plan = live.run(ROOT, models=[OPUS], offline_prices=True)
+    provider = plan["providers"]["openrouter"]
+    assert provider["estimated_usd"] > 10 > provider["largest_batch_usd"]
+    wire = Wire()
+    result = live.run(
+        ROOT,
+        **options(tmp_path, wire, models=[OPUS], pilot=False, openrouter_cap_usd=10),
+    )
+    assert result["providers"]["openrouter"]["start_allowed"] is True
+    assert result["providers"]["openrouter"]["estimated_usd"] > 10
+    assert wire.posts and result["models"][OPUS]["batches"][0]["batch_id"]
+
+
+def test_resume_stops_when_the_next_batch_would_exceed_the_cap(tmp_path):
+    wire = Wire()
+    wire.router_cost = 0.20
+
+    def broken(method, url, headers, data):
+        if method == "GET":
+            raise live.BatchHttpError(403)
+        return wire(method, url, headers, data)
+
+    first = options(tmp_path, broken, models=[OPUS], openrouter_cap_usd=1.00)
+    stopped = live.run(ROOT, **first)
+    assert stopped["models"][OPUS]["batches"][0]["batch_id"] == "batch-1"
+    assert len(wire.posts) == 1
+    output = tmp_path / "cap-resume.json"
+    result = live.run(
+        ROOT,
+        **options(
+            tmp_path,
+            wire,
+            resume=first["output"],
+            output=output,
+            models=[OPUS],
+            openrouter_cap_usd=1.00,
+        ),
+    )
+    provider = result["providers"]["openrouter"]
+    assert result["models"][OPUS]["batches"][0]["batch_id"] == "batch-1"
+    assert len(wire.posts) == 1
+    assert not result["complete"] and provider["incomplete_reason"] == "cap_reached"
+    assert provider["actual_usd"] == 0.20
