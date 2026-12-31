@@ -1527,7 +1527,7 @@ def test_resume_does_not_resend_answered_sync_cases(tmp_path):
         ),
     )
     sent_complete = len(complete_wire.sync)
-    live.run(
+    resumed_complete = live.run(
         ROOT,
         **options(
             tmp_path,
@@ -1538,6 +1538,14 @@ def test_resume_does_not_resend_answered_sync_cases(tmp_path):
         ),
     )
     assert complete["complete"] and len(complete_wire.sync) == sent_complete
+    assert (
+        resumed_complete["providers"]["openrouter"]["known_usd"]
+        == complete["providers"]["openrouter"]["known_usd"]
+    )
+    assert (
+        resumed_complete["providers"]["openrouter"]["actual_usd"]
+        == complete["providers"]["openrouter"]["actual_usd"]
+    )
 
 
 def test_resumed_google_followup_preserves_opaque_reasoning(tmp_path):
@@ -2026,6 +2034,14 @@ def test_resume_polls_legacy_google_with_engine_batch(tmp_path):
         }
         legacy_rows.append({"custom_id": cid, "body": body})
     wire.batches["batch-legacy"] = ({"requests": legacy_rows}, legacy_rows)
+    tool_results = {}
+    tools = {}
+    for cid in PILOT[:2]:
+        call = tool_call(cid)
+        tools[cid] = [call["function"]["name"]]
+        tool_results[cid] = [
+            {"id": call["id"], "name": call["function"]["name"], "result": {"ok": True}}
+        ]
     legacy["models"]["google/gemini-4-neon"]["batches"] = [
         batch
         for batch in legacy["models"]["google/gemini-4-neon"]["batches"]
@@ -2048,13 +2064,18 @@ def test_resume_polls_legacy_google_with_engine_batch(tmp_path):
             "completion_tokens": 20,
             "missing_usage": [],
             "failures": {},
-            "tools": {},
+            "tools": tools,
+            "tool_results": tool_results,
         }
     ]
     legacy_path = tmp_path / "legacy.json"
     legacy_path.write_text(json.dumps(legacy))
     posts = len(wire.posts)
     sent = len(wire.sync)
+
+    def no_tools(*_args, **_kwargs):
+        raise AssertionError("resume must not re-execute tools")
+
     result = live.run(
         ROOT,
         **options(
@@ -2063,6 +2084,7 @@ def test_resume_polls_legacy_google_with_engine_batch(tmp_path):
             resume=legacy_path,
             output=tmp_path / "legacy-resume.json",
             models=["google/gemini-4-neon"],
+            dispatch=no_tools,
         ),
     )
     assert any(url.endswith("/batches/batch-legacy") for url in wire.polls)
@@ -2158,3 +2180,182 @@ def test_sync_receipt_keeps_scoring_fields_only(tmp_path):
         assert set(stored["usage"]) <= {"prompt_tokens", "completion_tokens", "cost"}
         dumped = json.dumps(stored)
         assert "private plan" not in dumped and "hidden chain" not in dumped
+
+
+def test_resume_restarts_when_an_earlier_round_cannot_replay_reasoning(tmp_path):
+    neon = "google/gemini-4-neon"
+    wire = Wire()
+    wire.usage = {"prompt_tokens": 300, "completion_tokens": 20, "cost": 0.12}
+    cid = PILOT[0]
+
+    def mixed(row):
+        message = reply(row)
+        body = row["body"]
+        if row["custom_id"] != cid or "tools" not in body:
+            return message
+        if len(body["messages"]) == 2:
+            message["reasoning"] = "private round one"
+            message["tool_calls"][0]["extra_content"] = {"google": {"thought_signature": "sig-1"}}
+        elif len(body["messages"]) == 4:
+            message = {"tool_calls": [tool_call(cid)], "content": "Checking again."}
+            message["reasoning_details"] = [
+                {
+                    "type": "reasoning.encrypted",
+                    "data": "opaque-round-two",
+                    "format": "google-gemini-v1",
+                }
+            ]
+        return message
+
+    wire.message = mixed
+    first = options(tmp_path, wire, models=[neon], openrouter_cap_usd=1.40)
+    stopped = live.run(ROOT, **first)
+    case_batches = [
+        batch
+        for batch in stopped["models"][neon]["batches"]
+        if batch["arm"] == "with_engine" and batch["case_ids"] == [cid]
+    ]
+    assert stopped["providers"]["openrouter"]["incomplete_reason"] == "cap_reached"
+    assert [batch["round"] for batch in case_batches] == [1, 2]
+    assert case_batches[0]["reasoning_replay"] == "restart"
+    assert "reasoning_replay" not in case_batches[1]
+    assert "private round one" not in first["output"].read_text()
+
+    sent = len(wire.sync)
+    result = live.run(
+        ROOT,
+        **options(
+            tmp_path,
+            wire,
+            models=[neon],
+            resume=first["output"],
+            output=tmp_path / "restarted.json",
+            openrouter_cap_usd=3,
+        ),
+    )
+    resumed = [body for body in wire.sync[sent:] if _sync_case(body) == cid]
+    assert result["complete"]
+    assert any(len(body["messages"]) == 2 for body in resumed)
+    old_ids = {batch["batch_id"] for batch in case_batches}
+    new_case = [
+        batch
+        for batch in result["models"][neon]["batches"]
+        if batch["case_ids"] == [cid] and batch["batch_id"] not in old_ids
+    ]
+    assert new_case and all(batch.get("sync_attempt") == 2 for batch in new_case)
+    assert new_case[0]["round"] == 1
+    assert not any(batch["round"] == 3 and batch.get("sync_attempt", 1) == 1 for batch in new_case)
+
+
+def test_resume_keeps_a_recorded_tool_timeout_without_new_spend(tmp_path):
+    neon = "google/gemini-4-neon"
+    wire = Wire()
+    calls = {"count": 0}
+
+    def timeout_then_succeed(project, name, args):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise TimeoutError("tool worker killed after 30-second deadline")
+        return ("fixture", {"ok": True})
+
+    first = options(tmp_path, wire, models=[neon], dispatch=timeout_then_succeed)
+    initial = live.run(ROOT, **first)
+    failed = [
+        batch
+        for batch in initial["models"][neon]["batches"]
+        if batch["failures"].get(PILOT[0]) == "invalid_tool_call"
+        or batch["failures"].get(PILOT[1]) == "invalid_tool_call"
+    ]
+    assert initial["complete"] and failed
+    spend = initial["providers"]["openrouter"]["known_usd"]
+    sent = len(wire.sync)
+    before = calls["count"]
+
+    def unexpected(*_args, **_kwargs):
+        raise AssertionError("resume must not re-execute tools")
+
+    resumed = live.run(
+        ROOT,
+        **options(
+            tmp_path,
+            wire,
+            models=[neon],
+            resume=first["output"],
+            output=tmp_path / "timeout-resume.json",
+            dispatch=unexpected,
+        ),
+    )
+    assert resumed["complete"]
+    assert len(wire.sync) == sent
+    assert calls["count"] == before
+    assert resumed["providers"]["openrouter"]["known_usd"] == spend
+    assert (
+        resumed["providers"]["openrouter"]["actual_usd"]
+        == initial["providers"]["openrouter"]["actual_usd"]
+    )
+    assert any(
+        "invalid_tool_call" in batch.get("failures", {}).values()
+        for batch in resumed["models"][neon]["batches"]
+    )
+
+
+def test_sync_receipt_strips_nested_plaintext_reasoning(tmp_path):
+    neon = "google/gemini-4-neon"
+    wire = Wire()
+    sentinel = "private-nested-reasoning"
+    saved = []
+    original = live._save
+
+    def capture(receipt, output):
+        public = original(receipt, output)
+        saved.append(json.dumps(public))
+        return public
+
+    def nested(method, url, headers, data):
+        raw = wire(method, url, headers, data)
+        if method == "POST" and url == live.ROUTER + "/chat/completions":
+            body = json.loads(raw)
+            message = body["choices"][0]["message"]
+            if message.get("tool_calls"):
+                arguments = json.loads(message["tool_calls"][0]["function"]["arguments"])
+                arguments["reasoning"] = sentinel
+                arguments["thinking"] = sentinel
+                message["tool_calls"][0]["function"]["arguments"] = json.dumps(arguments)
+                message["tool_calls"][0]["id"] = {"reasoning_content": sentinel, "id": "call"}
+            body["usage"]["cost"] = {"reasoning": sentinel, "amount": 0.01}
+            body["usage"]["prompt_tokens"] = {"thinking": sentinel}
+            return json.dumps(body).encode()
+        return raw
+
+    live._save = capture
+    try:
+        result = live.run(ROOT, **options(tmp_path, nested, models=[neon]))
+    finally:
+        live._save = original
+    assert saved and all(sentinel not in item for item in saved)
+    assert sentinel not in json.dumps(result)
+    assert sentinel not in (tmp_path / "receipt.json").read_text()
+
+
+def test_resume_refuses_a_receipt_from_before_the_current_format(tmp_path):
+    neon = "google/gemini-4-neon"
+    first = options(tmp_path, Wire(), models=[neon])
+    source = live.run(ROOT, **first)
+    source.pop("resume_format")
+    source.pop("selected_models")
+    source.pop("all_models_complete")
+    first["output"].write_text(json.dumps(source))
+    output = tmp_path / "rejected-format.json"
+    with pytest.raises(ValueError, match="resume receipt predates the current format"):
+        live.run(
+            ROOT,
+            **options(
+                tmp_path,
+                pytest.fail,
+                models=[neon],
+                resume=first["output"],
+                output=output,
+                fetcher=lambda: pytest.fail("unexpected catalog fetch"),
+            ),
+        )
+    assert not output.exists()

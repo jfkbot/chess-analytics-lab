@@ -91,20 +91,30 @@ replayable tool call. It drops the remaining tool-call metadata.
 `reasoning.text`, `reasoning.summary`, unknown types, malformed details,
 or a message-level `reasoning` or `reasoning_content` string cause the
 receipt to omit the entire sequence and set `reasoning_replay` to
-`restart`. Resume starts the case again from its initial input at round 1
-only when its current attempt ends with a marked tool-call response and
-the loop still needs a follow-up. When a later response is already
-stored, resume replays it as written. A complete receipt sends no new
-sync requests on resume. Requests from all attempts remain in the receipt
-and count toward the cap. Sync request IDs include model,
-arm, round and case. Restarted requests also carry `sync_attempt` and its
-`-aN` ID suffix. Older 8,192-token receipts that stripped reasoning have
-no way to distinguish a stripped sequence from an absent one, so resume
-uses their stored responses as written. Resume polls legacy Google
-`with_engine` batch IDs and replays sync responses when available.
-Mocked HTTP cases cover encrypted replay, the
-tool-call signature field, restart after a cap stops an unfinished loop,
-and resume without new sync requests for completed loops.
+`restart`. Before any checkpoint or receipt is written, the runner also
+removes plaintext reasoning recursively from every persisted structure,
+including nested objects, tool-call IDs, usage values and JSON tool
+arguments. It keeps only `reasoning.encrypted` entries and Google thought
+signatures.
+
+Resume accepts only a receipt written in the current format, marked
+`resume_format` 2, with `selected_models` and `all_models_complete`.
+Receipts from earlier commits of this change, including `fe2fea6` and
+`7f969ff`, are refused with a clear error and are not migrated. Resume
+starts a case again from its initial input at round 1 when any recorded
+round in the current attempt is marked `restart` and the loop still needs
+a follow-up. A terminal case is left as recorded. Resume never
+re-executes tools. It reuses the recorded tool results, including
+recorded failures and timeouts. A complete receipt sends no new paid
+requests on resume, and its spend stays unchanged. Requests from all
+attempts remain in the receipt and count toward the cap. Sync request IDs
+include model, arm, round and case. Restarted requests also carry
+`sync_attempt` and its `-aN` ID suffix. A current-format receipt that
+still holds a Google `with_engine` batch ID is polled, never resent.
+Mocked HTTP cases cover encrypted replay, the tool-call signature field,
+restart when an earlier round cannot be replayed, recorded tool failures,
+nested reasoning removal, refusal of an older receipt format, and resume
+without new sync requests for completed loops.
 
 Revisit this route if OpenRouter fixes Vertex batch conversion of
 multi-tool Google requests.

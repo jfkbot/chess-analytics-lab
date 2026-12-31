@@ -38,7 +38,9 @@ RESPONSES_ENDPOINT = "/v1/responses"
 ROUTER = "https://openrouter.ai/api/v1"
 OPENAI = "https://api.openai.com/v1"
 PILOT_CAPS = {"openrouter": 3, "openai": 2}
+RESUME_FORMAT = 2
 SYNC_CONCURRENCY = 2
+PLAINTEXT_REASONING_KEYS = {"reasoning", "reasoning_content", "thinking"}
 SYNC_RATES = {
     "google/gemini-4-argon": (4.0, 20.0),
     "google/gemini-4-neon": (3.0, 15.0),
@@ -549,10 +551,12 @@ def _message(body: dict, responses: bool) -> dict:
     }
 
 
-def _follow_up(project, history, message, dispatch, events, *, responses, output):
+def _follow_up(project, history, message, dispatch, events, *, responses, output, recorded=None):
     calls = message["tool_calls"]
     if not isinstance(calls, list) or len(calls) > 4:
         raise ValueError("invalid tool calls")
+    if recorded is not None and len(recorded) != len(calls):
+        raise ValueError("recorded tool results do not match the saved tool calls")
     if responses:
         if output is None:
             output = [
@@ -567,14 +571,22 @@ def _follow_up(project, history, message, dispatch, events, *, responses, output
         if "reasoning_details" in message:
             assistant["reasoning_details"] = message["reasoning_details"]
         history.append(assistant)
-    for call in calls:
+    results = []
+    for index, call in enumerate(calls):
         function = call["function"]
         name = function["name"]
         args = json.loads(function["arguments"])
         if name not in ENGINE_TOOLS or not arguments_match(TOOLS_BY_NAME[name].input_schema, args):
             raise ValueError("unsupported tool or arguments")
-        _, result = dispatch(project, name, args)
+        if recorded is None:
+            _, result = dispatch(project, name, args)
+        else:
+            saved = recorded[index]
+            if saved.get("id") != call.get("id") or saved.get("name") != name:
+                raise ValueError("recorded tool result mismatch")
+            result = saved["result"]
         events.append(name)
+        results.append({"id": call["id"], "name": name, "result": result})
         if responses:
             history.append(
                 {
@@ -587,6 +599,7 @@ def _follow_up(project, history, message, dispatch, events, *, responses, output
             history.append(
                 {"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)}
             )
+    return results
 
 
 def _scoring_fields(answer: dict) -> dict:
@@ -645,11 +658,18 @@ def _answer(content, question_type: str) -> tuple[dict, str | None]:
     raise ValueError("invalid answer")
 
 
-def _advance(project, entry, bodies, pending, answers, dispatch, cases, responses):
+def _advance(
+    project, entry, bodies, pending, answers, dispatch, cases, responses, replay_cases=None
+):
+    replay_cases = set() if replay_cases is None else set(replay_cases)
     follow_up = {}
     for case_id, messages in pending.items():
         if case_id not in bodies:
             follow_up[case_id] = messages
+            continue
+        replay = case_id in replay_cases
+        if replay and case_id in entry.get("failures", {}):
+            answers[case_id] = {"status": "refused"}
             continue
         body = bodies[case_id]
         failure = "request_failed"
@@ -666,8 +686,12 @@ def _advance(project, entry, bodies, pending, answers, dispatch, cases, response
                 if entry["arm"] == "no_engine" or entry["round"] == MAX_ROUNDS:
                     failure = "unexpected_tool" if entry["arm"] == "no_engine" else "round_limit"
                     raise ValueError
-                events = entry["tools"][case_id] = []
-                _follow_up(
+                recorded = (entry.get("tool_results") or {}).get(case_id) if replay else None
+                reuse = isinstance(recorded, list)
+                events = [] if reuse else entry.setdefault("tools", {}).setdefault(case_id, [])
+                if not reuse:
+                    events.clear()
+                results = _follow_up(
                     project,
                     messages,
                     message,
@@ -675,7 +699,10 @@ def _advance(project, entry, bodies, pending, answers, dispatch, cases, response
                     events,
                     responses=responses,
                     output=body.get("output") if responses else None,
+                    recorded=recorded if reuse else None,
                 )
+                if not reuse:
+                    entry.setdefault("tool_results", {})[case_id] = results
                 follow_up[case_id] = messages
             else:
                 failure = "invalid_answer"
@@ -790,21 +817,101 @@ def _sync_call(transport, body):
         return None, exc
 
 
-def _encrypted_reasoning(details):
-    if not isinstance(details, list) or any(
+def _encrypted_entry(item):
+    if (
         not isinstance(item, dict)
         or item.get("type") != "reasoning.encrypted"
         or not isinstance(item.get("data"), str)
         or (item.get("id") is not None and not isinstance(item["id"], str))
         or ("index" in item and not isinstance(item["index"], int | float))
         or ("format" in item and not isinstance(item["format"], str))
-        for item in details
     ):
         return None
-    return [
-        {key: item[key] for key in ("type", "data", "id", "index", "format") if key in item}
-        for item in details
-    ]
+    return {key: item[key] for key in ("type", "data", "id", "index", "format") if key in item}
+
+
+def _encrypted_reasoning(details):
+    if not isinstance(details, list):
+        return None
+    kept = [_encrypted_entry(item) for item in details]
+    if any(item is None for item in kept):
+        return None
+    return kept
+
+
+def _opaque_reasoning_details(details):
+    if not isinstance(details, list):
+        return []
+    return [kept for item in details if (kept := _encrypted_entry(item)) is not None]
+
+
+def _strip_plaintext_reasoning(value):
+    """Drop plaintext reasoning from every persisted structure."""
+    if isinstance(value, dict):
+        cleaned = {}
+        for key, item in value.items():
+            if key in PLAINTEXT_REASONING_KEYS:
+                continue
+            if key == "reasoning_details":
+                kept = _opaque_reasoning_details(item)
+                if kept:
+                    cleaned[key] = kept
+                continue
+            cleaned[key] = _strip_plaintext_reasoning(item)
+        return cleaned
+    if isinstance(value, list):
+        return [_strip_plaintext_reasoning(item) for item in value]
+    if isinstance(value, str):
+        text = value.strip()
+        if text[:1] in "{[":
+            try:
+                parsed = json.loads(value)
+            except ValueError:
+                return value
+            cleaned = _strip_plaintext_reasoning(parsed)
+            if cleaned != parsed:
+                return json.dumps(cleaned, separators=(",", ":"), ensure_ascii=False)
+        return value
+    return value
+
+
+def _scalar_usage(usage):
+    kept = {}
+    if not isinstance(usage, dict):
+        return kept
+    for key in ("prompt_tokens", "completion_tokens", "cost"):
+        value = usage.get(key)
+        if key in usage and isinstance(value, int | float | str) and not isinstance(value, bool):
+            kept[key] = value
+    return kept
+
+
+def _audited_tool_calls(raw_calls, replayable):
+    calls = []
+    if not isinstance(raw_calls, list):
+        return calls
+    for call in raw_calls:
+        function = call.get("function") if isinstance(call, dict) else None
+        if not isinstance(function, dict):
+            continue
+        call_id = call.get("id")
+        name = function.get("name")
+        arguments = function.get("arguments")
+        kept_call = {
+            "id": call_id if isinstance(call_id, str) else None,
+            "type": "function",
+            "function": {
+                "name": name if isinstance(name, str) else None,
+                "arguments": arguments if isinstance(arguments, str) else None,
+            },
+        }
+        extra = call.get("extra_content")
+        google = extra.get("google") if isinstance(extra, dict) else None
+        signature = google.get("thought_signature") if isinstance(google, dict) else None
+        if replayable and isinstance(signature, str):
+            kept_call["extra_content"] = {"google": {"thought_signature": signature}}
+        calls.append(kept_call)
+    return calls
 
 
 def _audit_sync_response(entry, body):
@@ -829,32 +936,21 @@ def _audit_sync_response(entry, body):
             entry["reasoning_replay"] = "restart"
         elif "reasoning_details" in message:
             kept["reasoning_details"] = details
-    calls = []
-    for call in raw_calls:
-        function = call.get("function") if isinstance(call, dict) else None
-        if not isinstance(function, dict):
-            continue
-        kept_call = {
-            "id": call.get("id"),
-            "type": "function",
-            "function": {"name": function.get("name"), "arguments": function.get("arguments")},
-        }
-        extra = call.get("extra_content")
-        google = extra.get("google") if isinstance(extra, dict) else None
-        signature = google.get("thought_signature") if isinstance(google, dict) else None
-        if replayable and isinstance(signature, str):
-            kept_call["extra_content"] = {"google": {"thought_signature": signature}}
-        calls.append(kept_call)
+    calls = _audited_tool_calls(raw_calls, replayable)
     if calls:
         kept["tool_calls"] = calls
-    usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
-    kept_usage = {
-        key: usage[key] for key in ("prompt_tokens", "completion_tokens", "cost") if key in usage
-    }
-    entry["response"] = {
-        "choices": [{"finish_reason": choice.get("finish_reason"), "message": kept}],
-        "usage": kept_usage,
-    }
+    finish = choice.get("finish_reason")
+    entry["response"] = _strip_plaintext_reasoning(
+        {
+            "choices": [
+                {
+                    "finish_reason": finish if isinstance(finish, str) else None,
+                    "message": kept,
+                }
+            ],
+            "usage": _scalar_usage(body.get("usage")),
+        }
+    )
 
 
 def _settle_sync(model, entry, body, exc):
@@ -1034,25 +1130,44 @@ def _copy_round_marks(model, arm, number, round_entry, attempts):
                 item["failures"][case_id] = round_entry["failures"][case_id]
             if case_id in round_entry.get("tools", {}):
                 item.setdefault("tools", {})[case_id] = round_entry["tools"][case_id]
+            if case_id in round_entry.get("tool_results", {}):
+                item.setdefault("tool_results", {})[case_id] = round_entry["tool_results"][case_id]
+
+
+def _round_marks(entries):
+    marks = {"arm": None, "round": None, "tools": {}, "failures": {}, "tool_results": {}}
+    for entry in entries:
+        marks["failures"].update(entry.get("failures") or {})
+        marks["tools"].update(entry.get("tools") or {})
+        marks["tool_results"].update(entry.get("tool_results") or {})
+    return marks
+
+
+def _needs_follow_up(entry, case_id):
+    body = entry.get("response")
+    return (
+        entry["round"] < MAX_ROUNDS
+        and case_id not in entry.get("failures", {})
+        and body is not None
+        and not _truncated(body, False)
+        and bool(_message(body, False).get("tool_calls"))
+    )
 
 
 def _saved_sync_attempts(entries):
-    # A stored follow-up response supersedes the replay marker on the preceding tool call.
-    latest = {}
+    # Restart an unfinished case when any round in the current attempt cannot be replayed.
+    by_case = {}
     for entry in entries:
         for case_id in entry["case_ids"]:
-            latest[case_id] = entry
+            by_case.setdefault(case_id, []).append(entry)
 
     attempts = {}
-    for case_id, entry in latest.items():
-        attempt = entry.get("sync_attempt", 1)
-        if (
-            entry.get("reasoning_replay") == "restart"
-            and entry["round"] < MAX_ROUNDS
-            and case_id not in entry.get("failures", {})
-            and (body := entry.get("response")) is not None
-            and not _truncated(body, False)
-            and _message(body, False).get("tool_calls")
+    for case_id, case_entries in by_case.items():
+        attempt = max(entry.get("sync_attempt", 1) for entry in case_entries)
+        current = [entry for entry in case_entries if entry.get("sync_attempt", 1) == attempt]
+        latest = current[-1]
+        if _needs_follow_up(latest, case_id) and any(
+            entry.get("reasoning_replay") == "restart" for entry in current
         ):
             attempt += 1
         if attempt > 1:
@@ -1105,7 +1220,17 @@ def _run_sync_arm(
         if provider["incomplete_reason"] and todo:
             break
         reached = number
-        round_entry = {"arm": arm, "round": number, "tools": {}, "failures": {}}
+        saved_round = [
+            entry
+            for entry in [*saved.get(number, []), *([legacy[number]] if number in legacy else [])]
+        ]
+        replay_cases = {
+            case_id for entry in saved_round for case_id in entry["case_ids"] if case_id in bodies
+        }
+        round_entry = {"arm": arm, "round": number, "tools": {}, "failures": {}, "tool_results": {}}
+        if replay_cases:
+            round_entry.update(_round_marks(saved_round))
+            round_entry.update(arm=arm, round=number)
         pending = _advance(
             project,
             round_entry,
@@ -1115,6 +1240,7 @@ def _run_sync_arm(
             dispatch,
             cases,
             False,
+            replay_cases=replay_cases,
         )
         _copy_round_marks(model, arm, number, round_entry, attempts)
         checkpoint()
@@ -1190,6 +1316,7 @@ def _run_arm(
                 arm_error = True
                 break
             bodies = recovered[(model["provider"], entry["batch_id"])]
+            replay_cases = set(entry["case_ids"])
         else:
             if provider["incomplete_reason"]:
                 break
@@ -1211,9 +1338,18 @@ def _run_arm(
             model["batches"].append(entry)
             checkpoint()
             bodies = _submit(transport, model, entry, requests, checkpoint)
+            replay_cases = set()
         reached = number
         pending = _advance(
-            project, entry, bodies, pending, answers, dispatch, cases, model["provider"] == "openai"
+            project,
+            entry,
+            bodies,
+            pending,
+            answers,
+            dispatch,
+            cases,
+            model["provider"] == "openai",
+            replay_cases=replay_cases,
         )
         if entry.get("error"):
             provider["incomplete_reason"] = entry["error"]
@@ -1342,7 +1478,11 @@ def _transport(provider, http, sleep):
 
 
 def _save(receipt, output):
-    public = json.loads(json.dumps(receipt, default=float, allow_nan=False))
+    public = _strip_plaintext_reasoning(
+        json.loads(json.dumps(receipt, default=float, allow_nan=False))
+    )
+    if not isinstance(public, dict):
+        raise ValueError("receipt must be an object")
     if output is not None:
         tmp = output.with_suffix(".tmp-" + receipt["run_id"])
         tmp.write_text(json.dumps(public, indent=2) + "\n")
@@ -1425,6 +1565,14 @@ def _read_resume(resume, output, live, http):
         or not isinstance(source.get("models"), dict)
     ):
         raise ValueError("--resume requires a live move-quality batch receipt")
+    if (
+        source.get("resume_format") != RESUME_FORMAT
+        or not isinstance(source.get("selected_models"), list)
+        or not isinstance(source.get("all_models_complete"), bool)
+    ):
+        raise ValueError(
+            "resume receipt predates the current format; start a new run instead of migrating it"
+        )
     saved_output = source.get("max_output_tokens", 2048)
     if saved_output != OUTPUT:
         raise ValueError(
@@ -1637,6 +1785,7 @@ def run(
 
     receipt = {
         "schema_version": "move-quality-batch-v1",
+        "resume_format": RESUME_FORMAT,
         "run_id": uuid4().hex,
         "started_utc": now.isoformat(),
         "api_harness": (
