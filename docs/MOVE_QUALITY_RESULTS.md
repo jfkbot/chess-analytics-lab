@@ -6,17 +6,21 @@
 
 Accuracy uses the `unexposed_90` scope. Cost per correct divides the no-engine arm's actual spend by its correct answers across all 100 cases.
 
-| Model | No engine | With engine | Cost per correct |
-| --- | --- | --- | --- |
-| GPT-6.3-Astra | 76/90 | 82/90 | $0.004351 |
-| Claude Opus 5.6 | 75/90 | 82/90 | $0.007055 |
-| GPT-6.2-Sol | 74/90 | 82/90 | $0.002324 |
-| Gemini 4 Neon | 73/90 | 74/90 | $0.020342 |
-| Claude Sonnet 5.6 | 70/90 | 81/90 | $0.003727 |
-| Gemini 4 Argon | 37/90 | 44/90 | $0.005179 |
+Prices are USD per million input/output tokens. Google's with-engine arms used synchronous Standard rates. All no-engine arms and the other with-engine arms used Batch.
 
-- The top 5 models (Astra, Opus, Sol, Neon, and Sonnet) were statistically tied without the engine at the 0.05 threshold (smallest unadjusted pairwise p = 0.0703). Only Argon scored significantly below every other model.
-- Sol matched the leaders and had the lowest cost per correct without the engine ($0.002324).
+The tiers are matched by price within each provider's lineup and are not each provider's flagship ([ADR 0136](adr/0136-live-move-quality-run-plan.md#matrix-and-prices)).
+
+| Model | Tier | No engine | With engine | Price | Cost per correct |
+| --- | --- | --- | --- | --- | --- |
+| GPT-6.3-Astra | Top | 76/90 | 82/90 | $4/$20 Batch | $0.004351 |
+| Claude Opus 5.6 | Top | 75/90 | 82/90 | $2/$10 Batch | $0.007055 |
+| Gemini 4 Argon | Top | 37/90 | 44/90 | $2/$10 Batch<br>$4/$20 Standard | $0.005179 |
+| GPT-6.2-Sol | Mid | 74/90 | 82/90 | $1/$5 Batch | $0.002324 |
+| Gemini 4 Neon | Mid | 73/90 | 74/90 | $1.5/$7.5 Batch<br>$3/$15 Standard | $0.020342 |
+| Claude Sonnet 5.6 | Mid | 70/90 | 81/90 | $1/$5 Batch | $0.003727 |
+
+- Without the engine, the 5 highest-scoring models (Astra, Opus, Sol, Neon, and Sonnet) had no significant pairwise differences at 0.05 (smallest unadjusted pairwise p = 0.0703). Only Argon scored significantly below every other model. In the top tier, Argon trailed price-matched Opus by 42.2 percentage points.
+- Mid-tier Sol matched the leaders and had the lowest cost per correct without the engine ($0.002324).
 - The engine improved all 6 models. The only significant changes were for Sonnet (+12.2 pp, p=0.013) and Sol (+8.9 pp, p=0.039). Neon barely changed (+1.1 pp).
 - Most of Argon's misses across both arms were answer-format errors or explicit refusals (49 format errors and 14 explicit refusals out of 99 misses).
 

@@ -1630,13 +1630,20 @@ figure .full-size {
   padding-left: 22px;
 }
 .mq-findings .scroll {
-  max-width: var(--reading-width);
+  max-width: 920px;
+}
+.mq-findings table {
+  min-width: 720px;
 }
 .mq-findings :is(th, td) {
-  padding: 8px 10px;
+  padding: 8px 14px;
+  white-space: nowrap;
 }
-.mq-findings :is(th, td):not(:first-child) {
+.mq-findings :is(th, td):nth-child(n + 3) {
   text-align: right;
+}
+.mq-findings td:nth-child(2) {
+  font-weight: 600;
 }
 .mq-cards {
   display: grid;
