@@ -389,7 +389,7 @@ def research_cards(content):
     return re.sub(r"<table>.*?</table>", replace, content, flags=re.DOTALL)
 
 
-def md(repo, name):
+def md(repo, name, *, after_summary=""):
     # The portfolio is maintained at the repository root, not duplicated in docs.
     source = repo / name if name == "PORTFOLIO.md" else repo / "docs" / name
     text = source.read_text()
@@ -419,12 +419,13 @@ def md(repo, name):
     content = engine.convert(text)
     if name == "TRANSPOSITION_LEARNING.md":
         content = research_cards(content)
+    summary_end = content.index(MQ_SUMMARY_END) if name == MOVE_QUALITY_DOC else 0
 
     def table_layout(match):
         return render(
             "scroll_table.html.j2",
             table=aligned_table(match.group(0)),
-            focusable=name == MOVE_QUALITY_DOC,
+            focusable=name == MOVE_QUALITY_DOC and match.start() > summary_end,
         )
 
     content = re.sub(r"<table>.*?</table>", table_layout, content, flags=re.DOTALL)
@@ -438,6 +439,18 @@ def md(repo, name):
         if len(toc_tokens) > 1 or any(t["children"] for t in toc_tokens)
         else ""
     )
+    if name == MOVE_QUALITY_DOC:
+        findings, _, details = content.partition(MQ_SUMMARY_END)
+        return render(
+            "article.html.j2",
+            contents="",
+            content=(
+                f'<section class="mq-findings" aria-labelledby="key-findings">{findings}</section>'
+                + after_summary
+                + contents
+                + details
+            ),
+        )
     return render("article.html.j2", contents=contents, content=content)
 
 
@@ -1335,6 +1348,21 @@ MQ_NAMES = {
     "google/gemini-4-neon": ("Neon", "Gemini 4 Neon"),
 }
 MQ_ARMS = ("no_engine", "with_engine")
+MQ_ARGON = "google/gemini-4-argon"
+MQ_ALPHA = 0.05
+# ADR 0138 lists the fresh-pilot IDs. The full receipt records only the original pilot IDs.
+MQ_FRESH_PILOT_IDS = {
+    "mq_003",
+    "mq_004",
+    "mq_013",
+    "mq_024",
+    "mq_035",
+    "mq_046",
+    "mq_057",
+    "mq_068",
+    "mq_080",
+    "mq_091",
+}
 MQ_SUMMARY_BEGIN = "<!-- BEGIN GENERATED MOVE-QUALITY SUMMARY -->"
 MQ_SUMMARY_END = "<!-- END GENERATED MOVE-QUALITY SUMMARY -->"
 MQ_BEGIN = "<!-- BEGIN GENERATED MOVE-QUALITY RESULTS -->"
@@ -1371,6 +1399,15 @@ def mean_cp_ci(losses: list[int]) -> list[float] | None:
     return [means[math.floor(1999 * 0.025)], means[math.ceil(1999 * 0.975)]]
 
 
+def mq_failures(model: dict, arm: str) -> dict:
+    return {
+        cid: failure
+        for batch in model["batches"]
+        if batch["arm"] == arm
+        for cid, failure in (batch.get("failures") or {}).items()
+    }
+
+
 def mq_metrics(receipt: dict, model: dict, arm: str, rows: dict) -> list[str]:
     metrics = mq.summarize(receipt, {"arm": arm}, list(rows.values()), True)
     wilson = metrics["in_tolerance_wilson"]
@@ -1382,13 +1419,7 @@ def mq_metrics(receipt: dict, model: dict, arm: str, rows: dict) -> list[str]:
         and row["legal"]
         and row["cp_loss"] is not None
     ]
-    failures = {
-        cid: failure
-        for batch in model["batches"]
-        if batch["arm"] == arm
-        for cid, failure in (batch.get("failures") or {}).items()
-        if cid in rows
-    }
+    failures = {cid: failure for cid, failure in mq_failures(model, arm).items() if cid in rows}
     counts = Counter(failures.values())
     explicit = sum(row["refused"] and cid not in failures for cid, row in rows.items())
     refused = metrics["refusal_wilson"]["successes"]
@@ -1424,17 +1455,21 @@ def mq_pair(left: dict, right: dict) -> list[str]:
     ]
 
 
+def mq_scope_rows(models: dict, cases: set[str]) -> dict:
+    return {
+        (name, arm): {r["case_id"]: r for r in model["arms"][arm]["rows"] if r["case_id"] in cases}
+        for name, model in models.items()
+        for arm in MQ_ARMS
+    }
+
+
 def mq_scope(receipt: dict, cases: set[str], stored_pairs: str | None) -> list[str]:
     models = receipt["models"]
     pairs = _comparisons(models, cases)
     if stored_pairs and pairs != receipt[stored_pairs]:
         raise ValueError(f"Move-quality comparisons disagree with {stored_pairs}")
     matrix = {(tuple(pair["left"]), tuple(pair["right"])) for pair in pairs}
-    rows = {
-        (name, arm): {r["case_id"]: r for r in model["arms"][arm]["rows"] if r["case_id"] in cases}
-        for name, model in models.items()
-        for arm in MQ_ARMS
-    }
+    rows = mq_scope_rows(models, cases)
     metrics, lifts = [], []
     for name, model in models.items():
         label = MQ_NAMES[name][0]
@@ -1476,49 +1511,156 @@ def mq_scope(receipt: dict, cases: set[str], stored_pairs: str | None) -> list[s
     ]
 
 
+def mq_name_list(models: list[str]) -> str:
+    names = [MQ_NAMES[name][0] for name in models]
+    if len(names) < 2:
+        return "".join(names)
+    comma = "," if len(names) > 2 else ""
+    return f"{', '.join(names[:-1])}{comma} and {names[-1]}"
+
+
+def cost_per_correct(cost: float, correct: int) -> float | None:
+    return cost / correct if correct else None
+
+
+def cost_per_correct_cell(value: float | None) -> str:
+    return f"${value:.6f}" if value is not None else "n/a"
+
+
+def mq_miss_summary(name: str, model: dict, rows: dict) -> str:
+    total = invalid = explicit = 0
+    for arm in MQ_ARMS:
+        failures = mq_failures(model, arm)
+        for cid, row in rows[name, arm].items():
+            if not row["correct"]:
+                total += 1
+                invalid += failures.get(cid) == "invalid_answer"
+                explicit += row["refused"] and cid not in failures
+    label = MQ_NAMES[name][0]
+    if not total:
+        return f"{label} answered every case correctly in both arms."
+    if not (invalid or explicit):
+        return f"None of {label}'s {total} misses were answer-format errors or explicit refusals."
+    majority = invalid + explicit > total / 2
+    subject = f"Most of {label}'s misses" if majority else f"{label}'s misses"
+    verb = "were" if majority else "included"
+    return (
+        f"{subject} across both arms {verb} answer-format errors or explicit refusals "
+        f"({invalid} format errors and {explicit} explicit refusals out of {total} misses)."
+    )
+
+
 def mq_summary(receipt: dict, cases: set[str]) -> list[str]:
-    without, with_engine = (
-        {name: model["arms"][arm] for name, model in receipt["models"].items()} for arm in MQ_ARMS
-    )
-    no_engine_scores = {name: arm["correct"] for name, arm in without.items()}
-    engine_scores = {name: arm["correct"] for name, arm in with_engine.items()}
-
-    def leaders(scores: dict[str, int]) -> tuple[str, int]:
-        best = max(scores.values())
-        names = [MQ_NAMES[name][0] for name, score in scores.items() if score == best]
-        labels = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
-        return labels, best
-
-    no_engine_leaders, no_engine_best = leaders(no_engine_scores)
-    engine_leaders, engine_best = leaders(engine_scores)
-    lift_leaders, lift = leaders(
-        {name: engine_scores[name] - score for name, score in no_engine_scores.items()}
-    )
-    top_five = sorted(no_engine_scores, key=no_engine_scores.__getitem__, reverse=True)[:5]
-    no_engine_rows = {
-        name: {row["case_id"]: row for row in without[name]["rows"] if row["case_id"] in cases}
-        for name in top_five
+    models = receipt["models"]
+    rows = mq_scope_rows(models, cases)
+    correct = {key: sum(row["correct"] for row in scored.values()) for key, scored in rows.items()}
+    no_engine, with_engine = MQ_ARMS
+    ranked = sorted(models, key=lambda name: correct[name, no_engine], reverse=True)
+    leaders = ranked[:5]
+    comparisons = {
+        (left, right): mq_accuracy_pair(rows[left, no_engine], rows[right, no_engine])["p_value"]
+        for left, right in combinations(ranked, 2)
     }
-    p_values = [
-        mq_accuracy_pair(no_engine_rows[left], no_engine_rows[right])["p_value"]
-        for left, right in combinations(top_five, 2)
-    ]
-    alpha = 0.05
-    significant = sum(p <= alpha for p in p_values)
-    argon = "google/gemini-4-argon"
+    leader_p = [comparisons[pair] for pair in combinations(leaders, 2)]
+    losses = Counter(right for (_, right), p in comparisons.items() if p <= MQ_ALPHA)
+    if leader_p and min(leader_p) > MQ_ALPHA:
+        accuracy = (
+            f"The top {len(leaders)} models ({mq_name_list(leaders)}) were statistically tied "
+            f"without the engine at the {MQ_ALPHA:g} threshold "
+            f"(smallest unadjusted pairwise p = {min(leader_p):.4f})."
+        )
+    else:
+        significant = sum(p <= MQ_ALPHA for p in leader_p)
+        accuracy = (
+            f"Without the engine, {significant} of {len(leader_p)} comparisons among the "
+            f"top {len(leaders)} models were significant at the {MQ_ALPHA:g} threshold."
+        )
+    if len(losses) == 1:
+        name, count = next(iter(losses.items()))
+        peers = "every other model" if count == len(ranked) - 1 else "another model"
+        accuracy += f" Only {MQ_NAMES[name][0]} scored significantly below {peers}."
+    elif losses:
+        names = mq_name_list([name for name in ranked if name in losses])
+        accuracy += f" {names} each scored significantly below another model."
+
+    costs = {}
+    for name in ranked:
+        arm = models[name]["arms"][no_engine]
+        costs[name] = cost_per_correct(arm["cost_usd"], arm["all_cases"]["correct"])
+    lowest = min((cost for cost in costs.values() if cost is not None), default=None)
+    value = "Cost per correct is unavailable when there are no correct answers."
+    if lowest is not None:
+        cheapest = [name for name in ranked if costs[name] == lowest]
+        matched = all(
+            p > MQ_ALPHA
+            for (left, right), p in comparisons.items()
+            if (left in leaders and right in cheapest) or (left in cheapest and right in leaders)
+        )
+        performance = " matched the leaders and" if matched and len(leaders) > 1 else ""
+        value = (
+            f"{mq_name_list(cheapest)}{performance} had the lowest cost per correct "
+            f"without the engine ({cost_per_correct_cell(lowest)})."
+        )
+
+    changes = {name: correct[name, with_engine] - correct[name, no_engine] for name in ranked}
+    improved = sum(change > 0 for change in changes.values())
+    model_count = len(changes)
+    improved_count = (
+        f"all {model_count}" if improved == model_count else f"{improved} of {model_count}"
+    )
+    lift = f"The engine improved {improved_count} models."
+    significant_changes = []
+    for name in sorted(ranked, key=lambda name: abs(changes[name]), reverse=True):
+        p = mq_accuracy_pair(rows[name, with_engine], rows[name, no_engine])["p_value"]
+        if p <= MQ_ALPHA:
+            p_display = f"{p:.3f}" if p >= 0.001 else f"{p:.3g}"
+            significant_changes.append(
+                f"{MQ_NAMES[name][0]} ({100 * changes[name] / len(cases):+.1f} pp, p={p_display})"
+            )
+    if len(significant_changes) > 1:
+        earlier, last = ", ".join(significant_changes[:-1]), significant_changes[-1]
+        lift += f" The only significant changes were for {earlier} and {last}."
+    elif significant_changes:
+        lift += f" The only significant change was for {significant_changes[0]}."
+    else:
+        lift += " No change reached statistical significance."
+    smallest = min(changes, key=lambda name: abs(changes[name]))
+    change = changes[smallest]
+    amount = f"{100 * change / len(cases):+.1f} pp"
+    if abs(change) <= 1:
+        lift += f" {MQ_NAMES[smallest][0]} barely changed ({amount})."
+    else:
+        lift += f" {MQ_NAMES[smallest][0]} had the smallest change ({amount})."
+
+    fresh = len(cases & MQ_FRESH_PILOT_IDS)
+    fresh_total = len(MQ_FRESH_PILOT_IDS)
+    count = f"the {fresh}" if fresh == fresh_total else f"{fresh} of the {fresh_total}"
     return [
-        f"{no_engine_leaders} led without engine access at {no_engine_best}/{len(cases)}. "
-        f"{significant or 'None'} of the {len(p_values)} pairwise no-engine accuracy differences "
-        f"among the top five were significant at {alpha:g} "
-        f"(smallest unadjusted p = {min(p_values):.4f}). "
-        f"{engine_leaders} led with engine access at {engine_best}/{len(cases)}. "
-        f"{lift_leaders} had the largest observed lift at {100 * lift / len(cases):.1f} "
-        "percentage points.",
-        "Centipawn loss (cp) is conditional on scorable best-move answers. "
-        "Argon's headline means use only "
-        f"{without[argon]['average_centipawn_loss_n']} scored answers without engine access and "
-        f"{with_engine[argon]['average_centipawn_loss_n']} with access. "
-        "Each table gives the eligible sample size. `n/a` marks an unavailable estimate.",
+        "## Key findings",
+        "Accuracy uses the `unexposed_90` scope. Cost per correct divides the no-engine arm's "
+        f"actual spend by its correct answers across all {len(receipt['case_ids'])} cases.",
+        markdown_table(
+            "Model | No engine | With engine | Cost per correct",
+            [
+                [
+                    MQ_NAMES[name][1],
+                    f"{correct[name, no_engine]}/{len(cases)}",
+                    f"{correct[name, with_engine]}/{len(cases)}",
+                    cost_per_correct_cell(costs[name]),
+                ]
+                for name in ranked
+            ],
+        ),
+        "\n".join(
+            f"- {finding}"
+            for finding in (
+                accuracy,
+                value,
+                lift,
+                mq_miss_summary(MQ_ARGON, models[MQ_ARGON], rows),
+            )
+        ),
+        f"The `unexposed_90` scope still includes {count} fresh-pilot cases.",
     ]
 
 
@@ -1539,7 +1681,14 @@ def move_quality_document(doc: str, receipt: dict) -> str:
     doc = mq_generated_block(
         doc, MQ_SUMMARY_BEGIN, MQ_SUMMARY_END, mq_summary(receipt, headline_cases)
     )
-    sections = []
+    argon = receipt["models"][MQ_ARGON]["arms"]
+    without, with_engine = (argon[arm]["average_centipawn_loss_n"] for arm in MQ_ARMS)
+    sections = [
+        "Centipawn loss (cp) is conditional on scorable best-move answers. "
+        f"{MQ_NAMES[MQ_ARGON][0]}'s headline means use only {without} scored answers "
+        f"without engine access and {with_engine} with access. "
+        "Each table gives the eligible sample size. `n/a` marks an unavailable estimate."
+    ]
     for heading, cases, stored_pairs in (
         ("unexposed_90 (headline)", headline_cases, "paired_sign_tests"),
         ("all_100", all_cases, "paired_sign_tests_all_cases"),
@@ -1548,7 +1697,7 @@ def move_quality_document(doc: str, receipt: dict) -> str:
         sections.extend([f"## {heading}", *mq_scope(receipt, cases, stored_pairs)])
 
     def cost_cell(cost: float, correct: int) -> str:
-        per_correct = f"${cost / correct:.6f}" if correct else "n/a"
+        per_correct = cost_per_correct_cell(cost_per_correct(cost, correct))
         return f"${cost:.6f} / {per_correct}"
 
     costs = []
@@ -1596,9 +1745,10 @@ def move_quality_page(repo: Path, raw: bytes) -> str:
         }
         for name, model in receipt["models"].items()
     ]
-    return render(
+    scorecards = render(
         "move_quality.html.j2", cards=cards, receipt=MOVE_QUALITY_RECEIPT.with_suffix("").as_posix()
-    ) + md(repo, MOVE_QUALITY_DOC)
+    )
+    return md(repo, MOVE_QUALITY_DOC, after_summary=scorecards)
 
 
 def trace_sources(repo: Path) -> list[Path]:

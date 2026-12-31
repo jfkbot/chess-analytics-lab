@@ -513,14 +513,52 @@ def test_move_quality_publishes_verified_tables_and_original_receipt(built_site)
     assert result["sources"][receipt_path.as_posix()] == site.digest(compressed)
     doc = (ROOT / "docs/MOVE_QUALITY_RESULTS.md").read_text()
     assert doc == site.move_quality_document(doc, json.loads(raw))
+    assert re.findall(r"^#{1,2} .+$", doc, re.MULTILINE)[:3] == [
+        "# Full move-quality live evaluation",
+        "## Key findings",
+        "## Method, scope and caveats",
+    ]
+    assert (
+        doc.index("## Key findings")
+        < doc.index("**HTML version:**")
+        < doc.index("## Method, scope and caveats")
+    )
     page = (output / "move-quality.html").read_text()
     assert 'href="reports/move-quality-full-v1.json" download' in page
     assert 'docs/adr/0134-offline-move-quality-eval.md#metrics">move-quality rubric</a>' in page
     assert "the ten cases used in the fresh pilot and the Google rerun" in page
+    assert "**HTML version:**" not in page and "HTML version:" not in page
+    main = page.split('<main id="main">', 1)[1].split("</main>", 1)[0]
+    assert re.search(r"<h1>.*?</h1>\s*</div>\s*<article.*?<h2 id=\"key-findings\"", main, re.S)
     assert (
-        "None of the 10 pairwise no-engine accuracy differences among the top five were "
-        "significant at 0.05 (smallest unadjusted p = 0.0703)." in page
+        main.index('id="key-findings"')
+        < main.index('id="mq-scorecards"')
+        < main.index('aria-label="On this page"')
+        < main.index('id="method-scope-and-caveats"')
+        < main.index("Argon's headline means use only 5 scored answers")
+        < main.index('id="unexposed_90-headline"')
     )
+    findings = main.split('id="key-findings"', 1)[1].split("</section>", 1)[0]
+    assert re.findall(r"<tr>\s*<td>([^<]+)</td>", findings) == [
+        "GPT-6.3-Astra",
+        "Claude Opus 5.6",
+        "GPT-6.2-Sol",
+        "Gemini 4 Neon",
+        "Claude Sonnet 5.6",
+        "Gemini 4 Argon",
+    ]
+    assert findings.count("<li>") == 4
+    assert "Astra, Opus, Sol, Neon, and Sonnet) were statistically tied" in findings
+    assert "smallest unadjusted pairwise p = 0.0703" in findings
+    assert "Only Argon scored significantly below every other model." in findings
+    assert "Sol matched the leaders and had the lowest cost per correct" in findings
+    assert "The engine improved all 6 models." in findings
+    assert "Sonnet (+12.2 pp, p=0.013) and Sol (+8.9 pp, p=0.039)" in findings
+    assert "Neon barely changed (+1.1 pp)" in findings
+    assert "49 format errors and 14 explicit refusals out of 99 misses" in findings
+    assert "10 fresh-pilot cases" in findings
+    assert "correct answers across all 100 cases" in findings
+    assert "Astra led" not in doc and "Astra led" not in page
     assert page.index('id="unexposed_90-headline"') < page.index('id="all_100"')
     assert page.index('id="all_100"') < page.index('id="exposed_10"')
 
@@ -528,12 +566,16 @@ def test_move_quality_publishes_verified_tables_and_original_receipt(built_site)
 @pytest.mark.parametrize(
     ("original", "altered"),
     [
-        ("at 76/90", "at 75/90"),
-        ("at 82/90", "at 81/90"),
-        ("at 12.2 percentage points", "at 11.2 percentage points"),
+        ("| 76/90 |", "| 75/90 |"),
+        ("| 82/90 |", "| 81/90 |"),
+        ("| $0.002324 |", "| $0.002325 |"),
+        ("unadjusted pairwise p = 0.0703", "unadjusted pairwise p = 0.0704"),
+        ("Sol matched the leaders", "Neon matched the leaders"),
+        ("+12.2 pp, p=0.013", "+11.2 pp, p=0.013"),
+        ("14 explicit refusals out of 99 misses", "15 explicit refusals out of 99 misses"),
+        ("the 10 fresh-pilot cases", "the 9 fresh-pilot cases"),
         ("only 5 scored answers", "only 6 scored answers"),
         ("and 7 with access", "and 8 with access"),
-        ("unadjusted p = 0.0703", "unadjusted p = 0.0704"),
     ],
 )
 def test_move_quality_page_rejects_altered_headline_figures(tmp_path, original, altered):
