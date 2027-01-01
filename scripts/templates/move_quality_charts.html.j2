@@ -1,0 +1,8 @@
+<div class="mq-charts">
+  {% for name, svg, caption in charts %}
+  <figure class="mq-chart">
+    <a href="assets/{{ name | e }}">{{ svg }}</a>
+    <figcaption>{{ caption | e }}</figcaption>
+  </figure>
+  {% endfor %}
+</div>

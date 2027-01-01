@@ -4,8 +4,10 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import math
 import re
 import shutil
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
@@ -589,6 +591,174 @@ def test_move_quality_publishes_verified_tables_and_original_receipt(built_site)
     assert "Astra led" not in doc and "Astra led" not in page
     assert page.index('id="unexposed_90-headline"') < page.index('id="all_100"')
     assert page.index('id="all_100"') < page.index('id="exposed_10"')
+
+
+MQ_CHART_NAMES = ("move-quality-accuracy-by-model.svg", "move-quality-cost-vs-accuracy.svg")
+MQ_CHART_CAPTIONS = (
+    "Accuracy by model and engine access on unexposed_90, with Wilson 95% confidence intervals.",
+    "No-engine unexposed_90 accuracy with Wilson 95% confidence intervals "
+    "versus cost per correct across all 100 cases.",
+)
+SVG_NS = {"svg": "http://www.w3.org/2000/svg"}
+
+
+def test_move_quality_charts_follow_findings_and_publish_local_svgs(built_site):
+    output, manifest = built_site
+    page = (output / "move-quality.html").read_text()
+    doc = (ROOT / "docs/MOVE_QUALITY_RESULTS.md").read_text()
+    figures = re.search(
+        r'<section class="mq-findings".*?</section><div class="mq-charts">(.*?)</div>\s*'
+        r'<section aria-labelledby="mq-scorecards">',
+        page,
+        re.S,
+    )
+    assert figures is not None
+    rendered = re.findall(
+        r'<figure class="mq-chart">\s*<a href="([^"]+)">(.*?)</a>\s*'
+        r"<figcaption>(.*?)</figcaption>",
+        figures[1],
+        re.S,
+    )
+    assert [ref for ref, _, _ in rendered] == [f"assets/{name}" for name in MQ_CHART_NAMES]
+    assert [caption for _, _, caption in rendered] == list(MQ_CHART_CAPTIONS)
+    chart_markdown = doc.split("<!-- GENERATED MOVE-QUALITY CHARTS -->", 1)[1].split(
+        "<!-- END GENERATED MOVE-QUALITY SUMMARY -->", 1
+    )[0]
+    for (ref, inline, caption), name in zip(rendered, MQ_CHART_NAMES, strict=True):
+        local_path = f"docs/images/{name}"
+        svg = (output / ref).read_bytes()
+        assert svg == (ROOT / local_path).read_bytes() == inline.encode()
+        assert manifest["outputs"][ref] == manifest["sources"][local_path] == site.digest(svg)
+        graphic = ElementTree.fromstring(svg)
+        assert graphic.attrib["role"] == "img"
+        assert graphic.attrib["viewBox"] == "0 0 356 398"
+        title = graphic.find("svg:title", SVG_NS)
+        desc = graphic.find("svg:desc", SVG_NS)
+        assert title is not None and title.text
+        assert desc is not None and desc.text and desc.text.startswith(caption)
+        assert f"![{title.text}](images/{name})\n\n*{caption}*" in chart_markdown
+        for key, element in (("aria-labelledby", title), ("aria-describedby", desc)):
+            identifier = graphic.attrib[key]
+            assert element.attrib["id"] == identifier
+            assert page.count(f'id="{identifier}"') == 1
+        background = graphic.find("svg:rect", SVG_NS)
+        assert background is not None
+        assert background.attrib["fill"] == "#f8f3e8"
+        assert background.attrib["width"] == graphic.attrib["width"]
+        assert background.attrib["height"] == graphic.attrib["height"]
+        assert all("transform" not in t.attrib for t in graphic.findall(".//svg:text", SVG_NS))
+
+
+def _chart_point(group, *, diamond):
+    if diamond:
+        mark = group.find("svg:polygon", SVG_NS)
+        assert mark is not None
+        top, _, bottom, _ = [tuple(map(float, p.split(","))) for p in mark.attrib["points"].split()]
+        return top[0], (top[1] + bottom[1]) / 2
+    mark = group.find("svg:circle", SVG_NS)
+    assert mark is not None
+    return float(mark.attrib["cx"]), float(mark.attrib["cy"])
+
+
+def test_move_quality_charts_plot_receipt_accuracies_intervals_and_costs(built_site):
+    output, _ = built_site
+    accuracy, costs = [
+        ElementTree.parse(output / "assets" / name).getroot() for name in MQ_CHART_NAMES
+    ]
+    receipt = json.loads(site.move_quality_receipt(ROOT))
+    by_label = {site.MQ_NAMES[name][0]: model for name, model in receipt["models"].items()}
+    expected_order = ["Astra", "Opus", "Argon", "Sol", "Neon", "Sonnet"]
+    labels = {t.text: t.attrib for t in accuracy.findall("svg:text", SVG_NS)}
+    xmin, xmax = (float(labels[tick]["x"]) for tick in ("30%", "100%"))
+    cost_labels = {t.text: t.attrib for t in costs.findall("svg:text", SVG_NS)}
+    cost_min, cost_max = (float(cost_labels[tick]["x"]) for tick in ("$0.002", "$0.024"))
+    y30, y90 = (float(cost_labels[tick]["y"]) - 4 for tick in ("30%", "90%"))
+
+    def accuracy_x(rate):
+        return xmin + (rate - 0.3) / 0.7 * (xmax - xmin)
+
+    def accuracy_y(rate):
+        return y30 + (rate - 0.3) / 0.6 * (y90 - y30)
+
+    rows = accuracy.findall("svg:g[@data-model]", SVG_NS)
+    points = costs.findall("svg:g[@data-model]", SVG_NS)
+    assert [row.attrib["data-model"] for row in rows] == expected_order
+    assert [point.attrib["data-model"] for point in points] == expected_order
+    for label, row, point in zip(expected_order, rows, points, strict=True):
+        model = by_label[label]
+        for arm in ("no_engine", "with_engine"):
+            group = row.find(f"svg:g[@data-arm='{arm}']", SVG_NS)
+            assert group is not None
+            metrics = model["arms"][arm]
+            ci = metrics["in_tolerance_wilson"]
+            px, py = _chart_point(group, diamond=arm == "with_engine")
+            assert px == pytest.approx(accuracy_x(metrics["in_tolerance_rate"]), abs=0.02)
+            interval, *_ = group.findall("svg:line", SVG_NS)
+            assert float(interval.attrib["x1"]) == pytest.approx(accuracy_x(ci["lower"]), abs=0.02)
+            assert float(interval.attrib["x2"]) == pytest.approx(accuracy_x(ci["upper"]), abs=0.02)
+            assert float(interval.attrib["y1"]) == float(interval.attrib["y2"]) == py
+        metrics = model["arms"]["no_engine"]
+        ci = metrics["in_tolerance_wilson"]
+        cost = metrics["cost_usd"] / metrics["all_cases"]["correct"]
+        px, py = _chart_point(point, diamond=model["tier"] == "top")
+        expected_x = cost_min + math.log(cost / 0.002) / math.log(12) * (cost_max - cost_min)
+        assert px == pytest.approx(expected_x, abs=0.02)
+        assert py == pytest.approx(accuracy_y(metrics["in_tolerance_rate"]), abs=0.02)
+        assert point.findtext("svg:text", namespaces=SVG_NS) == label
+        interval, *_ = point.findall("svg:line", SVG_NS)
+        assert float(interval.attrib["y1"]) == pytest.approx(accuracy_y(ci["lower"]), abs=0.02)
+        assert float(interval.attrib["y2"]) == pytest.approx(accuracy_y(ci["upper"]), abs=0.02)
+        assert float(interval.attrib["x1"]) == float(interval.attrib["x2"]) == px
+
+
+def test_move_quality_accuracy_offsets_equal_arms():
+    receipt = json.loads(site.move_quality_receipt(ROOT))
+    headline = site.mq_headline(receipt)
+    neon = "google/gemini-4-neon"
+    headline.correct[neon, "with_engine"] = headline.correct[neon, "no_engine"]
+    chart = ElementTree.fromstring(site.move_quality_charts(receipt, headline)[MQ_CHART_NAMES[0]])
+    row = chart.find("svg:g[@data-model='Neon']", SVG_NS)
+    assert row is not None
+    no_engine, with_engine = row.findall("svg:g[@data-arm]", SVG_NS)
+    x1, y1 = _chart_point(no_engine, diamond=False)
+    x2, y2 = _chart_point(with_engine, diamond=True)
+    assert x1 == x2 and y2 - y1 >= 12
+    connector = row.find("svg:line", SVG_NS)
+    assert connector is not None
+    assert [float(connector.attrib[key]) for key in ("x1", "y1", "x2", "y2")] == [x1, y1, x2, y2]
+
+
+@pytest.mark.parametrize(
+    ("name", "missing"), [(MQ_CHART_NAMES[0], True), (MQ_CHART_NAMES[1], False)]
+)
+def test_move_quality_build_rejects_chart_drift_and_write_regenerates(
+    tmp_path, monkeypatch, name, missing
+):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    shutil.copy2(ROOT / "docs" / site.MOVE_QUALITY_DOC, docs)
+    receipt = tmp_path / site.MOVE_QUALITY_RECEIPT
+    receipt.parent.mkdir()
+    shutil.copy2(ROOT / site.MOVE_QUALITY_RECEIPT, receipt)
+
+    monkeypatch.setattr(
+        sys, "argv", ["build_docs_site.py", "--project", str(tmp_path), "--write-move-quality"]
+    )
+    site.main()
+    chart = docs / "images" / name
+    if missing:
+        chart.unlink()
+    else:
+        chart.write_bytes(chart.read_bytes() + b"<!-- changed -->\n")
+    with pytest.raises(
+        ValueError, match=rf"Stale or missing move-quality chart: docs/images/{name}"
+    ):
+        site.build(tmp_path, tmp_path / "work" / "output")
+    site.main()
+    for filename in MQ_CHART_NAMES:
+        assert (docs / "images" / filename).read_bytes() == (
+            ROOT / "docs/images" / filename
+        ).read_bytes()
 
 
 @pytest.mark.parametrize(

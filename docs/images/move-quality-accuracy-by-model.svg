@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="mq-plot" width="356" height="398" viewBox="0 0 356 398" role="img" aria-labelledby="move-quality-accuracy-by-model-title" aria-describedby="move-quality-accuracy-by-model-desc" font-family="Inter, system-ui, sans-serif">
+  <title id="move-quality-accuracy-by-model-title">Accuracy by model</title>
+  <desc id="move-quality-accuracy-by-model-desc">Accuracy by model and engine access on unexposed_90, with Wilson 95% confidence intervals. Astra, top tier, no engine 84.4% (75.6%–90.5%), with engine 91.1% (83.4%–95.4%). Opus, top tier, no engine 83.3% (74.3%–89.6%), with engine 91.1% (83.4%–95.4%). Argon, top tier, no engine 41.1% (31.5%–51.4%), with engine 48.9% (38.8%–59.0%). Sol, mid tier, no engine 82.2% (73.1%–88.8%), with engine 91.1% (83.4%–95.4%). Neon, mid tier, no engine 81.1% (71.8%–87.9%), with engine 82.2% (73.1%–88.8%). Sonnet, mid tier, no engine 77.8% (68.2%–85.1%), with engine 90.0% (82.1%–94.6%).</desc>
+  <rect width="356" height="398" class="plot-card" fill="#f8f3e8" />
+  <text x="16" y="32" class="plot-ink" fill="#211d19" font-size="21" font-weight="650" text-anchor="start">Accuracy by model</text>
+  <circle cx="22.00" cy="57.00" r="4.5" class="plot-accent plot-open" fill="#f8f3e8" stroke="#913f1c" stroke-width="2" />
+  <text x="34" y="62" class="plot-ink" fill="#211d19" font-size="14" font-weight="500" text-anchor="start">No engine</text>
+  <polygon points="133.00,51.50 138.50,57.00 133.00,62.50 127.50,57.00" class="plot-success" fill="#42603a" />
+  <text x="145" y="62" class="plot-ink" fill="#211d19" font-size="14" font-weight="500" text-anchor="start">With engine</text>
+  <line x1="79.19" y1="105.00" x2="79.19" y2="214.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <line x1="79.19" y1="241.00" x2="79.19" y2="354.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="79.19" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">30%</text>
+  <line x1="115.14" y1="105.00" x2="115.14" y2="214.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <line x1="115.14" y1="241.00" x2="115.14" y2="354.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="115.14" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">40%</text>
+  <line x1="151.08" y1="105.00" x2="151.08" y2="214.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <line x1="151.08" y1="241.00" x2="151.08" y2="354.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="151.08" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">50%</text>
+  <line x1="187.03" y1="105.00" x2="187.03" y2="214.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <line x1="187.03" y1="241.00" x2="187.03" y2="354.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="187.03" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">60%</text>
+  <line x1="222.97" y1="105.00" x2="222.97" y2="214.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <line x1="222.97" y1="241.00" x2="222.97" y2="354.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="222.97" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">70%</text>
+  <line x1="258.92" y1="105.00" x2="258.92" y2="214.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <line x1="258.92" y1="241.00" x2="258.92" y2="354.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="258.92" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">80%</text>
+  <line x1="294.86" y1="105.00" x2="294.86" y2="214.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <line x1="294.86" y1="241.00" x2="294.86" y2="354.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="294.86" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">90%</text>
+  <line x1="330.81" y1="105.00" x2="330.81" y2="214.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <line x1="330.81" y1="241.00" x2="330.81" y2="354.00" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="330.81" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">100%</text>
+  <line x1="72.00" y1="354.00" x2="338.00" y2="354.00" class="plot-muted" stroke="#5e5346" stroke-width="1" />
+  <text x="205" y="391" class="plot-ink" fill="#211d19" font-size="13" font-weight="600" text-anchor="middle">Accuracy</text>
+  <text x="16" y="96" class="plot-ink" fill="#211d19" font-size="14" font-weight="650" text-anchor="start">Top tier</text>
+  <g data-model="Astra">
+    <text x="16" y="127" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="start">Astra</text>
+    <line x1="274.89" y1="115.00" x2="298.86" y2="129.00" class="plot-muted" stroke="#5e5346" stroke-width="1.5" />
+    <g data-arm="no_engine">
+      <title>Astra, no engine 84.4% (75.6%–90.5%)</title>
+      <line x1="242.98" y1="115.00" x2="296.67" y2="115.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="242.98" y1="112.00" x2="242.98" y2="118.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="296.67" y1="112.00" x2="296.67" y2="118.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <circle cx="274.89" cy="115.00" r="4.5" class="plot-accent plot-open" fill="#f8f3e8" stroke="#913f1c" stroke-width="2" />
+    </g>
+    <g data-arm="with_engine">
+      <title>Astra, with engine 91.1% (83.4%–95.4%)</title>
+      <line x1="271.25" y1="129.00" x2="314.37" y2="129.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="271.25" y1="126.00" x2="271.25" y2="132.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="314.37" y1="126.00" x2="314.37" y2="132.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <polygon points="298.86,123.50 304.36,129.00 298.86,134.50 293.36,129.00" class="plot-success" fill="#42603a" />
+    </g>
+  </g>
+  <g data-model="Opus">
+    <text x="16" y="165" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="start">Opus</text>
+    <line x1="270.90" y1="153.00" x2="298.86" y2="167.00" class="plot-muted" stroke="#5e5346" stroke-width="1.5" />
+    <g data-arm="no_engine">
+      <title>Opus, no engine 83.3% (74.3%–89.6%)</title>
+      <line x1="238.45" y1="153.00" x2="293.54" y2="153.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="238.45" y1="150.00" x2="238.45" y2="156.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="293.54" y1="150.00" x2="293.54" y2="156.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <circle cx="270.90" cy="153.00" r="4.5" class="plot-accent plot-open" fill="#f8f3e8" stroke="#913f1c" stroke-width="2" />
+    </g>
+    <g data-arm="with_engine">
+      <title>Opus, with engine 91.1% (83.4%–95.4%)</title>
+      <line x1="271.25" y1="167.00" x2="314.37" y2="167.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="271.25" y1="164.00" x2="271.25" y2="170.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="314.37" y1="164.00" x2="314.37" y2="170.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <polygon points="298.86,161.50 304.36,167.00 298.86,172.50 293.36,167.00" class="plot-success" fill="#42603a" />
+    </g>
+  </g>
+  <g data-model="Argon">
+    <text x="16" y="203" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="start">Argon</text>
+    <line x1="119.13" y1="191.00" x2="147.09" y2="205.00" class="plot-muted" stroke="#5e5346" stroke-width="1.5" />
+    <g data-arm="no_engine">
+      <title>Argon, no engine 41.1% (31.5%–51.4%)</title>
+      <line x1="84.63" y1="191.00" x2="156.25" y2="191.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="84.63" y1="188.00" x2="84.63" y2="194.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="156.25" y1="188.00" x2="156.25" y2="194.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <circle cx="119.13" cy="191.00" r="4.5" class="plot-accent plot-open" fill="#f8f3e8" stroke="#913f1c" stroke-width="2" />
+    </g>
+    <g data-arm="with_engine">
+      <title>Argon, with engine 48.9% (38.8%–59.0%)</title>
+      <line x1="110.90" y1="205.00" x2="183.61" y2="205.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="110.90" y1="202.00" x2="110.90" y2="208.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="183.61" y1="202.00" x2="183.61" y2="208.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <polygon points="147.09,199.50 152.59,205.00 147.09,210.50 141.59,205.00" class="plot-success" fill="#42603a" />
+    </g>
+  </g>
+  <text x="16" y="232" class="plot-ink" fill="#211d19" font-size="14" font-weight="650" text-anchor="start">Mid tier</text>
+  <g data-model="Sol">
+    <text x="16" y="263" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="start">Sol</text>
+    <line x1="266.91" y1="251.00" x2="298.86" y2="265.00" class="plot-muted" stroke="#5e5346" stroke-width="1.5" />
+    <g data-arm="no_engine">
+      <title>Sol, no engine 82.2% (73.1%–88.8%)</title>
+      <line x1="233.96" y1="251.00" x2="290.37" y2="251.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="233.96" y1="248.00" x2="233.96" y2="254.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="290.37" y1="248.00" x2="290.37" y2="254.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <circle cx="266.91" cy="251.00" r="4.5" class="plot-accent plot-open" fill="#f8f3e8" stroke="#913f1c" stroke-width="2" />
+    </g>
+    <g data-arm="with_engine">
+      <title>Sol, with engine 91.1% (83.4%–95.4%)</title>
+      <line x1="271.25" y1="265.00" x2="314.37" y2="265.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="271.25" y1="262.00" x2="271.25" y2="268.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="314.37" y1="262.00" x2="314.37" y2="268.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <polygon points="298.86,259.50 304.36,265.00 298.86,270.50 293.36,265.00" class="plot-success" fill="#42603a" />
+    </g>
+  </g>
+  <g data-model="Neon">
+    <text x="16" y="301" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="start">Neon</text>
+    <line x1="262.91" y1="289.00" x2="266.91" y2="303.00" class="plot-muted" stroke="#5e5346" stroke-width="1.5" />
+    <g data-arm="no_engine">
+      <title>Neon, no engine 81.1% (71.8%–87.9%)</title>
+      <line x1="229.50" y1="289.00" x2="287.17" y2="289.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="229.50" y1="286.00" x2="229.50" y2="292.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="287.17" y1="286.00" x2="287.17" y2="292.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <circle cx="262.91" cy="289.00" r="4.5" class="plot-accent plot-open" fill="#f8f3e8" stroke="#913f1c" stroke-width="2" />
+    </g>
+    <g data-arm="with_engine">
+      <title>Neon, with engine 82.2% (73.1%–88.8%)</title>
+      <line x1="233.96" y1="303.00" x2="290.37" y2="303.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="233.96" y1="300.00" x2="233.96" y2="306.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="290.37" y1="300.00" x2="290.37" y2="306.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <polygon points="266.91,297.50 272.41,303.00 266.91,308.50 261.41,303.00" class="plot-success" fill="#42603a" />
+    </g>
+  </g>
+  <g data-model="Sonnet">
+    <text x="16" y="339" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="start">Sonnet</text>
+    <line x1="250.93" y1="327.00" x2="294.86" y2="341.00" class="plot-muted" stroke="#5e5346" stroke-width="1.5" />
+    <g data-arm="no_engine">
+      <title>Sonnet, no engine 77.8% (68.2%–85.1%)</title>
+      <line x1="216.33" y1="327.00" x2="277.35" y2="327.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="216.33" y1="324.00" x2="216.33" y2="330.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <line x1="277.35" y1="324.00" x2="277.35" y2="330.00" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+      <circle cx="250.93" cy="327.00" r="4.5" class="plot-accent plot-open" fill="#f8f3e8" stroke="#913f1c" stroke-width="2" />
+    </g>
+    <g data-arm="with_engine">
+      <title>Sonnet, with engine 90.0% (82.1%–94.6%)</title>
+      <line x1="266.38" y1="341.00" x2="311.58" y2="341.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="266.38" y1="338.00" x2="266.38" y2="344.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <line x1="311.58" y1="338.00" x2="311.58" y2="344.00" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+      <polygon points="294.86,335.50 300.36,341.00 294.86,346.50 289.36,341.00" class="plot-success" fill="#42603a" />
+    </g>
+  </g>
+</svg>
