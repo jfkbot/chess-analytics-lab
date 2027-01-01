@@ -886,35 +886,35 @@
           {
             "arena": "agents",
             "category": "androidnative",
-            "elo": 1086,
-            "rank": 40,
+            "elo": 1083,
+            "rank": 41,
             "win_rate": 37.5
           },
           {
             "arena": "agents",
             "category": "blender3d",
-            "elo": 1126,
+            "elo": 1127,
             "rank": 18,
             "win_rate": 49.4
           },
           {
             "arena": "agents",
             "category": "codetovideo",
-            "elo": 1112,
+            "elo": 1108,
             "rank": 19,
-            "win_rate": 50.8
+            "win_rate": 50.7
           },
           {
             "arena": "agents",
             "category": "fullstack",
             "elo": 1283,
-            "rank": 31,
+            "rank": 33,
             "win_rate": 46.4
           },
           {
             "arena": "agents",
             "category": "godotgamedev",
-            "elo": 1182,
+            "elo": 1183,
             "rank": 15,
             "win_rate": 51.7
           },
@@ -928,14 +928,14 @@
           {
             "arena": "agents",
             "category": "pdf",
-            "elo": 1192,
-            "rank": 28,
-            "win_rate": 50.7
+            "elo": 1191,
+            "rank": 29,
+            "win_rate": 50.6
           },
           {
             "arena": "agents",
             "category": "python-pptxslides",
-            "elo": 1127,
+            "elo": 1128,
             "rank": 27,
             "win_rate": 40.3
           },
@@ -951,7 +951,7 @@
             "category": "webapps",
             "elo": 1188,
             "rank": 26,
-            "win_rate": 45.9
+            "win_rate": 45.8
           },
           {
             "arena": "models",
@@ -991,7 +991,7 @@
           {
             "arena": "models",
             "category": "svg",
-            "elo": 1334,
+            "elo": 1335,
             "rank": 16,
             "win_rate": 53.7
           },
@@ -1006,7 +1006,7 @@
             "arena": "models",
             "category": "website",
             "elo": 1339,
-            "rank": 32,
+            "rank": 31,
             "win_rate": 49.4
           }
         ]
@@ -1033,14 +1033,14 @@
       "name": "Google: Gemini 3.8 Flash",
       "per_request_limits": null,
       "pricing": {
-        "audio": "0.000000825",
-        "completion": "0.000004125",
-        "image": "0.000000825",
-        "input_audio_cache": "0.0000000825",
-        "input_cache_read": "0.0000000825",
-        "input_cache_write": "0.0000000416666666666667",
-        "internal_reasoning": "0.000004125",
-        "prompt": "0.000000825",
+        "audio": "0.00000165",
+        "completion": "0.00000825",
+        "image": "0.00000165",
+        "input_audio_cache": "0.000000165",
+        "input_cache_read": "0.000000165",
+        "input_cache_write": "0.0000000833333333333333",
+        "internal_reasoning": "0.00000825",
+        "prompt": "0.00000165",
         "web_search": "0.014"
       },
       "reasoning": {
@@ -1111,35 +1111,35 @@
           {
             "arena": "agents",
             "category": "androidnative",
-            "elo": 1086,
-            "rank": 40,
+            "elo": 1083,
+            "rank": 41,
             "win_rate": 37.5
           },
           {
             "arena": "agents",
             "category": "blender3d",
-            "elo": 1126,
+            "elo": 1127,
             "rank": 18,
             "win_rate": 49.4
           },
           {
             "arena": "agents",
             "category": "codetovideo",
-            "elo": 1112,
+            "elo": 1108,
             "rank": 19,
-            "win_rate": 50.8
+            "win_rate": 50.7
           },
           {
             "arena": "agents",
             "category": "fullstack",
             "elo": 1283,
-            "rank": 31,
+            "rank": 33,
             "win_rate": 46.4
           },
           {
             "arena": "agents",
             "category": "godotgamedev",
-            "elo": 1182,
+            "elo": 1183,
             "rank": 15,
             "win_rate": 51.7
           },
@@ -1153,14 +1153,14 @@
           {
             "arena": "agents",
             "category": "pdf",
-            "elo": 1192,
-            "rank": 28,
-            "win_rate": 50.7
+            "elo": 1191,
+            "rank": 29,
+            "win_rate": 50.6
           },
           {
             "arena": "agents",
             "category": "python-pptxslides",
-            "elo": 1127,
+            "elo": 1128,
             "rank": 27,
             "win_rate": 40.3
           },
@@ -1176,7 +1176,7 @@
             "category": "webapps",
             "elo": 1188,
             "rank": 26,
-            "win_rate": 45.9
+            "win_rate": 45.8
           },
           {
             "arena": "models",
@@ -1216,7 +1216,7 @@
           {
             "arena": "models",
             "category": "svg",
-            "elo": 1334,
+            "elo": 1335,
             "rank": 16,
             "win_rate": 53.7
           },
@@ -1231,7 +1231,7 @@
             "arena": "models",
             "category": "website",
             "elo": 1339,
-            "rank": 32,
+            "rank": 31,
             "win_rate": 49.4
           }
         ]
@@ -1255,14 +1255,14 @@
       "name": "Google: Gemini 3.8 Flash (batch)",
       "per_request_limits": null,
       "pricing": {
-        "audio": "0.000000375",
-        "completion": "0.000001875",
-        "image": "0.000000375",
-        "input_audio_cache": "0.0000000375",
-        "input_cache_read": "0.0000000375",
-        "input_cache_write": "0.0000000416666666666667",
-        "internal_reasoning": "0.000001875",
-        "prompt": "0.000000375",
+        "audio": "0.00000075",
+        "completion": "0.00000375",
+        "image": "0.00000075",
+        "input_audio_cache": "0.000000075",
+        "input_cache_read": "0.000000075",
+        "input_cache_write": "0.0000000833333333333333",
+        "internal_reasoning": "0.00000375",
+        "prompt": "0.00000075",
         "web_search": "0.014"
       },
       "reasoning": {
@@ -2623,7 +2623,7 @@
       }
     }
   ],
-  "fetch_utc_date": "2026-12-31",
+  "fetch_utc_date": "2027-01-01",
   "source": "https://openrouter.ai/api/v1/models",
-  "source_sha256": "89f76f3a6be20e8c78f7a800c3eb4f601843cdec72fb95b0ddea233ba9ec727b"
+  "source_sha256": "20c77218176e4b0c0168693a26ac71286f78505607bc646dc2131b07adbd7d10"
 }
