@@ -68,8 +68,12 @@ population or ground-truth claims.
 The OpenRouter catalog bytes hashed in ADR 0140 were unavailable for the
 freeze. The implementation used the operator-supplied December 31, 2026
 snapshot. All 13 Batch IDs and the three Google synchronous IDs matched the
-ADR's token rates and met its context limits. The manifest pins the filtered
-snapshot at SHA-256 `926b4266675e53ac0c36aafb0ad855141fa91cfbcaa69eca53bc5d96dbfd110b`.
+ADR's token rates and met its context limits. The operator-supplied January 1,
+2027 snapshot refreshed both Gemini 3.8 Flash entries. Batch rates are
+$0.75 input and $3.75 output per million tokens. Synchronous rates are
+$1.65 input and $8.25 output per million tokens. The manifest pins the
+filtered catalog at SHA-256
+`9073094e63f0e1c0b8c9f9ae0fa0269ad6eb880ba2490b42527d1152a2686297`.
 [Filtered catalog snapshot](../evals/move_quality_v2/openrouter_catalog.json)
 
 The [v1 50 cp rubric](adr/0134-offline-move-quality-eval.md#metrics) counts
@@ -88,7 +92,7 @@ their family slots.
 
 ```sh
 uv run --locked --offline python scripts/run_move_quality_live_v2.py \
-  --dry-run --openrouter-cap-usd 30 --openai-cap-usd 10
+  --dry-run --openrouter-cap-usd 34 --openai-cap-usd 10
 
 uv run --locked --offline python scripts/score_move_quality_v2.py work/receipt.json
 ```
@@ -99,7 +103,9 @@ scorecard data.
 
 Dry-run is the default. It reads the checked-in filtered OpenRouter catalog
 and prints planned request counts, gross usage estimates, their shares of
-any supplied caps and the largest initial reservations. Later tool histories
+any supplied caps and the largest initial reservations. The full grid
+estimates $28.9251 on OpenRouter (85.07% of the $34 cap, just above the
+85% planning target) and $6.5413 on OpenAI (65.41% of the $10 cap). Later tool histories
 can increase reservations. Repeat `--model` or pass a comma-separated list
 with `--models` to quote a subset. Both pilot flags use separate disjoint
 ten-position scopes with no extra passes.
@@ -120,8 +126,9 @@ The reference file's generation time is excluded from the session comparison.
 An authorized run needs the [checked local engine and analytical snapshot
 setup](ENGINE.md), written finite positive caps and dedicated personal provider
 keys. Put the approval and pricing check in the ignored
-`work/move-quality-v2-personal.json`. This example uses the ADR rates and
-ceilings. Replace the date with the actual UTC check date before a live run.
+`work/move-quality-v2-personal.json`. This example uses the approved $34
+OpenRouter ceiling and the ADR's OpenAI rates and ceiling. Replace the date
+with the actual UTC check date before a live run.
 
 ```json
 {
@@ -136,7 +143,7 @@ ceilings. Replace the date with the actual UTC check date before a live run.
         "gpt-6-luna": ["0.05", "0.25"]
       }
     },
-    "openrouter": {"written_cap_usd": "30"}
+    "openrouter": {"written_cap_usd": "34"}
   }
 }
 ```

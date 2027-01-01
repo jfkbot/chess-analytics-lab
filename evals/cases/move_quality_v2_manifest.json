@@ -9,7 +9,7 @@
   "case_set_sha256": "d59bb43b0056736fad6546b5e0917c6dc417f187a1d78906469988b9d28902e3",
   "cases": 396,
   "catalog_file": "evals/move_quality_v2/openrouter_catalog.json",
-  "catalog_sha256": "926b4266675e53ac0c36aafb0ad855141fa91cfbcaa69eca53bc5d96dbfd110b",
+  "catalog_sha256": "9073094e63f0e1c0b8c9f9ae0fa0269ad6eb880ba2490b42527d1152a2686297",
   "engine": {
     "binary_bytes": 40418008,
     "binary_path_recorded": false,
@@ -80,6 +80,6 @@
     "mq2_354"
   ],
   "run_plan_file": "evals/move_quality_v2/run_plan.json",
-  "run_plan_sha256": "59ce36e2e47311d35091a769171d36a55d262b49f91ef7a9b300e5081ad8e0ca",
+  "run_plan_sha256": "443f31e5a752ae7d9819ac38cb6eafb171f2a658919cae3c5c59158095ef75b7",
   "source_games": 128
 }

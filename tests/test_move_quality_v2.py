@@ -128,16 +128,17 @@ def test_quote_uses_no_network_or_credentials(freeze, monkeypatch, capsys):
         patch.setattr(socket.socket, "connect", forbidden)
         patch.setattr(live, "_transports", forbidden)
         patch.setattr(live.os, "getenv", forbidden)
-        assert script.main(["--openrouter-cap-usd", "30", "--openai-cap-usd", "10"]) == 0
+        assert script.main(["--openrouter-cap-usd", "34", "--openai-cap-usd", "10"]) == 0
     quote = json.loads(capsys.readouterr().out)
     assert quote["kind"] == "move_quality_v2_dry_run"
     assert quote["initial_requests"] == 12960
     assert quote["planned_requests"] == 19440
     assert quote["maximum_requests_before_recovery"] == 32400
     assert quote["trials_per_arm"] == 432
-    assert quote["providers"]["openrouter"]["estimated_usd"] == pytest.approx(25.07051023956)
+    assert quote["providers"]["openrouter"]["estimated_usd"] == pytest.approx(28.92509352756)
     assert quote["providers"]["openai"]["estimated_usd"] == pytest.approx(6.541273368)
-    assert all(p["below_85_percent_of_cap"] for p in quote["providers"].values())
+    assert quote["providers"]["openrouter"]["below_85_percent_of_cap"] is False
+    assert quote["providers"]["openai"]["below_85_percent_of_cap"] is True
     assert len(freeze.configurations([LUNA])) == 3
 
 

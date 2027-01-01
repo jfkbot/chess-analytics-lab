@@ -6,7 +6,7 @@
   },
   "caps_usd": {
     "openai": "10",
-    "openrouter": "30"
+    "openrouter": "34"
   },
   "estimate_threshold": "0.85",
   "models": [
@@ -109,8 +109,8 @@
     },
     {
       "batch": [
-        "0.375",
-        "1.875"
+        "0.75",
+        "3.75"
       ],
       "context": 1048576,
       "efforts": [
@@ -119,8 +119,8 @@
       "id": "google/gemini-3.8-flash:batch",
       "proxy": "neon",
       "sync": [
-        "0.825",
-        "4.125"
+        "1.65",
+        "8.25"
       ],
       "tier": "mid"
     },
