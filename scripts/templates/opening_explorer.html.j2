@@ -1,0 +1,59 @@
+<noscript>Enable JavaScript to play moves and look up positions.</noscript>
+<div class="explorer-grid">
+<section class="explorer-card" aria-labelledby="board-title">
+<div class="explorer-bar">
+<h2 id="board-title">Current position</h2>
+<strong id="turn" role="status"></strong>
+</div>
+<div id="board" role="group" aria-label="Chessboard, White at the bottom" aria-describedby="play-help"></div>
+<dialog id="promotion" aria-labelledby="promote-title">
+<h3 id="promote-title">Promote pawn</h3>
+<form method="dialog">
+<button value="q">Queen</button><button value="r">Rook</button>
+<button value="b">Bishop</button><button value="n">Knight</button>
+<button value="">Cancel</button>
+</form>
+</dialog>
+<div id="feedback" role="status"></div>
+<div class="explorer-bar">
+<button id="back">Back</button><button id="forward">Forward</button>
+<span id="cursor"></span><button id="reset">Reset</button>
+</div>
+<div id="history" class="san" role="group" aria-label="Move history"></div>
+<p id="play-help">Select a piece, then a destination. Use the arrow keys to move focus,
+Enter or Space to select and Escape to cancel. Play from an earlier move to replace the rest.</p>
+<details><summary>Position key</summary><code id="position-key"></code></details>
+</section>
+<section class="explorer-card" aria-labelledby="games-title">
+<div class="explorer-bar"><h2 id="games-title">Retained games</h2>
+<button id="matches" aria-controls="named-lines"></button></div>
+<div id="counts" aria-live="polite"></div>
+<div id="examples" hidden>
+<h3>Try two move orders</h3>
+<p>Both reach the same board after Black’s third move. Compare their named lines and game counts.</p>
+<button id="knight-first"></button>
+<button id="center-first"></button>
+</div>
+<p>Each game counts once per board at its first White decision on even plies 6–20.
+Your move number can differ. Move orders that revisit a position count toward games only.</p>
+<p>Only the top 20 recurring and top 20 transposing boards in each
+<a href="transpositions.html">all-openings ranking</a> are available.
+Boards and route examples each need 10 games. A missing count doesn’t mean zero.</p>
+</section>
+</div>
+<section id="named-lines" aria-labelledby="lines-title">
+<div class="explorer-bar"><h2 id="lines-title" tabindex="-1">Named lines</h2>
+<div id="pager" hidden>
+<button id="previous">Previous</button>
+<span id="range" role="status"></span>
+<button id="next">Next</button>
+</div></div>
+<p id="summary" role="status"></p>
+<p>Each highlight marks the move that reached this position. The mover, move number and ply
+come from that line. A transposition requires different move orders to reach the same board.
+A match alone can’t tell us what a player intended.</p>
+<div id="lines" class="explorer-grid"></div>
+<p class="source-note">Opening names and moves from
+<a href="https://github.com/lichess-org/chess-openings/tree/{{ source_commit }}">Lichess contributors (CC0)</a>.
+These samples cannot establish move quality, personal frequency or learning gains.</p>
+</section>

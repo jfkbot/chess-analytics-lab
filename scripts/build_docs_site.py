@@ -26,7 +26,7 @@ import chess.svg
 import markdown
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from chess_analytics import cascade_report
+from chess_analytics import cascade_report, opening_explorer
 from chess_analytics.analyst import move_quality as mq
 from chess_analytics.analyst.live_stats import exact_sign_test, wilson_interval
 from chess_analytics.analyst.move_quality_live import _compare_cp_loss, _comparisons
@@ -97,6 +97,8 @@ ASSETS = {
     "import-example.pgn": "tests/fixtures/imports/authored-games.pgn",
     "site.css": "site/assets/site.css",
     "site.js": "site/assets/site.js",
+    "opening-explorer.mjs": "site/assets/opening-explorer.mjs",
+    "opening-explorer.css": "site/assets/opening-explorer.css",
     "position-explorer.js": "site/assets/position-explorer.js",
     "position-charts.js": "site/assets/position-charts.js",
     "favicon.svg": "site/assets/favicon.svg",
@@ -119,6 +121,7 @@ PRIMARY_NAV = (
 MORE_NAV = (
     ("Analyze games", "import-games.html"),
     ("Transpositions", "transpositions.html"),
+    ("Opening explorer", "opening-explorer.html"),
     ("Opening learning", "opening-learning.html"),
     ("Metrics & data", "metrics.html"),
     ("Run the demo", "demo.html"),
@@ -762,7 +765,10 @@ def opening_positions(repo, output, positions):
 def game_import(repo, output, positions):
     """Publish only checked public reference examples; imported records stay on the device."""
     vendor = repo / "site/assets/vendor"
-    provenance = json.loads((vendor / "chess-js-provenance.json").read_text())
+    record = (vendor / "chess-js-provenance.json").read_bytes()
+    if digest(record) != "959fb4b699ac88ed67f16bb793ba15ab081a024c43243eb27b05332ad640337c":
+        raise ValueError("Vendored chess provenance changed")
+    provenance = json.loads(record)
     if set(provenance["files"]) != {"chess-1.4.0.mjs", "LICENSE.chess-js.txt"}:
         raise ValueError("Unexpected vendored chess assets")
     for name, expected in provenance["files"].items():
@@ -2240,6 +2246,7 @@ def build(repo, output):
     except (subprocess.CalledProcessError, FileNotFoundError):
         commit = "local export"
     positions = checked_positions(repo)
+    explorer_sources = opening_explorer.publish(repo, output / "assets", positions)
     # Rendering these sections validates the evidence used on the homepage.
     corpus_html = opening_corpus(repo)
     routing_html = routing(repo)
@@ -2369,6 +2376,12 @@ def build(repo, output):
             + cascade(cascade_results)
             + render("report_link.html.j2"),
         ),
+        "opening-explorer.html": (
+            "Opening position explorer",
+            "Play a move to find named lines that pass through the board and see how often "
+            "the position appeared in retained games.",
+            render("opening_explorer.html.j2", source_commit=opening_explorer.COMMIT),
+        ),
         "transpositions.html": (
             "Opening positions, across move orders",
             "Explore recurring boards, route diversity and study-set coverage "
@@ -2491,6 +2504,8 @@ def build(repo, output):
         repo / "src/chess_analytics/analyst" / name
         for name in ("move_quality.py", "move_quality_live.py", "live_stats.py")
     )
+    source_files.add(repo / "src/chess_analytics/opening_explorer.py")
+    source_files.update(explorer_sources)
     source_files.update(trace_paths)
     source_files.update(retrieval_sources)
     source_files.update(

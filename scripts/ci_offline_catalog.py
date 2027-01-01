@@ -52,6 +52,7 @@ RULES = (
             "auxiliary-examples/**",
             "data/README.md",
             "tests/fixtures/imports/README.md",
+            "site/vendor/**.md",
         ),
     ),
     Rule(

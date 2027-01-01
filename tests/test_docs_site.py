@@ -276,7 +276,7 @@ def test_social_preview_footer_and_png():
 
 def test_site_publishes_guides(built_site):
     output, result = built_site
-    assert len(result["pages"]) == 14
+    assert len(result["pages"]) == 15
     assert "portfolio.html" in result["pages"]
     assert "dashboard.html" in result["pages"]
     sources = result["sources"]
@@ -336,6 +336,7 @@ def test_site_publishes_guides(built_site):
     assert site.MORE_NAV == (
         ("Analyze games", "import-games.html"),
         ("Transpositions", "transpositions.html"),
+        ("Opening explorer", "opening-explorer.html"),
         ("Opening learning", "opening-learning.html"),
         ("Metrics & data", "metrics.html"),
         ("Run the demo", "demo.html"),
@@ -1431,3 +1432,39 @@ def test_pages_pr_preview_keeps_the_deploy_guard():
     assert f"\n    {guard}\n" in deploy
     assert "tests/test_dashboard_cube.py tests/test_dashboard_export.py" in workflow
     assert "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce" in workflow
+
+
+def test_explorer_publishes_only_all_openings_and_loads_locally(built_site):
+    output, manifest = built_site
+    for name in manifest["pages"]:
+        page = (output / name).read_text()
+        assert ("assets/opening-explorer.mjs" in page) == (name == "opening-explorer.html")
+    banner = (output / "transpositions.html").read_text().split("</header>", 1)[1]
+    assert 'href="opening-explorer.html"' in banner
+    for name in ("manifest.txt", "README.md", "COPYING.txt", *site.opening_explorer.TSVS):
+        assert "site/vendor/chess-openings/" + name in manifest["sources"]
+    assets = output / "assets"
+    positions = json.loads((assets / "opening-index-v1.json").read_bytes())["positions"]
+    data = json.loads((assets / "opening-counts-v1.json").read_bytes())
+    receipt = json.loads((ROOT / "reports/opening-positions-checkpoint.json").read_bytes())
+    for field in ("corpus_snapshot_id", "visit_snapshot_id"):
+        assert data[field] == receipt[field]
+    assert (data["min_ply"], data["max_ply"]) == (6, 20)
+    elite, public = (data["cohorts"][k] for k in ("elite_reference", "rated_public"))
+    assert elite["denominator_games"] == 240086
+    assert public["denominator_games"] == 802260
+    assert elite["windows"] == [["2025-11-01", "2025-11-30"]]
+    assert len(public["windows"]) == 9
+    assert public["windows"][0][0] == "2025-12-01"
+    assert public["windows"][-1][-1] == "2026-08-01"
+    assert len(elite["positions"]) == len(public["positions"]) == 20
+    assert len(elite["positions"].keys() - positions.keys()) == 0
+    assert len(public["positions"].keys() - positions.keys()) == 2
+    for order in ("d4 Nf6 c4 e6 Nf3 d5", "d4 d5 c4 e6 Nf3 Nf6"):
+        board = site.chess.Board()
+        for move in order.split():
+            board.push_san(move)
+        assert board.epd() not in public["positions"]
+        row = elite["positions"][board.epd()]
+        assert (row["games"], row["acyclic_routes"]) == (6431, 28)
+        assert [route["games"] for route in row["routes"]] == [2140, 1716, 484]

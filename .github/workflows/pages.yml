@@ -25,7 +25,7 @@ jobs:
           node-version: "24"
       - run: uv sync --locked --no-editable --extra docs --extra dbt
       - run: uv run --locked --offline --no-editable --no-sync --extra docs --extra dbt python scripts/materialize_opening_positions.py
-      - run: uv run --locked --offline --no-editable --no-sync --extra docs --extra dbt pytest -q tests/test_docs_site.py tests/test_dashboard_cube.py tests/test_dashboard_export.py
+      - run: uv run --locked --offline --no-editable --no-sync --extra docs --extra dbt pytest -q tests/test_docs_site.py tests/test_opening_explorer.py tests/test_dashboard_cube.py tests/test_dashboard_export.py
       - run: uv run --locked --offline --no-editable --no-sync --extra docs --extra dbt python scripts/build_docs_site.py
       - name: Publish dbt docs from the tiny fixture
         run: |
