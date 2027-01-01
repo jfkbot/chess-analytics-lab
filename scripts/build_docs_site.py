@@ -17,7 +17,9 @@ from html.parser import HTMLParser
 from itertools import combinations, pairwise
 from pathlib import Path
 from random import Random
+from typing import NamedTuple
 from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree as ET
 
 import chess
 import chess.svg
@@ -26,7 +28,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from chess_analytics import cascade_report
 from chess_analytics.analyst import move_quality as mq
-from chess_analytics.analyst.live_stats import exact_sign_test
+from chess_analytics.analyst.live_stats import exact_sign_test, wilson_interval
 from chess_analytics.analyst.move_quality_live import _compare_cp_loss, _comparisons
 from chess_analytics.dashboard_export import CUBE, EXTRACT, export_dashboard
 from chess_analytics.eval_report import build_page, discover_receipts, load_cases
@@ -396,6 +398,8 @@ def md(repo, name, *, after_summary=""):
     text = re.sub(r"^\*\*HTML version:\*\*.*\n", "", text, flags=re.MULTILINE)
     if name == MOVE_QUALITY_DOC:
         text = re.sub(r"^# [^\n]+\n", "", text, count=1)
+        # The site uses the same SVGs inline so they inherit the report's font and colors.
+        text = re.sub(rf"{MQ_CHARTS_BEGIN}.*?(?={MQ_SUMMARY_END})", "", text, flags=re.S)
 
     def link(match):
         label, dest = match.groups()
@@ -1365,8 +1369,30 @@ MQ_FRESH_PILOT_IDS = {
 }
 MQ_SUMMARY_BEGIN = "<!-- BEGIN GENERATED MOVE-QUALITY SUMMARY -->"
 MQ_SUMMARY_END = "<!-- END GENERATED MOVE-QUALITY SUMMARY -->"
+MQ_CHARTS_BEGIN = "<!-- GENERATED MOVE-QUALITY CHARTS -->"
 MQ_BEGIN = "<!-- BEGIN GENERATED MOVE-QUALITY RESULTS -->"
 MQ_END = "<!-- END GENERATED MOVE-QUALITY RESULTS -->"
+MQ_CHARTS = {
+    "move-quality-accuracy-by-model.svg": (
+        "Accuracy by model",
+        "Accuracy by model and engine access on unexposed_90, "
+        "with Wilson 95% confidence intervals.",
+    ),
+    "move-quality-cost-vs-accuracy.svg": (
+        "Cost vs accuracy",
+        "No-engine unexposed_90 accuracy with Wilson 95% confidence intervals "
+        "versus cost per correct across all 100 cases.",
+    ),
+}
+
+
+class MoveQualityHeadline(NamedTuple):
+    cases: set[str]
+    rows: dict
+    correct: dict[tuple[str, str], int]
+    ranked: list[str]
+    grouped: list[str]
+    costs: dict[str, float | None]
 
 
 def move_quality_receipt(repo: Path) -> bytes:
@@ -1561,13 +1587,25 @@ def mq_arm_price(model: dict, arm: str) -> tuple[str, float, float]:
     return prices.pop()
 
 
-def mq_summary(receipt: dict, cases: set[str]) -> list[str]:
+def mq_headline(receipt: dict) -> MoveQualityHeadline:
+    cases = set(receipt["case_ids"]) - set(receipt["exposed_pilot_ids"])
     models = receipt["models"]
     rows = mq_scope_rows(models, cases)
     correct = {key: sum(row["correct"] for row in scored.values()) for key, scored in rows.items()}
-    no_engine, with_engine = MQ_ARMS
+    no_engine = MQ_ARMS[0]
     ranked = sorted(models, key=lambda name: correct[name, no_engine], reverse=True)
     grouped = sorted(ranked, key=lambda name: ("top", "mid").index(models[name]["tier"]))
+    costs = {}
+    for name in ranked:
+        arm = models[name]["arms"][no_engine]
+        costs[name] = cost_per_correct(arm["cost_usd"], arm["all_cases"]["correct"])
+    return MoveQualityHeadline(cases, rows, correct, ranked, grouped, costs)
+
+
+def mq_summary(receipt: dict, headline: MoveQualityHeadline) -> list[str]:
+    models = receipt["models"]
+    cases, rows, correct, ranked, grouped, costs = headline
+    no_engine, with_engine = MQ_ARMS
     prices = {
         (name, arm): mq_arm_price(model, arm) for name, model in models.items() for arm in MQ_ARMS
     }
@@ -1616,10 +1654,6 @@ def mq_summary(receipt: dict, cases: set[str]) -> list[str]:
             f" In the {tier} tier, Argon trailed {match}Opus by {gap:.1f} percentage points."
         )
 
-    costs = {}
-    for name in ranked:
-        arm = models[name]["arms"][no_engine]
-        costs[name] = cost_per_correct(arm["cost_usd"], arm["all_cases"]["correct"])
     lowest = min((cost for cost in costs.values() if cost is not None), default=None)
     value = "Cost per correct is unavailable when there are no correct answers."
     if lowest is not None:
@@ -1712,14 +1746,23 @@ def mq_generated_block(doc: str, begin: str, end: str, sections: list[str]) -> s
     return before + begin + "\n\n" + "\n\n".join(sections) + "\n\n" + end + after
 
 
-def move_quality_document(doc: str, receipt: dict) -> str:
+def move_quality_document(
+    doc: str, receipt: dict, headline: MoveQualityHeadline | None = None
+) -> str:
     if not (receipt["kind"] == "live" and receipt["complete"] and not receipt["pilot"]):
         raise ValueError("Expected a complete full live move-quality receipt")
     all_cases = set(receipt["case_ids"])
     exposed = set(receipt["exposed_pilot_ids"])
-    headline_cases = all_cases - exposed
+    if headline is None:
+        headline = mq_headline(receipt)
+    chart_images = [
+        f"![{title}](images/{name})\n\n*{caption}*" for name, (title, caption) in MQ_CHARTS.items()
+    ]
     doc = mq_generated_block(
-        doc, MQ_SUMMARY_BEGIN, MQ_SUMMARY_END, mq_summary(receipt, headline_cases)
+        doc,
+        MQ_SUMMARY_BEGIN,
+        MQ_SUMMARY_END,
+        [*mq_summary(receipt, headline), MQ_CHARTS_BEGIN, *chart_images],
     )
     argon = receipt["models"][MQ_ARGON]["arms"]
     without, with_engine = (argon[arm]["average_centipawn_loss_n"] for arm in MQ_ARMS)
@@ -1730,7 +1773,7 @@ def move_quality_document(doc: str, receipt: dict) -> str:
         "Each table gives the eligible sample size. `n/a` marks an unavailable estimate."
     ]
     for heading, cases, stored_pairs in (
-        ("unexposed_90 (headline)", headline_cases, "paired_sign_tests"),
+        ("unexposed_90 (headline)", headline.cases, "paired_sign_tests"),
         ("all_100", all_cases, "paired_sign_tests_all_cases"),
         ("exposed_10", exposed, None),
     ):
@@ -1766,11 +1809,268 @@ def move_quality_document(doc: str, receipt: dict) -> str:
     return mq_generated_block(doc, MQ_BEGIN, MQ_END, sections)
 
 
-def move_quality_page(repo: Path, raw: bytes) -> str:
+MQ_PLOT_COLORS = {
+    "card": "#f8f3e8",
+    "ink": "#211d19",
+    "muted": "#5e5346",
+    "line": "#d4c5ae",
+    "accent": "#913f1c",
+    "success": "#42603a",
+}
+MQ_PLOT_WIDTH = 356
+MQ_PLOT_HEIGHT = 398
+
+
+class MoveQualityEstimate(NamedTuple):
+    rate: float
+    lower: float
+    upper: float
+
+    def label(self) -> str:
+        return f"{self.rate:.1%} ({self.lower:.1%}–{self.upper:.1%})"
+
+
+def mq_svg_element(parent, tag, **attrs):
+    return ET.SubElement(
+        parent,
+        tag,
+        {key.rstrip("_").replace("_", "-"): str(value) for key, value in attrs.items()},
+    )
+
+
+def mq_svg_text(parent, x, y, text, *, size=14, weight=500, anchor="start", color="ink"):
+    mq_svg_element(
+        parent,
+        "text",
+        x=x,
+        y=y,
+        class_=f"plot-{color}",
+        fill=MQ_PLOT_COLORS[color],
+        font_size=size,
+        font_weight=weight,
+        text_anchor=anchor,
+    ).text = text
+
+
+def mq_svg_line(parent, x1, y1, x2, y2, color="line", width=1):
+    mq_svg_element(
+        parent,
+        "line",
+        x1=f"{x1:.2f}",
+        y1=f"{y1:.2f}",
+        x2=f"{x2:.2f}",
+        y2=f"{y2:.2f}",
+        class_=f"plot-{color}",
+        stroke=MQ_PLOT_COLORS[color],
+        stroke_width=width,
+    )
+
+
+def mq_svg_marker(parent, x, y, color, *, diamond):
+    r = 5.5
+    if diamond:
+        points = ((x, y - r), (x + r, y), (x, y + r), (x - r, y))
+        mq_svg_element(
+            parent,
+            "polygon",
+            points=" ".join(f"{px:.2f},{py:.2f}" for px, py in points),
+            class_=f"plot-{color}",
+            fill=MQ_PLOT_COLORS[color],
+        )
+    else:
+        mq_svg_element(
+            parent,
+            "circle",
+            cx=f"{x:.2f}",
+            cy=f"{y:.2f}",
+            r=4.5,
+            class_=f"plot-{color} plot-open",
+            fill=MQ_PLOT_COLORS["card"],
+            stroke=MQ_PLOT_COLORS[color],
+            stroke_width=2,
+        )
+
+
+def mq_svg_frame(filename: str, description: str):
+    title, _ = MQ_CHARTS[filename]
+    slug = Path(filename).stem
+    title_id, desc_id = f"{slug}-title", f"{slug}-desc"
+    svg = ET.Element(
+        "svg",
+        {
+            "xmlns": "http://www.w3.org/2000/svg",
+            "class": "mq-plot",
+            "width": str(MQ_PLOT_WIDTH),
+            "height": str(MQ_PLOT_HEIGHT),
+            "viewBox": f"0 0 {MQ_PLOT_WIDTH} {MQ_PLOT_HEIGHT}",
+            "role": "img",
+            "aria-labelledby": title_id,
+            "aria-describedby": desc_id,
+            "font-family": "Inter, system-ui, sans-serif",
+        },
+    )
+    mq_svg_element(svg, "title", id=title_id).text = title
+    mq_svg_element(svg, "desc", id=desc_id).text = description
+    mq_svg_element(
+        svg,
+        "rect",
+        width=MQ_PLOT_WIDTH,
+        height=MQ_PLOT_HEIGHT,
+        class_="plot-card",
+        fill=MQ_PLOT_COLORS["card"],
+    )
+    mq_svg_text(svg, 16, 32, title, size=21, weight=650)
+    return svg
+
+
+def mq_accuracy_svg(filename, models, headline, estimates):
+    arms = (("no_engine", "No engine", "accent", -7), ("with_engine", "With engine", "success", 7))
+    descriptions = []
+    for name in headline.grouped:
+        tier, label = models[name]["tier"], MQ_NAMES[name][0]
+        results = ", ".join(
+            f"{arm_label.lower()} {estimates[name, arm].label()}" for arm, arm_label, _, _ in arms
+        )
+        descriptions.append(f"{label}, {tier} tier, {results}.")
+    svg = mq_svg_frame(filename, MQ_CHARTS[filename][1] + " " + " ".join(descriptions))
+    for legend_x, (_, label, color, offset) in zip((22, 133), arms, strict=True):
+        mq_svg_marker(svg, legend_x, 57, color, diamond=offset > 0)
+        mq_svg_text(svg, legend_x + 12, 62, label)
+
+    # Include room beyond the lowest and highest intervals in the frozen receipt.
+    def x(rate):
+        return 72 + (rate - 0.28) / (1.02 - 0.28) * 266
+
+    for percent in range(30, 101, 10):
+        tick = x(percent / 100)
+        mq_svg_line(svg, tick, 105, tick, 214)
+        mq_svg_line(svg, tick, 241, tick, 354)
+        mq_svg_text(svg, f"{tick:.2f}", 374, f"{percent}%", size=13, anchor="middle", color="muted")
+    mq_svg_line(svg, 72, 354, 338, 354, "muted")
+    mq_svg_text(svg, 205, 391, "Accuracy", size=13, weight=600, anchor="middle")
+    for tier, heading_y in (("top", 96), ("mid", 232)):
+        mq_svg_text(svg, 16, heading_y, f"{tier.capitalize()} tier", weight=650)
+        names = (name for name in headline.grouped if models[name]["tier"] == tier)
+        for index, name in enumerate(names):
+            label = MQ_NAMES[name][0]
+            y = heading_y + 26 + index * 38
+            row = mq_svg_element(svg, "g", data_model=label)
+            mq_svg_text(row, 16, y + 5, label, weight=600)
+            left, right = (x(estimates[name, arm].rate) for arm, _, _, _ in arms)
+            mq_svg_line(row, left, y - 7, right, y + 7, "muted", 1.5)
+            for arm, arm_label, color, offset in arms:
+                estimate = estimates[name, arm]
+                arm_y = y + offset
+                group = mq_svg_element(row, "g", data_arm=arm)
+                mq_svg_element(
+                    group, "title"
+                ).text = f"{label}, {arm_label.lower()} {estimate.label()}"
+                low, high = x(estimate.lower), x(estimate.upper)
+                mq_svg_line(group, low, arm_y, high, arm_y, color, 1.5)
+                for cap in (low, high):
+                    mq_svg_line(group, cap, arm_y - 3, cap, arm_y + 3, color, 1.5)
+                mq_svg_marker(group, x(estimate.rate), arm_y, color, diamond=offset > 0)
+    return svg
+
+
+def mq_cost_svg(filename, models, headline, estimates):
+    no_engine = MQ_ARMS[0]
+    descriptions = []
+    points = []
+    for name in headline.grouped:
+        label, tier = MQ_NAMES[name][0], models[name]["tier"]
+        cost = headline.costs[name]
+        if cost is None or cost <= 0:
+            raise ValueError(f"Expected positive no-engine cost per correct for {label}")
+        estimate = estimates[name, no_engine]
+        summary = f"{label}, {tier} tier, {cost_per_correct_cell(cost)}, {estimate.label()}."
+        descriptions.append(summary)
+        points.append((label, tier, cost, estimate, summary))
+    svg = mq_svg_frame(filename, MQ_CHARTS[filename][1] + " " + " ".join(descriptions))
+    for legend_x, label, color, diamond in (
+        (22, "Top tier", "accent", True),
+        (112, "Mid tier", "success", False),
+    ):
+        mq_svg_marker(svg, legend_x, 57, color, diamond=diamond)
+        mq_svg_text(svg, legend_x + 12, 62, label)
+
+    # A log axis spreads out the low-cost cluster without moving the marks off their data.
+    def x(cost):
+        return 56 + math.log(cost / 0.002) / math.log(0.024 / 0.002) * 273
+
+    def y(rate):
+        return 354 - (rate - 0.28) / (0.97 - 0.28) * 255
+
+    mq_svg_text(svg, 16, 89, "Accuracy without engine", size=13, weight=600)
+    for percent in range(30, 91, 10):
+        tick = y(percent / 100)
+        mq_svg_line(svg, 56, tick, 329, tick)
+        mq_svg_text(svg, 48, f"{tick + 4:.2f}", f"{percent}%", size=13, anchor="end", color="muted")
+    for cost in (0.002, 0.004, 0.008, 0.014, 0.024):
+        tick = x(cost)
+        mq_svg_line(svg, tick, 354, tick, 359, "muted")
+        mq_svg_text(
+            svg, f"{tick:.2f}", 374, f"${cost:.3f}", size=13, anchor="middle", color="muted"
+        )
+    mq_svg_line(svg, 56, 354, 329, 354, "muted")
+    mq_svg_text(
+        svg, 192, 391, "Cost per correct (USD, log scale)", size=13, weight=600, anchor="middle"
+    )
+
+    # Hand-place the labels that need extra room in this six-model receipt.
+    label_offsets = {"Astra": (10, -5), "Neon": (-10, 5), "Sonnet": (-15, 51)}
+    for label, tier, cost, estimate, summary in points:
+        px, py = x(cost), y(estimate.rate)
+        group = mq_svg_element(svg, "g", data_model=label)
+        mq_svg_element(group, "title").text = summary
+        diamond = tier == "top"
+        color = "accent" if diamond else "success"
+        low, high = y(estimate.lower), y(estimate.upper)
+        mq_svg_line(group, px, low, px, high, color, 1.5)
+        for cap in (low, high):
+            mq_svg_line(group, px - 3, cap, px + 3, cap, color, 1.5)
+        dx, dy = label_offsets.get(label, (10, 5))
+        anchor = "end" if dx < 0 else "start"
+        if label == "Sonnet":
+            anchor = "middle"
+            mq_svg_line(group, px, py, px + dx, py + dy - 17, "muted")
+        mq_svg_marker(group, px, py, color, diamond=diamond)
+        mq_svg_text(group, f"{px + dx:.2f}", f"{py + dy:.2f}", label, weight=600, anchor=anchor)
+    return svg
+
+
+def move_quality_charts(receipt: dict, headline: MoveQualityHeadline) -> dict[str, bytes]:
+    estimates = {}
+    for key, correct in headline.correct.items():
+        trials = len(headline.cases)
+        ci = wilson_interval(correct, trials)
+        estimates[key] = MoveQualityEstimate(correct / trials, ci["lower"], ci["upper"])
+    charts = {}
+    for filename, plot in zip(MQ_CHARTS, (mq_accuracy_svg, mq_cost_svg), strict=True):
+        svg = plot(filename, receipt["models"], headline, estimates)
+        ET.indent(svg, space="  ")
+        charts[filename] = ET.tostring(svg, encoding="utf-8") + b"\n"
+    return charts
+
+
+def move_quality_page(repo: Path, raw: bytes) -> tuple[str, dict[str, bytes]]:
     receipt = json.loads(raw)
+    headline = mq_headline(receipt)
     doc = (repo / "docs" / MOVE_QUALITY_DOC).read_text()
-    if move_quality_document(doc, receipt) != doc:
+    if move_quality_document(doc, receipt, headline) != doc:
         raise ValueError("Stale move-quality results. Run build_docs_site.py --write-move-quality")
+    charts = move_quality_charts(receipt, headline)
+    for name, svg in charts.items():
+        path = repo / "docs/images" / name
+        if path.is_symlink() or not path.is_file() or path.read_bytes() != svg:
+            raise ValueError(
+                f"Stale or missing move-quality chart: docs/images/{name}. "
+                "Run build_docs_site.py --write-move-quality"
+            )
+    figures = render(
+        "move_quality_charts.html.j2",
+        charts=[(name, svg.decode(), MQ_CHARTS[name][1]) for name, svg in charts.items()],
+    )
     cards = [
         {
             "name": MQ_NAMES[name][1],
@@ -1788,7 +2088,7 @@ def move_quality_page(repo: Path, raw: bytes) -> str:
     scorecards = render(
         "move_quality.html.j2", cards=cards, receipt=MOVE_QUALITY_RECEIPT.with_suffix("").as_posix()
     )
-    return md(repo, MOVE_QUALITY_DOC, after_summary=scorecards)
+    return md(repo, MOVE_QUALITY_DOC, after_summary=figures + scorecards), charts
 
 
 def trace_sources(repo: Path) -> list[Path]:
@@ -1908,9 +2208,12 @@ def build(repo, output):
     repo, output = repo.resolve(), output.resolve()
     if output == repo or (output.is_relative_to(repo) and not output.is_relative_to(repo / "work")):
         raise ValueError("Use an ignored work output directory or a separate temporary directory")
-    if output.exists() and any(output.iterdir()):
-        if not (output / ".site-output").is_file():
-            raise ValueError("Refusing to replace a directory that is not a generated site")
+    replace_output = output.exists() and any(output.iterdir())
+    if replace_output and not (output / ".site-output").is_file():
+        raise ValueError("Refusing to replace a directory that is not a generated site")
+    move_quality_raw = move_quality_receipt(repo)
+    move_quality_body, move_quality_svgs = move_quality_page(repo, move_quality_raw)
+    if replace_output:
         shutil.rmtree(output)
     output.mkdir(parents=True, exist_ok=True)
     (output / ".site-output").write_text("Generated static site; safe to rebuild.\n")
@@ -1918,6 +2221,8 @@ def build(repo, output):
     (output / "dbt-docs").mkdir()
     (output / "dbt-docs" / "index.html").write_text(DBT_DOCS_PLACEHOLDER)
     (output / "assets").mkdir()
+    for name, svg in move_quality_svgs.items():
+        (output / "assets" / name).write_bytes(svg)
     shutil.copy2(repo / "site/assets/favicon.ico", output / "favicon.ico")
     for name, source in ASSETS.items():
         asset = repo / source
@@ -2006,7 +2311,6 @@ def build(repo, output):
             demo_images += render("demo_figure.html.j2", name=name, caption=caption)
     dashboard_sources = export_dashboard(repo, output / "assets", commit)
     live_title, live_description, live_body = live_eval(repo)
-    move_quality_raw = move_quality_receipt(repo)
     trace_body, trace_paths = trace_explorer(repo)
     retrieval_body, retrieval_sources = retrieval_page(repo)
     learning_html = md(repo, "TRANSPOSITION_LEARNING.md")
@@ -2091,7 +2395,7 @@ def build(repo, output):
         "move-quality.html": (
             "Full move-quality live evaluation",
             "Six models answered a frozen set of chess positions with and without engine access.",
-            move_quality_page(repo, move_quality_raw),
+            move_quality_body,
         ),
         "trace-explorer.html": (
             "Trace & Eval Explorer",
@@ -2182,6 +2486,7 @@ def build(repo, output):
     source_files.add(repo / "evals/cases/analyst_live_v1.json")
     source_files.update(discover_receipts(repo / "reports"))
     source_files.add(repo / MOVE_QUALITY_RECEIPT)
+    source_files.update(repo / "docs/images" / name for name in move_quality_svgs)
     source_files.update(
         repo / "src/chess_analytics/analyst" / name
         for name in ("move_quality.py", "move_quality_live.py", "live_stats.py")
@@ -2243,13 +2548,20 @@ def main():
     parser.add_argument(
         "--write-move-quality",
         action="store_true",
-        help="Regenerate move-quality summary and tables",
+        help="Regenerate move-quality summary, tables, and SVG charts",
     )
     args = parser.parse_args()
     if args.write_move_quality:
         path = args.project / "docs" / MOVE_QUALITY_DOC
         receipt = json.loads(move_quality_receipt(args.project))
-        path.write_text(move_quality_document(path.read_text(), receipt))
+        headline = mq_headline(receipt)
+        doc = move_quality_document(path.read_text(), receipt, headline)
+        charts = move_quality_charts(receipt, headline)
+        images = path.parent / "images"
+        images.mkdir(exist_ok=True)
+        for name, svg in charts.items():
+            (images / name).write_bytes(svg)
+        path.write_text(doc)
         return
     manifest = build(args.project, args.output)
     print(

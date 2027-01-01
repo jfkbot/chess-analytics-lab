@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="mq-plot" width="356" height="398" viewBox="0 0 356 398" role="img" aria-labelledby="move-quality-cost-vs-accuracy-title" aria-describedby="move-quality-cost-vs-accuracy-desc" font-family="Inter, system-ui, sans-serif">
+  <title id="move-quality-cost-vs-accuracy-title">Cost vs accuracy</title>
+  <desc id="move-quality-cost-vs-accuracy-desc">No-engine unexposed_90 accuracy with Wilson 95% confidence intervals versus cost per correct across all 100 cases. Astra, top tier, $0.004351, 84.4% (75.6%–90.5%). Opus, top tier, $0.007055, 83.3% (74.3%–89.6%). Argon, top tier, $0.005179, 41.1% (31.5%–51.4%). Sol, mid tier, $0.002324, 82.2% (73.1%–88.8%). Neon, mid tier, $0.020342, 81.1% (71.8%–87.9%). Sonnet, mid tier, $0.003727, 77.8% (68.2%–85.1%).</desc>
+  <rect width="356" height="398" class="plot-card" fill="#f8f3e8" />
+  <text x="16" y="32" class="plot-ink" fill="#211d19" font-size="21" font-weight="650" text-anchor="start">Cost vs accuracy</text>
+  <polygon points="22.00,51.50 27.50,57.00 22.00,62.50 16.50,57.00" class="plot-accent" fill="#913f1c" />
+  <text x="34" y="62" class="plot-ink" fill="#211d19" font-size="14" font-weight="500" text-anchor="start">Top tier</text>
+  <circle cx="112.00" cy="57.00" r="4.5" class="plot-success plot-open" fill="#f8f3e8" stroke="#42603a" stroke-width="2" />
+  <text x="124" y="62" class="plot-ink" fill="#211d19" font-size="14" font-weight="500" text-anchor="start">Mid tier</text>
+  <text x="16" y="89" class="plot-ink" fill="#211d19" font-size="13" font-weight="600" text-anchor="start">Accuracy without engine</text>
+  <line x1="56.00" y1="346.61" x2="329.00" y2="346.61" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="48" y="350.61" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="end">30%</text>
+  <line x1="56.00" y1="309.65" x2="329.00" y2="309.65" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="48" y="313.65" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="end">40%</text>
+  <line x1="56.00" y1="272.70" x2="329.00" y2="272.70" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="48" y="276.70" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="end">50%</text>
+  <line x1="56.00" y1="235.74" x2="329.00" y2="235.74" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="48" y="239.74" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="end">60%</text>
+  <line x1="56.00" y1="198.78" x2="329.00" y2="198.78" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="48" y="202.78" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="end">70%</text>
+  <line x1="56.00" y1="161.83" x2="329.00" y2="161.83" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="48" y="165.83" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="end">80%</text>
+  <line x1="56.00" y1="124.87" x2="329.00" y2="124.87" class="plot-line" stroke="#d4c5ae" stroke-width="1" />
+  <text x="48" y="128.87" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="end">90%</text>
+  <line x1="56.00" y1="354.00" x2="56.00" y2="359.00" class="plot-muted" stroke="#5e5346" stroke-width="1" />
+  <text x="56.00" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">$0.002</text>
+  <line x1="132.15" y1="354.00" x2="132.15" y2="359.00" class="plot-muted" stroke="#5e5346" stroke-width="1" />
+  <text x="132.15" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">$0.004</text>
+  <line x1="208.30" y1="354.00" x2="208.30" y2="359.00" class="plot-muted" stroke="#5e5346" stroke-width="1" />
+  <text x="208.30" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">$0.008</text>
+  <line x1="269.78" y1="354.00" x2="269.78" y2="359.00" class="plot-muted" stroke="#5e5346" stroke-width="1" />
+  <text x="269.78" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">$0.014</text>
+  <line x1="329.00" y1="354.00" x2="329.00" y2="359.00" class="plot-muted" stroke="#5e5346" stroke-width="1" />
+  <text x="329.00" y="374" class="plot-muted" fill="#5e5346" font-size="13" font-weight="500" text-anchor="middle">$0.024</text>
+  <line x1="56.00" y1="354.00" x2="329.00" y2="354.00" class="plot-muted" stroke="#5e5346" stroke-width="1" />
+  <text x="192" y="391" class="plot-ink" fill="#211d19" font-size="13" font-weight="600" text-anchor="middle">Cost per correct (USD, log scale)</text>
+  <g data-model="Astra">
+    <title>Astra, top tier, $0.004351, 84.4% (75.6%–90.5%).</title>
+    <line x1="141.38" y1="178.21" x2="141.38" y2="123.02" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+    <line x1="138.38" y1="178.21" x2="144.38" y2="178.21" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+    <line x1="138.38" y1="123.02" x2="144.38" y2="123.02" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+    <polygon points="141.38,139.90 146.88,145.40 141.38,150.90 135.88,145.40" class="plot-accent" fill="#913f1c" />
+    <text x="151.38" y="140.40" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="start">Astra</text>
+  </g>
+  <g data-model="Opus">
+    <title>Opus, top tier, $0.007055, 83.3% (74.3%–89.6%).</title>
+    <line x1="194.49" y1="182.87" x2="194.49" y2="126.23" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+    <line x1="191.49" y1="182.87" x2="197.49" y2="182.87" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+    <line x1="191.49" y1="126.23" x2="197.49" y2="126.23" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+    <polygon points="194.49,144.01 199.99,149.51 194.49,155.01 188.99,149.51" class="plot-accent" fill="#913f1c" />
+    <text x="204.49" y="154.51" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="start">Opus</text>
+  </g>
+  <g data-model="Argon">
+    <title>Argon, top tier, $0.005179, 41.1% (31.5%–51.4%).</title>
+    <line x1="160.53" y1="341.02" x2="160.53" y2="267.39" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+    <line x1="157.53" y1="341.02" x2="163.53" y2="341.02" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+    <line x1="157.53" y1="267.39" x2="163.53" y2="267.39" class="plot-accent" stroke="#913f1c" stroke-width="1.5" />
+    <polygon points="160.53,300.05 166.03,305.55 160.53,311.05 155.03,305.55" class="plot-accent" fill="#913f1c" />
+    <text x="170.53" y="310.55" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="start">Argon</text>
+  </g>
+  <g data-model="Sol">
+    <title>Sol, mid tier, $0.002324, 82.2% (73.1%–88.8%).</title>
+    <line x1="72.49" y1="187.49" x2="72.49" y2="129.49" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+    <line x1="69.49" y1="187.49" x2="75.49" y2="187.49" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+    <line x1="69.49" y1="129.49" x2="75.49" y2="129.49" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+    <circle cx="72.49" cy="153.61" r="4.5" class="plot-success plot-open" fill="#f8f3e8" stroke="#42603a" stroke-width="2" />
+    <text x="82.49" y="158.61" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="start">Sol</text>
+  </g>
+  <g data-model="Neon">
+    <title>Neon, mid tier, $0.020342, 81.1% (71.8%–87.9%).</title>
+    <line x1="310.83" y1="192.07" x2="310.83" y2="132.78" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+    <line x1="307.83" y1="192.07" x2="313.83" y2="192.07" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+    <line x1="307.83" y1="132.78" x2="313.83" y2="132.78" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+    <circle cx="310.83" cy="157.72" r="4.5" class="plot-success plot-open" fill="#f8f3e8" stroke="#42603a" stroke-width="2" />
+    <text x="300.83" y="162.72" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="end">Neon</text>
+  </g>
+  <g data-model="Sonnet">
+    <title>Sonnet, mid tier, $0.003727, 77.8% (68.2%–85.1%).</title>
+    <line x1="124.39" y1="205.61" x2="124.39" y2="142.87" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+    <line x1="121.39" y1="205.61" x2="127.39" y2="205.61" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+    <line x1="121.39" y1="142.87" x2="127.39" y2="142.87" class="plot-success" stroke="#42603a" stroke-width="1.5" />
+    <line x1="124.39" y1="170.04" x2="109.39" y2="204.04" class="plot-muted" stroke="#5e5346" stroke-width="1" />
+    <circle cx="124.39" cy="170.04" r="4.5" class="plot-success plot-open" fill="#f8f3e8" stroke="#42603a" stroke-width="2" />
+    <text x="109.39" y="221.04" class="plot-ink" fill="#211d19" font-size="14" font-weight="600" text-anchor="middle">Sonnet</text>
+  </g>
+</svg>

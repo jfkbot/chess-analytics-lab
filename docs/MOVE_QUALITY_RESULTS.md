@@ -26,6 +26,16 @@ The tiers are matched by price within each provider's lineup and are not each pr
 
 The `unexposed_90` scope still includes the 10 fresh-pilot cases.
 
+<!-- GENERATED MOVE-QUALITY CHARTS -->
+
+![Accuracy by model](images/move-quality-accuracy-by-model.svg)
+
+*Accuracy by model and engine access on unexposed_90, with Wilson 95% confidence intervals.*
+
+![Cost vs accuracy](images/move-quality-cost-vs-accuracy.svg)
+
+*No-engine unexposed_90 accuracy with Wilson 95% confidence intervals versus cost per correct across all 100 cases.*
+
 <!-- END GENERATED MOVE-QUALITY SUMMARY -->
 
 **HTML version:** [Move-quality results and JSON download](https://jfkbot.github.io/chess-analytics-lab/move-quality.html).
@@ -293,6 +303,6 @@ printf '%s  %s\n' \
   move-quality-full-v1.json | sha256sum -c -
 ```
 
-Regenerate the summary and tables offline with
+Regenerate the summary, tables, and SVG charts offline with
 `python scripts/build_docs_site.py --write-move-quality`. The site build verifies
-the uncompressed SHA-256 and checks both generated sections against the receipt.
+the uncompressed SHA-256 and checks the generated sections and SVG files against the receipt.

@@ -1645,6 +1645,71 @@ figure .full-size {
 .mq-findings td:nth-child(2) {
   font-weight: 600;
 }
+.mq-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--grid-gap);
+  max-width: 920px;
+  margin: 24px 0 32px;
+}
+.mq-chart {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mq-chart > a {
+  display: block;
+  border-radius: inherit;
+}
+.mq-chart > a:focus-visible {
+  outline-offset: 2px;
+}
+.mq-chart figcaption {
+  margin: 0;
+  padding: 8px 16px 16px;
+}
+.mq-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--font-body);
+  letter-spacing: normal;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.mq-plot .plot-card {
+  --plot-color: var(--card);
+}
+.mq-plot .plot-ink {
+  --plot-color: var(--ink);
+}
+.mq-plot .plot-muted {
+  --plot-color: var(--muted);
+}
+.mq-plot .plot-line {
+  --plot-color: var(--line);
+}
+.mq-plot .plot-accent {
+  --plot-color: var(--accent);
+}
+.mq-plot .plot-success {
+  --plot-color: var(--success);
+}
+.mq-plot [stroke] {
+  stroke: var(--plot-color);
+}
+.mq-plot [fill] {
+  fill: var(--plot-color);
+}
+.mq-plot .plot-open {
+  fill: var(--card);
+}
+@media (max-width: 700px) {
+  .mq-charts {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 460px;
+  }
+}
 .mq-cards {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
