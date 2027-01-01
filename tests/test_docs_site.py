@@ -6,7 +6,9 @@ import importlib.util
 import json
 import math
 import re
+import runpy
 import shutil
+import struct
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -244,6 +246,32 @@ class TableParser(HTMLParser):
 def built_site(tmp_path_factory):
     output = tmp_path_factory.mktemp("docs-site") / "output"
     return output, site.build(ROOT, output)
+
+
+def test_published_text_uses_current_account(built_site):
+    output, _ = built_site
+    stale_references = []
+    for path in sorted(output.rglob("*")):
+        if not path.is_file():
+            continue
+        try:
+            content = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue  # Binary assets
+        if "jfk-ssa" in content.casefold():
+            stale_references.append(path.relative_to(output).as_posix())
+    assert not stale_references, stale_references
+
+
+def test_social_preview_footer_and_png():
+    generator = runpy.run_path(ROOT / "scripts/build_social_preview.py")
+    assert generator["FOOTER"] == "jfkbot / github.com/jfkbot/chess-analytics-lab"
+
+    png = ROOT / "site/assets/social-preview.png"
+    assert png.stat().st_size < 300_000
+    with png.open("rb") as stream:
+        assert stream.read(16) == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+        assert struct.unpack(">II", stream.read(8)) == (1200, 630)
 
 
 def test_site_publishes_guides(built_site):
