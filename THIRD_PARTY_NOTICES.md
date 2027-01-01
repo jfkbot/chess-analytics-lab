@@ -66,3 +66,12 @@ no runtime CDN or npm installation. Preserve [its license](site/assets/vendor/LI
 and [registry URL, integrity and SHA256 provenance](site/assets/vendor/chess-js-provenance.json)
 when updating it. Browser board pieces are generated with the existing
 GPL-3.0-or-later python-chess dependency; project licensing remains unchanged.
+
+## Opening names and move orders
+
+The opening position explorer uses *Chess openings* by Lichess contributors,
+[commit 468fab651fdf9d85683f1536b60a90c069b45c32](https://github.com/lichess-org/chess-openings/tree/468fab651fdf9d85683f1536b60a90c069b45c32).
+The original five TSVs, [README](site/vendor/chess-openings/README.md),
+[CC0 1.0 Universal dedication](site/vendor/chess-openings/COPYING.txt)
+and [SHA-256 manifest](site/vendor/chess-openings/manifest.txt) accompany the source.
+The board uses the same chess.js module and python-chess pieces described above.
