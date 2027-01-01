@@ -39,7 +39,7 @@ archive prefixes from December 2025 through August 2026.
 
 | Surface | What you can explore |
 | --- | --- |
-| [Portfolio](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) | Project overview, architecture, and build timeline |
+| [Portfolio](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) | Project overview, live move-quality results, and architecture |
 | [Dashboard](https://jfkbot.github.io/chess-analytics-lab/dashboard.html) | Filter game results, drill into opening lines and positions, and inspect clock samples |
 | [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Recorded model runs on a separate 48-case suite built on synthetic games |
 | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Step-by-step coach tool calls and timings from synthetic traces |

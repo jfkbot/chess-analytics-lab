@@ -135,20 +135,14 @@ MORE_NAV = (
 # Presentation aliases keyed by the full source label so changed Mermaid copy
 # falls back to that copy instead of silently retaining an obsolete description.
 PORTFOLIO_STAGES = {
-    "Lichess archive / synthetic PGN": ("Source PGN", "Lichess archives or synthetic games"),
-    "ingest: caps, parse, dedup, quarantine": ("Ingest", "Cap, parse, deduplicate, quarantine"),
-    "warehouse: immutable DuckDB / Parquet": (
-        "Warehouse snapshots",
-        "Immutable DuckDB + Parquet",
-    ),
-    "dbt marts + MetricFlow": ("dbt marts + MetricFlow", "Contracts and governed metrics"),
-    "corpus: sampled moves, openings, clock": ("Corpus", "Sampled moves, openings, clocks"),
-    "Streamlit / Pages extract": ("Streamlit + Pages", "Dashboards and static extracts"),
-    "analyst + coach tools": ("Analyst + coach tools", "Checked analytics and coach tools"),
-    "offline gate + live-eval receipts": (
-        "Evals + receipts",
-        "Offline gate and live-eval evidence",
-    ),
+    "Source PGN": ("Source PGN", "Lichess or synthetic games"),
+    "Ingest": ("Ingest", "Parse, deduplicate, quarantine"),
+    "DuckDB / Parquet snapshots": ("Warehouse snapshots", "Immutable DuckDB and Parquet"),
+    "dbt marts + MetricFlow": ("dbt marts + MetricFlow", "Contracts and shared metrics"),
+    "Analytical corpus": ("Analytical corpus", "Moves, openings, clocks"),
+    "Dashboards": ("Dashboards", "Streamlit and Pages"),
+    "Analyst + coach tools": ("Analyst + coach tools", "Checked tool calls"),
+    "Evaluation evidence": ("Evaluation evidence", "Offline replay and live receipts"),
 }
 
 
@@ -182,40 +176,6 @@ def portfolio_architecture(match):
     return render("portfolio_architecture.html.j2", stages=stages)
 
 
-def portfolio_timeline(heading, body):
-    """Render the maintained Feature timeline table as a static milestone rail."""
-    table = re.search(r"<table>.*?</table>", body, flags=re.DOTALL)
-    if table is None:
-        raise ValueError("Feature timeline requires a Markdown table")
-    items = []
-    for row in re.findall(r"<tr>(.*?)</tr>", table.group(0), flags=re.DOTALL):
-        cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.DOTALL)
-        if len(cells) != 3:
-            raise ValueError("Feature timeline rows must contain Stage, Milestone, and Outcome")
-        stage, title, outcome = (cell.strip() for cell in cells)
-        if stage in {"When", "Stage"}:
-            continue
-        items.append(
-            {
-                "stage": html.escape(html.unescape(re.sub(r"<[^>]+>", "", stage))),
-                "title": html.escape(html.unescape(re.sub(r"<[^>]+>", "", title))),
-                "outcome": outcome,
-            }
-        )
-    if not items:
-        raise ValueError("Feature timeline table has no milestone rows")
-    sources = ""
-    source_match = re.search(r'<div class="portfolio-sources">.*?</div>', body, flags=re.DOTALL)
-    if source_match:
-        sources = source_match.group(0)
-    return render(
-        "portfolio_timeline.html.j2",
-        heading=heading,
-        items=items,
-        sources=sources,
-    )
-
-
 def portfolio_page(content):
     """Add presentation to converted root Markdown without duplicating its copy."""
     content = re.sub(
@@ -225,34 +185,6 @@ def portfolio_page(content):
         flags=re.DOTALL,
     )
 
-    def sources(match):
-        # Keep punctuation and parenthetical notes attached to their source chip.
-        chips = re.sub(
-            r'(<a href="[^"]+">.*?</a>)(.*?)(?=,\s*<a |$)',
-            r'<span class="portfolio-source">\1\2</span>',
-            match[1].rstrip("."),
-            flags=re.DOTALL,
-        )
-        chips = re.sub(r"</span>,\s*", "</span> ", chips)
-        return (
-            '<div class="portfolio-sources"><span class="portfolio-source-label">Where:</span>'
-            + chips
-            + "</div>"
-        )
-
-    content = re.sub(r"<p>Where:\s*(.*?)</p>", sources, content, flags=re.DOTALL)
-    content = re.sub(
-        r"<p>(<strong>Next\b.*?)</p>",
-        r'<p class="portfolio-next">\1</p>',
-        content,
-        flags=re.DOTALL,
-    )
-    content = re.sub(
-        r"<li>(<strong>Next\b.*?)</li>",
-        r'<li class="portfolio-next">\1</li>',
-        content,
-        flags=re.DOTALL,
-    )
     # The shell owns the title; keep the source title's anchor for incoming links.
     content = re.sub(
         r"<h2([^>]*)>(.*?)</h2>",
@@ -271,8 +203,8 @@ def portfolio_page(content):
         flags=re.DOTALL,
     )
     cards = []
+    results = ""
     architecture = ""
-    timeline = ""
     for heading, body in zip(parts[1::2], parts[2::2], strict=True):
         title = re.sub(r"<[^>]+>", "", heading)
         if title == "Live":
@@ -291,23 +223,19 @@ def portfolio_page(content):
                 + "".join(links)
                 + "</nav>"
             )
+            continue
+        card = f'<section class="portfolio-card">{heading}{body}</section>'
+        if title == "Move-quality live eval":
+            results = card
         elif title == "Architecture":
-            architecture = (
-                '<section class="portfolio-card portfolio-architecture">'
-                + heading
-                + body
-                + "</section>"
-            )
-        elif title == "Feature timeline":
-            timeline = portfolio_timeline(heading, body)
+            architecture = card
         else:
-            wide = " portfolio-card-wide" if title in {"Decisions", "Run it locally"} else ""
-            cards.append(f'<section class="portfolio-card{wide}">{heading}{body}</section>')
+            cards.append(card)
     return render(
         "portfolio.html.j2",
         intro=intro,
+        results=results,
         architecture=architecture,
-        timeline=timeline,
         cards="".join(cards),
     )
 
