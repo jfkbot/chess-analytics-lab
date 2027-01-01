@@ -1,0 +1,2629 @@
+{
+  "data": [
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image",
+          "file"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Claude"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": 30,
+          "coding_index": null,
+          "cyber_index": null,
+          "decision_index": 76,
+          "economics_index": 45,
+          "engineering_index": 39,
+          "finance_and_accounting_index": 45,
+          "healthcare_and_medical_index": 38,
+          "intelligence_index": 34,
+          "legal_index": 40,
+          "multilingual_index": null,
+          "openness_index": null,
+          "strategy_and_ops_index": 43
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "blender3d",
+            "elo": 886,
+            "rank": 34,
+            "win_rate": 24
+          },
+          {
+            "arena": "agents",
+            "category": "codetovideo",
+            "elo": 1037,
+            "rank": 28,
+            "win_rate": 38.5
+          },
+          {
+            "arena": "agents",
+            "category": "fullstack",
+            "elo": 1256,
+            "rank": 34,
+            "win_rate": 39.8
+          },
+          {
+            "arena": "agents",
+            "category": "godotgamedev",
+            "elo": 1046,
+            "rank": 40,
+            "win_rate": 27.4
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1159,
+            "rank": 45,
+            "win_rate": 42
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1164,
+            "rank": 33,
+            "win_rate": 49.6
+          },
+          {
+            "arena": "agents",
+            "category": "spreadsheet",
+            "elo": 1178,
+            "rank": 21,
+            "win_rate": 50
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1274,
+            "rank": 31,
+            "win_rate": 53.6
+          },
+          {
+            "arena": "models",
+            "category": "asciiart",
+            "elo": 1197,
+            "rank": 28,
+            "win_rate": 47.9
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1337,
+            "rank": 38,
+            "win_rate": 50.4
+          },
+          {
+            "arena": "models",
+            "category": "dataviz",
+            "elo": 1275,
+            "rank": 23,
+            "win_rate": 50.7
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1281,
+            "rank": 26,
+            "win_rate": 52.5
+          },
+          {
+            "arena": "models",
+            "category": "svg",
+            "elo": 1262,
+            "rank": 32,
+            "win_rate": 45.3
+          },
+          {
+            "arena": "models",
+            "category": "uicomponent",
+            "elo": 1257,
+            "rank": 36,
+            "win_rate": 49.8
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1304,
+            "rank": 54,
+            "win_rate": 48.1
+          }
+        ]
+      },
+      "canonical_slug": "anthropic/claude-haiku-5.5-20261007",
+      "context_length": 1000000,
+      "created": 1791397883,
+      "default_parameters": {},
+      "description": "Claude Haiku 5.5 is Anthropic's small, fast model for high-volume, cost-sensitive work such as summarization, subagents, and browser use. It succeeds Claude Haiku 4.5 with stronger coding, computer use, and...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "anthropic/claude-haiku-5.5:batch",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/anthropic/claude-haiku-5.5-20261007/endpoints"
+      },
+      "name": "Anthropic: Claude Haiku 5.5 (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "completion": "0.00000025",
+        "input_cache_read": "0.000000005",
+        "input_cache_write": "0.0000000625",
+        "input_cache_write_1h": "0.0000001",
+        "overrides": [
+          {
+            "completion": "0.00000125",
+            "input_cache_read": "0.000000025",
+            "input_cache_write": "0.0000003125",
+            "input_cache_write_1h": "0.0000005",
+            "min_prompt_tokens": 100000,
+            "prompt": "0.00000025"
+          }
+        ],
+        "prompt": "0.00000005",
+        "web_search": "0.01"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "mandatory": false,
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low",
+          "none"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "stop",
+        "structured_outputs",
+        "tool_choice",
+        "tools",
+        "verbosity"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1000000,
+        "is_moderated": true,
+        "max_completion_tokens": 128000
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image",
+          "file"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Claude"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": 60,
+          "coding_index": null,
+          "cyber_index": null,
+          "decision_index": null,
+          "economics_index": 69,
+          "engineering_index": 70,
+          "finance_and_accounting_index": 70,
+          "healthcare_and_medical_index": 70,
+          "intelligence_index": 65,
+          "legal_index": 69,
+          "multilingual_index": null,
+          "openness_index": null,
+          "strategy_and_ops_index": 74
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "blender3d",
+            "elo": 1421,
+            "rank": 2,
+            "win_rate": 70.5
+          },
+          {
+            "arena": "agents",
+            "category": "fullstack",
+            "elo": 1460,
+            "rank": 3,
+            "win_rate": 68
+          },
+          {
+            "arena": "agents",
+            "category": "godotgamedev",
+            "elo": 1353,
+            "rank": 2,
+            "win_rate": 66.2
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1203,
+            "rank": 28,
+            "win_rate": 46
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1288,
+            "rank": 6,
+            "win_rate": 63.5
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1522,
+            "rank": 2,
+            "win_rate": 70.7
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1502,
+            "rank": 2,
+            "win_rate": 66
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1527,
+            "rank": 2,
+            "win_rate": 75.7
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1371,
+            "rank": 13,
+            "win_rate": 54
+          }
+        ]
+      },
+      "canonical_slug": "anthropic/claude-opus-5.6-20261221",
+      "context_length": 1000000,
+      "created": 1797877359,
+      "default_parameters": {},
+      "description": "Claude Opus 5.6 is Anthropic's flagship model for demanding reasoning, coding, and long-horizon agentic work, succeeding Claude Opus 5.5 at the same price. Anthropic reports a large jump in coding,...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "anthropic/claude-opus-5.6:batch",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/anthropic/claude-opus-5.6-20261221/endpoints"
+      },
+      "name": "Anthropic: Claude Opus 5.6 (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "completion": "0.00001",
+        "input_cache_read": "0.0000001",
+        "input_cache_write": "0.0000025",
+        "input_cache_write_1h": "0.000004",
+        "prompt": "0.000002",
+        "web_search": "0.01"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "mandatory": true,
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "stop",
+        "structured_outputs",
+        "tool_choice",
+        "tools",
+        "verbosity"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1000000,
+        "is_moderated": true,
+        "max_completion_tokens": 128000
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image",
+          "file"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Claude"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": 57,
+          "coding_index": null,
+          "cyber_index": null,
+          "decision_index": null,
+          "economics_index": 64,
+          "engineering_index": 64,
+          "finance_and_accounting_index": 67,
+          "healthcare_and_medical_index": 63,
+          "intelligence_index": 59,
+          "legal_index": 64,
+          "multilingual_index": null,
+          "openness_index": null,
+          "strategy_and_ops_index": 68
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "blender3d",
+            "elo": 1358,
+            "rank": 4,
+            "win_rate": 62.2
+          },
+          {
+            "arena": "agents",
+            "category": "godotgamedev",
+            "elo": 1314,
+            "rank": 3,
+            "win_rate": 59.5
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1155,
+            "rank": 46,
+            "win_rate": 38.4
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1242,
+            "rank": 13,
+            "win_rate": 57.9
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1477,
+            "rank": 3,
+            "win_rate": 63.9
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1458,
+            "rank": 4,
+            "win_rate": 60.4
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1423,
+            "rank": 4,
+            "win_rate": 64.3
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1378,
+            "rank": 11,
+            "win_rate": 55
+          }
+        ]
+      },
+      "canonical_slug": "anthropic/claude-sonnet-5.6-20261221",
+      "context_length": 1000000,
+      "created": 1797877358,
+      "default_parameters": {},
+      "description": "Claude Sonnet 5.6 is Anthropic's Sonnet-class model for high-volume coding, agentic, and everyday knowledge work, succeeding Claude Sonnet 5.5 at the same per-token price. Anthropic reports it is more intelligent...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "anthropic/claude-sonnet-5.6:batch",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/anthropic/claude-sonnet-5.6-20261221/endpoints"
+      },
+      "name": "Anthropic: Claude Sonnet 5.6 (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "completion": "0.000005",
+        "input_cache_read": "0.00000005",
+        "input_cache_write": "0.00000125",
+        "input_cache_write_1h": "0.000002",
+        "prompt": "0.000001",
+        "web_search": "0.01"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "mandatory": true,
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "stop",
+        "structured_outputs",
+        "tool_choice",
+        "tools",
+        "verbosity"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1000000,
+        "is_moderated": true,
+        "max_completion_tokens": 128000
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "instruct_type": null,
+        "modality": "text+image->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "DeepSeek"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": 49,
+          "coding_index": null,
+          "cyber_index": null,
+          "decision_index": null,
+          "economics_index": 45,
+          "engineering_index": 42,
+          "finance_and_accounting_index": 47,
+          "healthcare_and_medical_index": 43,
+          "intelligence_index": 40,
+          "legal_index": 41,
+          "multilingual_index": null,
+          "openness_index": 44,
+          "strategy_and_ops_index": 55
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "androidnative",
+            "elo": 1265,
+            "rank": 6,
+            "win_rate": 60.7
+          },
+          {
+            "arena": "agents",
+            "category": "codetovideo",
+            "elo": 1292,
+            "rank": 5,
+            "win_rate": 70
+          },
+          {
+            "arena": "agents",
+            "category": "fullstack",
+            "elo": 1404,
+            "rank": 7,
+            "win_rate": 59.4
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1255,
+            "rank": 10,
+            "win_rate": 55.2
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1275,
+            "rank": 8,
+            "win_rate": 61.5
+          },
+          {
+            "arena": "agents",
+            "category": "python-pptxslides",
+            "elo": 1279,
+            "rank": 6,
+            "win_rate": 62.8
+          },
+          {
+            "arena": "agents",
+            "category": "webapps",
+            "elo": 1296,
+            "rank": 4,
+            "win_rate": 59.9
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1341,
+            "rank": 16,
+            "win_rate": 56.3
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1383,
+            "rank": 19,
+            "win_rate": 55.7
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1300,
+            "rank": 18,
+            "win_rate": 53.1
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1364,
+            "rank": 16,
+            "win_rate": 57.4
+          }
+        ]
+      },
+      "canonical_slug": "deepseek/deepseek-v4.1-flash-20261214",
+      "context_length": 1048576,
+      "created": 1797250980,
+      "default_parameters": {},
+      "description": "DeepSeek V4.1 Flash 1214 is DeepSeek\u2019s December 14 update for coding agents and computer use. It can call tools in parallel, so an agent can gather results from independent tasks...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "id": "deepseek/deepseek-v4.1-flash-1214:batch",
+      "is_open_weight": true,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/deepseek/deepseek-v4.1-flash-20261214/endpoints"
+      },
+      "name": "DeepSeek: DeepSeek V4.1 Flash 1214 (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "completion": "0.00000015",
+        "input_cache_read": "0",
+        "prompt": "0.00000005"
+      },
+      "reasoning": {
+        "default_effort": "high",
+        "default_enabled": true,
+        "mandatory": false,
+        "supported_efforts": [
+          "max",
+          "high",
+          "low",
+          "none"
+        ]
+      },
+      "supported_parameters": [
+        "frequency_penalty",
+        "include_reasoning",
+        "logit_bias",
+        "max_tokens",
+        "min_p",
+        "parallel_tool_calls",
+        "presence_penalty",
+        "reasoning",
+        "reasoning_effort",
+        "repetition_penalty",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_p"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1048576,
+        "is_moderated": false,
+        "max_completion_tokens": 384000
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image",
+          "video",
+          "file",
+          "audio"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file+audio+video->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Gemini"
+      },
+      "canonical_slug": "google/gemini-3.1-flash-lite-20260507",
+      "context_length": 1048576,
+      "created": 1778168828,
+      "default_parameters": {
+        "frequency_penalty": null,
+        "presence_penalty": null,
+        "repetition_penalty": null,
+        "temperature": null,
+        "top_k": null,
+        "top_p": null
+      },
+      "description": "Gemini 3.1 Flash Lite is Google\u2019s GA high-efficiency multimodal model optimized for low-latency, high-volume workloads. It supports text, image, video, audio, and PDF inputs, and is designed for lightweight agentic...",
+      "endpoints": [
+        "/api/v1/chat/completions",
+        "/api/v1/completions",
+        "/api/v1/messages",
+        "/api/v1/responses"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "google/gemini-3.1-flash-lite",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/google/gemini-3.1-flash-lite-20260507/endpoints"
+      },
+      "name": "Google: Gemini 3.1 Flash Lite",
+      "per_request_limits": null,
+      "pricing": {
+        "audio": "0.0000005",
+        "completion": "0.0000015",
+        "image": "0.00000025",
+        "input_audio_cache": "0.00000005",
+        "input_cache_read": "0.000000025",
+        "input_cache_write": "0.0000000833333333333333",
+        "internal_reasoning": "0.0000015",
+        "prompt": "0.00000025",
+        "web_search": "0.014"
+      },
+      "reasoning": {
+        "default_effort": "minimal",
+        "default_enabled": true,
+        "mandatory": false,
+        "supported_efforts": [
+          "high",
+          "medium",
+          "low",
+          "minimal",
+          "none"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1048576,
+        "is_moderated": false,
+        "max_completion_tokens": 65536
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image",
+          "video",
+          "file",
+          "audio"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file+audio+video->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Gemini"
+      },
+      "canonical_slug": "google/gemini-3.1-flash-lite-20260507",
+      "context_length": 1048576,
+      "created": 1778168828,
+      "default_parameters": {
+        "frequency_penalty": null,
+        "presence_penalty": null,
+        "repetition_penalty": null,
+        "temperature": null,
+        "top_k": null,
+        "top_p": null
+      },
+      "description": "Gemini 3.1 Flash Lite is Google\u2019s GA high-efficiency multimodal model optimized for low-latency, high-volume workloads. It supports text, image, video, audio, and PDF inputs, and is designed for lightweight agentic...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "google/gemini-3.1-flash-lite:batch",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/google/gemini-3.1-flash-lite-20260507/endpoints"
+      },
+      "name": "Google: Gemini 3.1 Flash Lite (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "audio": "0.00000025",
+        "completion": "0.00000075",
+        "image": "0.000000125",
+        "input_audio_cache": "0.000000025",
+        "input_cache_read": "0.0000000125",
+        "internal_reasoning": "0.00000075",
+        "prompt": "0.000000125",
+        "web_search": "0.014"
+      },
+      "reasoning": {
+        "default_effort": "minimal",
+        "default_enabled": true,
+        "mandatory": false,
+        "supported_efforts": [
+          "high",
+          "medium",
+          "low",
+          "minimal",
+          "none"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1048576,
+        "is_moderated": false,
+        "max_completion_tokens": 65536
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image",
+          "video",
+          "file",
+          "audio"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file+audio+video->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Gemini"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": null,
+          "coding_index": null,
+          "cyber_index": 25,
+          "decision_index": null,
+          "economics_index": null,
+          "engineering_index": null,
+          "finance_and_accounting_index": null,
+          "healthcare_and_medical_index": null,
+          "intelligence_index": null,
+          "legal_index": null,
+          "multilingual_index": null,
+          "openness_index": null,
+          "strategy_and_ops_index": null
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "androidnative",
+            "elo": 1086,
+            "rank": 40,
+            "win_rate": 37.5
+          },
+          {
+            "arena": "agents",
+            "category": "blender3d",
+            "elo": 1126,
+            "rank": 18,
+            "win_rate": 49.4
+          },
+          {
+            "arena": "agents",
+            "category": "codetovideo",
+            "elo": 1112,
+            "rank": 19,
+            "win_rate": 50.8
+          },
+          {
+            "arena": "agents",
+            "category": "fullstack",
+            "elo": 1283,
+            "rank": 31,
+            "win_rate": 46.4
+          },
+          {
+            "arena": "agents",
+            "category": "godotgamedev",
+            "elo": 1182,
+            "rank": 15,
+            "win_rate": 51.7
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1217,
+            "rank": 23,
+            "win_rate": 54.6
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1192,
+            "rank": 28,
+            "win_rate": 50.7
+          },
+          {
+            "arena": "agents",
+            "category": "python-pptxslides",
+            "elo": 1127,
+            "rank": 27,
+            "win_rate": 40.3
+          },
+          {
+            "arena": "agents",
+            "category": "spreadsheet",
+            "elo": 1060,
+            "rank": 32,
+            "win_rate": 44.3
+          },
+          {
+            "arena": "agents",
+            "category": "webapps",
+            "elo": 1188,
+            "rank": 26,
+            "win_rate": 45.9
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1231,
+            "rank": 41,
+            "win_rate": 49
+          },
+          {
+            "arena": "models",
+            "category": "asciiart",
+            "elo": 1248,
+            "rank": 13,
+            "win_rate": 52
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1345,
+            "rank": 33,
+            "win_rate": 49.8
+          },
+          {
+            "arena": "models",
+            "category": "dataviz",
+            "elo": 1266,
+            "rank": 32,
+            "win_rate": 51.6
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1249,
+            "rank": 35,
+            "win_rate": 50.7
+          },
+          {
+            "arena": "models",
+            "category": "svg",
+            "elo": 1334,
+            "rank": 16,
+            "win_rate": 53.7
+          },
+          {
+            "arena": "models",
+            "category": "uicomponent",
+            "elo": 1293,
+            "rank": 21,
+            "win_rate": 52.3
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1339,
+            "rank": 32,
+            "win_rate": 49.4
+          }
+        ]
+      },
+      "canonical_slug": "google/gemini-3.8-flash-20260902",
+      "context_length": 1048576,
+      "created": 1788362056,
+      "default_parameters": {},
+      "description": "Gemini 3.8 Flash is Google's most intelligent Flash model with significant gains from 3.7 Flash across software engineering, agentic tasks, and multi-step reasoning.",
+      "endpoints": [
+        "/api/v1/chat/completions",
+        "/api/v1/completions",
+        "/api/v1/messages",
+        "/api/v1/responses"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "google/gemini-3.8-flash",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/google/gemini-3.8-flash-20260902/endpoints"
+      },
+      "name": "Google: Gemini 3.8 Flash",
+      "per_request_limits": null,
+      "pricing": {
+        "audio": "0.000000825",
+        "completion": "0.000004125",
+        "image": "0.000000825",
+        "input_audio_cache": "0.0000000825",
+        "input_cache_read": "0.0000000825",
+        "input_cache_write": "0.0000000416666666666667",
+        "internal_reasoning": "0.000004125",
+        "prompt": "0.000000825",
+        "web_search": "0.014"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "default_enabled": true,
+        "mandatory": true,
+        "supported_efforts": [
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1048576,
+        "is_moderated": false,
+        "max_completion_tokens": 65536
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image",
+          "video",
+          "file",
+          "audio"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file+audio+video->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Gemini"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": null,
+          "coding_index": null,
+          "cyber_index": 25,
+          "decision_index": null,
+          "economics_index": null,
+          "engineering_index": null,
+          "finance_and_accounting_index": null,
+          "healthcare_and_medical_index": null,
+          "intelligence_index": null,
+          "legal_index": null,
+          "multilingual_index": null,
+          "openness_index": null,
+          "strategy_and_ops_index": null
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "androidnative",
+            "elo": 1086,
+            "rank": 40,
+            "win_rate": 37.5
+          },
+          {
+            "arena": "agents",
+            "category": "blender3d",
+            "elo": 1126,
+            "rank": 18,
+            "win_rate": 49.4
+          },
+          {
+            "arena": "agents",
+            "category": "codetovideo",
+            "elo": 1112,
+            "rank": 19,
+            "win_rate": 50.8
+          },
+          {
+            "arena": "agents",
+            "category": "fullstack",
+            "elo": 1283,
+            "rank": 31,
+            "win_rate": 46.4
+          },
+          {
+            "arena": "agents",
+            "category": "godotgamedev",
+            "elo": 1182,
+            "rank": 15,
+            "win_rate": 51.7
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1217,
+            "rank": 23,
+            "win_rate": 54.6
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1192,
+            "rank": 28,
+            "win_rate": 50.7
+          },
+          {
+            "arena": "agents",
+            "category": "python-pptxslides",
+            "elo": 1127,
+            "rank": 27,
+            "win_rate": 40.3
+          },
+          {
+            "arena": "agents",
+            "category": "spreadsheet",
+            "elo": 1060,
+            "rank": 32,
+            "win_rate": 44.3
+          },
+          {
+            "arena": "agents",
+            "category": "webapps",
+            "elo": 1188,
+            "rank": 26,
+            "win_rate": 45.9
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1231,
+            "rank": 41,
+            "win_rate": 49
+          },
+          {
+            "arena": "models",
+            "category": "asciiart",
+            "elo": 1248,
+            "rank": 13,
+            "win_rate": 52
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1345,
+            "rank": 33,
+            "win_rate": 49.8
+          },
+          {
+            "arena": "models",
+            "category": "dataviz",
+            "elo": 1266,
+            "rank": 32,
+            "win_rate": 51.6
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1249,
+            "rank": 35,
+            "win_rate": 50.7
+          },
+          {
+            "arena": "models",
+            "category": "svg",
+            "elo": 1334,
+            "rank": 16,
+            "win_rate": 53.7
+          },
+          {
+            "arena": "models",
+            "category": "uicomponent",
+            "elo": 1293,
+            "rank": 21,
+            "win_rate": 52.3
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1339,
+            "rank": 32,
+            "win_rate": 49.4
+          }
+        ]
+      },
+      "canonical_slug": "google/gemini-3.8-flash-20260902",
+      "context_length": 1048576,
+      "created": 1788362056,
+      "default_parameters": {},
+      "description": "Gemini 3.8 Flash is Google's most intelligent Flash model with significant gains from 3.7 Flash across software engineering, agentic tasks, and multi-step reasoning.",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "google/gemini-3.8-flash:batch",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/google/gemini-3.8-flash-20260902/endpoints"
+      },
+      "name": "Google: Gemini 3.8 Flash (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "audio": "0.000000375",
+        "completion": "0.000001875",
+        "image": "0.000000375",
+        "input_audio_cache": "0.0000000375",
+        "input_cache_read": "0.0000000375",
+        "input_cache_write": "0.0000000416666666666667",
+        "internal_reasoning": "0.000001875",
+        "prompt": "0.000000375",
+        "web_search": "0.014"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "default_enabled": true,
+        "mandatory": true,
+        "supported_efforts": [
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "tool_choice",
+        "tools"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1048576,
+        "is_moderated": false,
+        "max_completion_tokens": 65536
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "audio",
+          "file",
+          "image",
+          "text",
+          "video"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file+audio+video->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Gemini"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": 45,
+          "coding_index": null,
+          "cyber_index": null,
+          "decision_index": null,
+          "economics_index": null,
+          "engineering_index": null,
+          "finance_and_accounting_index": null,
+          "healthcare_and_medical_index": 50,
+          "intelligence_index": null,
+          "legal_index": null,
+          "multilingual_index": null,
+          "openness_index": null,
+          "strategy_and_ops_index": null
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "agenticgamedev",
+            "elo": 1265,
+            "rank": 1,
+            "win_rate": 51.1
+          },
+          {
+            "arena": "agents",
+            "category": "blender3d",
+            "elo": 1357,
+            "rank": 5,
+            "win_rate": 75.8
+          },
+          {
+            "arena": "agents",
+            "category": "codetovideo",
+            "elo": 1204,
+            "rank": 11,
+            "win_rate": 60.5
+          },
+          {
+            "arena": "agents",
+            "category": "fullstack",
+            "elo": 1311,
+            "rank": 23,
+            "win_rate": 49.1
+          },
+          {
+            "arena": "agents",
+            "category": "godotgamedev",
+            "elo": 1152,
+            "rank": 20,
+            "win_rate": 39.5
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1232,
+            "rank": 19,
+            "win_rate": 52.6
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1232,
+            "rank": 18,
+            "win_rate": 55.6
+          },
+          {
+            "arena": "agents",
+            "category": "spreadsheet",
+            "elo": 1141,
+            "rank": 26,
+            "win_rate": 29.4
+          },
+          {
+            "arena": "agents",
+            "category": "webapps",
+            "elo": 1259,
+            "rank": 15,
+            "win_rate": 49.7
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1313,
+            "rank": 21,
+            "win_rate": 50.4
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1383,
+            "rank": 20,
+            "win_rate": 53.3
+          },
+          {
+            "arena": "models",
+            "category": "dataviz",
+            "elo": 1318,
+            "rank": 13,
+            "win_rate": 59.8
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1316,
+            "rank": 16,
+            "win_rate": 53
+          },
+          {
+            "arena": "models",
+            "category": "svg",
+            "elo": 1391,
+            "rank": 4,
+            "win_rate": 57.3
+          },
+          {
+            "arena": "models",
+            "category": "uicomponent",
+            "elo": 1319,
+            "rank": 15,
+            "win_rate": 57
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1369,
+            "rank": 14,
+            "win_rate": 55.1
+          }
+        ]
+      },
+      "canonical_slug": "google/gemini-4-argon-20261013",
+      "context_length": 1048576,
+      "created": 1791907477,
+      "default_parameters": {
+        "frequency_penalty": null,
+        "presence_penalty": null,
+        "repetition_penalty": null,
+        "temperature": null,
+        "top_k": null,
+        "top_p": null
+      },
+      "description": "Gemini 4 Argon is Google's flagship reasoning model, built for complex software engineering, deep mathematical and scientific problem solving, and autonomous multi-step agents. Google trained it to keep context across...",
+      "endpoints": [
+        "/api/v1/chat/completions",
+        "/api/v1/completions",
+        "/api/v1/messages",
+        "/api/v1/responses"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "google/gemini-4-argon",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/google/gemini-4-argon-20261013/endpoints"
+      },
+      "name": "Google: Gemini 4 Argon",
+      "per_request_limits": null,
+      "pricing": {
+        "audio": "0.000004",
+        "completion": "0.00002",
+        "image": "0.000004",
+        "input_audio_cache": "0.0000002",
+        "input_cache_read": "0.0000002",
+        "internal_reasoning": "0.00002",
+        "prompt": "0.000004",
+        "web_search": "0.014"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "mandatory": true,
+        "supported_efforts": [
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1048576,
+        "is_moderated": false,
+        "max_completion_tokens": 943718
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "audio",
+          "file",
+          "image",
+          "text",
+          "video"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file+audio+video->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Gemini"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": 45,
+          "coding_index": null,
+          "cyber_index": null,
+          "decision_index": null,
+          "economics_index": null,
+          "engineering_index": null,
+          "finance_and_accounting_index": null,
+          "healthcare_and_medical_index": 50,
+          "intelligence_index": null,
+          "legal_index": null,
+          "multilingual_index": null,
+          "openness_index": null,
+          "strategy_and_ops_index": null
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "agenticgamedev",
+            "elo": 1265,
+            "rank": 1,
+            "win_rate": 51.1
+          },
+          {
+            "arena": "agents",
+            "category": "blender3d",
+            "elo": 1357,
+            "rank": 5,
+            "win_rate": 75.8
+          },
+          {
+            "arena": "agents",
+            "category": "codetovideo",
+            "elo": 1204,
+            "rank": 11,
+            "win_rate": 60.5
+          },
+          {
+            "arena": "agents",
+            "category": "fullstack",
+            "elo": 1311,
+            "rank": 23,
+            "win_rate": 49.1
+          },
+          {
+            "arena": "agents",
+            "category": "godotgamedev",
+            "elo": 1152,
+            "rank": 20,
+            "win_rate": 39.5
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1232,
+            "rank": 19,
+            "win_rate": 52.6
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1232,
+            "rank": 18,
+            "win_rate": 55.6
+          },
+          {
+            "arena": "agents",
+            "category": "spreadsheet",
+            "elo": 1141,
+            "rank": 26,
+            "win_rate": 29.4
+          },
+          {
+            "arena": "agents",
+            "category": "webapps",
+            "elo": 1259,
+            "rank": 15,
+            "win_rate": 49.7
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1313,
+            "rank": 21,
+            "win_rate": 50.4
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1383,
+            "rank": 20,
+            "win_rate": 53.3
+          },
+          {
+            "arena": "models",
+            "category": "dataviz",
+            "elo": 1318,
+            "rank": 13,
+            "win_rate": 59.8
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1316,
+            "rank": 16,
+            "win_rate": 53
+          },
+          {
+            "arena": "models",
+            "category": "svg",
+            "elo": 1391,
+            "rank": 4,
+            "win_rate": 57.3
+          },
+          {
+            "arena": "models",
+            "category": "uicomponent",
+            "elo": 1319,
+            "rank": 15,
+            "win_rate": 57
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1369,
+            "rank": 14,
+            "win_rate": 55.1
+          }
+        ]
+      },
+      "canonical_slug": "google/gemini-4-argon-20261013",
+      "context_length": 1048576,
+      "created": 1791907477,
+      "default_parameters": {
+        "frequency_penalty": null,
+        "presence_penalty": null,
+        "repetition_penalty": null,
+        "temperature": null,
+        "top_k": null,
+        "top_p": null
+      },
+      "description": "Gemini 4 Argon is Google's flagship reasoning model, built for complex software engineering, deep mathematical and scientific problem solving, and autonomous multi-step agents. Google trained it to keep context across...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "google/gemini-4-argon:batch",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/google/gemini-4-argon-20261013/endpoints"
+      },
+      "name": "Google: Gemini 4 Argon (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "audio": "0.000002",
+        "completion": "0.00001",
+        "image": "0.000002",
+        "input_audio_cache": "0.0000001",
+        "input_cache_read": "0.0000001",
+        "internal_reasoning": "0.00001",
+        "prompt": "0.000002",
+        "web_search": "0.014"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "mandatory": true,
+        "supported_efforts": [
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1048576,
+        "is_moderated": false,
+        "max_completion_tokens": 32768
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "instruct_type": null,
+        "modality": "text+image->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Other"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": null,
+          "coding_index": null,
+          "cyber_index": null,
+          "decision_index": null,
+          "economics_index": 14,
+          "engineering_index": 15,
+          "finance_and_accounting_index": 10,
+          "healthcare_and_medical_index": null,
+          "intelligence_index": 6,
+          "legal_index": 13,
+          "multilingual_index": null,
+          "openness_index": 44,
+          "strategy_and_ops_index": 10
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "codetovideo",
+            "elo": 811,
+            "rank": 40,
+            "win_rate": 17.1
+          },
+          {
+            "arena": "agents",
+            "category": "fullstack",
+            "elo": 1109,
+            "rank": 57,
+            "win_rate": 22.6
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1073,
+            "rank": 70,
+            "win_rate": 32.4
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1029,
+            "rank": 56,
+            "win_rate": 29.4
+          },
+          {
+            "arena": "agents",
+            "category": "spreadsheet",
+            "elo": 1017,
+            "rank": 41,
+            "win_rate": 27.3
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1012,
+            "rank": 126,
+            "win_rate": 22.2
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1198,
+            "rank": 106,
+            "win_rate": 32.3
+          },
+          {
+            "arena": "models",
+            "category": "dataviz",
+            "elo": 1123,
+            "rank": 101,
+            "win_rate": 34.6
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1054,
+            "rank": 116,
+            "win_rate": 26.6
+          },
+          {
+            "arena": "models",
+            "category": "svg",
+            "elo": 1160,
+            "rank": 71,
+            "win_rate": 31.4
+          },
+          {
+            "arena": "models",
+            "category": "uicomponent",
+            "elo": 1181,
+            "rank": 70,
+            "win_rate": 38.6
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1227,
+            "rank": 94,
+            "win_rate": 37.7
+          }
+        ]
+      },
+      "canonical_slug": "meta/muse-glimmer-30b-20260810",
+      "context_length": 131072,
+      "created": 1786302394,
+      "default_parameters": {
+        "temperature": 1,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "description": "Muse Glimmer 30B is a dense, open-weight multimodal model from Meta Superintelligence Labs, distilled from Muse Spark and optimized for autonomous agents on consumer hardware. It is suited for long-horizon...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": "meta-models/Muse-Glimmer-30B",
+      "id": "meta/muse-glimmer-30b:batch",
+      "is_open_weight": true,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/meta/muse-glimmer-30b-20260810/endpoints"
+      },
+      "name": "Meta: Muse Glimmer 30B (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "completion": "0.00000096",
+        "input_cache_read": "0.000000032",
+        "prompt": "0.00000024"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "mandatory": true,
+        "supported_efforts": [
+          "xhigh",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "supported_parameters": [
+        "frequency_penalty",
+        "include_reasoning",
+        "logit_bias",
+        "max_tokens",
+        "min_p",
+        "presence_penalty",
+        "reasoning",
+        "reasoning_effort",
+        "repetition_penalty",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_p"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 131072,
+        "is_moderated": false,
+        "max_completion_tokens": 16384
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image",
+          "video"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+video->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Other"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": 49,
+          "coding_index": null,
+          "cyber_index": 64,
+          "decision_index": null,
+          "economics_index": 53,
+          "engineering_index": 47,
+          "finance_and_accounting_index": 54,
+          "healthcare_and_medical_index": 49,
+          "intelligence_index": 43,
+          "legal_index": 50,
+          "multilingual_index": null,
+          "openness_index": 33,
+          "strategy_and_ops_index": 58
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "androidnative",
+            "elo": 1145,
+            "rank": 30,
+            "win_rate": 44.8
+          },
+          {
+            "arena": "agents",
+            "category": "blender3d",
+            "elo": 1209,
+            "rank": 10,
+            "win_rate": 64.7
+          },
+          {
+            "arena": "agents",
+            "category": "codetovideo",
+            "elo": 1172,
+            "rank": 15,
+            "win_rate": 58.7
+          },
+          {
+            "arena": "agents",
+            "category": "fullstack",
+            "elo": 1397,
+            "rank": 8,
+            "win_rate": 61.1
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1261,
+            "rank": 9,
+            "win_rate": 59.3
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1226,
+            "rank": 20,
+            "win_rate": 57.2
+          },
+          {
+            "arena": "agents",
+            "category": "python-pptxslides",
+            "elo": 1326,
+            "rank": 1,
+            "win_rate": 65.4
+          },
+          {
+            "arena": "agents",
+            "category": "spreadsheet",
+            "elo": 1291,
+            "rank": 7,
+            "win_rate": 60.6
+          },
+          {
+            "arena": "agents",
+            "category": "webapps",
+            "elo": 1269,
+            "rank": 12,
+            "win_rate": 58.5
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1379,
+            "rank": 13,
+            "win_rate": 57.3
+          },
+          {
+            "arena": "models",
+            "category": "asciiart",
+            "elo": 1279,
+            "rank": 11,
+            "win_rate": 56.6
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1408,
+            "rank": 14,
+            "win_rate": 57.7
+          },
+          {
+            "arena": "models",
+            "category": "dataviz",
+            "elo": 1305,
+            "rank": 15,
+            "win_rate": 57.1
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1349,
+            "rank": 13,
+            "win_rate": 60.3
+          },
+          {
+            "arena": "models",
+            "category": "svg",
+            "elo": 1368,
+            "rank": 7,
+            "win_rate": 60.1
+          },
+          {
+            "arena": "models",
+            "category": "uicomponent",
+            "elo": 1345,
+            "rank": 7,
+            "win_rate": 59.1
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1376,
+            "rank": 12,
+            "win_rate": 56.4
+          }
+        ]
+      },
+      "canonical_slug": "moonshotai/kimi-k3.1-pro-20261023",
+      "context_length": 1048576,
+      "created": 1792778188,
+      "default_parameters": {
+        "top_p": 0.95
+      },
+      "description": "Kimi K3.1 Pro is Moonshot AI's flagship open-weight multimodal reasoning model and a post-trained successor to Kimi K3, with a 1M-token context window. It is built for long-horizon coding, 3D...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": "moonshotai/Kimi-K3.1-Pro",
+      "id": "moonshotai/kimi-k3.1-pro:batch",
+      "is_open_weight": true,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/moonshotai/kimi-k3.1-pro-20261023/endpoints"
+      },
+      "name": "MoonshotAI: Kimi K3.1 Pro (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "completion": "0.000005583",
+        "input_cache_read": "0.0000001",
+        "prompt": "0.000000372"
+      },
+      "reasoning": {
+        "default_effort": "max",
+        "default_enabled": true,
+        "mandatory": false,
+        "supported_efforts": [
+          "max",
+          "high",
+          "low",
+          "none"
+        ]
+      },
+      "supported_parameters": [
+        "frequency_penalty",
+        "include_reasoning",
+        "logit_bias",
+        "max_tokens",
+        "min_p",
+        "parallel_tool_calls",
+        "presence_penalty",
+        "reasoning",
+        "reasoning_effort",
+        "repetition_penalty",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_p"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1048576,
+        "is_moderated": false,
+        "max_completion_tokens": 943718
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "file",
+          "image",
+          "text"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "GPT"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": 26,
+          "coding_index": null,
+          "cyber_index": 53,
+          "decision_index": 76,
+          "economics_index": 37,
+          "engineering_index": 29,
+          "finance_and_accounting_index": 35,
+          "healthcare_and_medical_index": 32,
+          "intelligence_index": 24,
+          "legal_index": 33,
+          "multilingual_index": null,
+          "openness_index": null,
+          "strategy_and_ops_index": 41
+        },
+        "design_arena": []
+      },
+      "canonical_slug": "openai/gpt-6-luna-20260922",
+      "context_length": 1050000,
+      "created": 1790100786,
+      "default_parameters": {
+        "frequency_penalty": null,
+        "presence_penalty": null,
+        "repetition_penalty": null,
+        "temperature": null,
+        "top_k": null,
+        "top_p": null
+      },
+      "description": "GPT-6 Luna is the fast, cost-efficient model in OpenAI's GPT-6 series, positioned below GPT-6 Sol. It is suited for high-volume and latency-sensitive workloads such as chat, classification, and lightweight agentic...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "openai/gpt-6-luna:batch",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/openai/gpt-6-luna-20260922/endpoints"
+      },
+      "name": "OpenAI: GPT-6 Luna (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "completion": "0.00000025",
+        "input_cache_read": "0.000000005",
+        "input_cache_write": "0.0000000625",
+        "overrides": [
+          {
+            "completion": "0.000000375",
+            "input_cache_read": "0.00000001",
+            "input_cache_write": "0.000000125",
+            "min_prompt_tokens": 272000,
+            "prompt": "0.0000001"
+          }
+        ],
+        "prompt": "0.00000005",
+        "web_search": "0.01"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "default_enabled": true,
+        "mandatory": false,
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low",
+          "none"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "structured_outputs",
+        "tool_choice",
+        "tools",
+        "verbosity"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1050000,
+        "is_moderated": true,
+        "max_completion_tokens": 128000
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "file",
+          "image",
+          "text"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "GPT"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": 50,
+          "coding_index": null,
+          "cyber_index": 38,
+          "decision_index": null,
+          "economics_index": 60,
+          "engineering_index": 57,
+          "finance_and_accounting_index": 58,
+          "healthcare_and_medical_index": 53,
+          "intelligence_index": 54,
+          "legal_index": 56,
+          "multilingual_index": null,
+          "openness_index": null,
+          "strategy_and_ops_index": 59
+        },
+        "design_arena": []
+      },
+      "canonical_slug": "openai/gpt-6.2-sol-20261117",
+      "context_length": 1050000,
+      "created": 1794938371,
+      "default_parameters": {},
+      "description": "GPT-6.2 Sol is an upgrade to GPT-6.1 Sol from OpenAI, positioned below the flagship GPT-6.2 Astra in the GPT-6.2 series. It is an efficient, versatile model for everyday work, suited...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "openai/gpt-6.2-sol:batch",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/openai/gpt-6.2-sol-20261117/endpoints"
+      },
+      "name": "OpenAI: GPT-6.2 Sol (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "completion": "0.000005",
+        "input_cache_read": "0.00000005",
+        "input_cache_write": "0.00000125",
+        "overrides": [
+          {
+            "completion": "0.0000075",
+            "input_cache_read": "0.0000001",
+            "input_cache_write": "0.0000025",
+            "min_prompt_tokens": 272000,
+            "prompt": "0.000002"
+          }
+        ],
+        "prompt": "0.000001",
+        "web_search": "0.01"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "default_enabled": true,
+        "mandatory": true,
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "structured_outputs",
+        "tool_choice",
+        "tools",
+        "verbosity"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1050000,
+        "is_moderated": true,
+        "max_completion_tokens": 128000
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "file",
+          "image",
+          "text",
+          "audio"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+file+audio->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "GPT"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": 55,
+          "coding_index": null,
+          "cyber_index": null,
+          "decision_index": null,
+          "economics_index": 65,
+          "engineering_index": 65,
+          "finance_and_accounting_index": 63,
+          "healthcare_and_medical_index": 58,
+          "intelligence_index": 61,
+          "legal_index": 61,
+          "multilingual_index": null,
+          "openness_index": null,
+          "strategy_and_ops_index": 66
+        },
+        "design_arena": [
+          {
+            "arena": "agents",
+            "category": "androidnative",
+            "elo": 1399,
+            "rank": 1,
+            "win_rate": 75
+          },
+          {
+            "arena": "agents",
+            "category": "blender3d",
+            "elo": 1576,
+            "rank": 1,
+            "win_rate": 89.1
+          },
+          {
+            "arena": "agents",
+            "category": "codetovideo",
+            "elo": 1542,
+            "rank": 1,
+            "win_rate": 90.3
+          },
+          {
+            "arena": "agents",
+            "category": "fullstack",
+            "elo": 1590,
+            "rank": 1,
+            "win_rate": 81.8
+          },
+          {
+            "arena": "agents",
+            "category": "godotgamedev",
+            "elo": 1525,
+            "rank": 1,
+            "win_rate": 82.7
+          },
+          {
+            "arena": "agents",
+            "category": "mobileapps",
+            "elo": 1352,
+            "rank": 1,
+            "win_rate": 67.4
+          },
+          {
+            "arena": "agents",
+            "category": "pdf",
+            "elo": 1308,
+            "rank": 2,
+            "win_rate": 68.1
+          },
+          {
+            "arena": "agents",
+            "category": "python-pptxslides",
+            "elo": 1297,
+            "rank": 4,
+            "win_rate": 69.2
+          },
+          {
+            "arena": "agents",
+            "category": "spreadsheet",
+            "elo": 1073,
+            "rank": 31,
+            "win_rate": 50
+          },
+          {
+            "arena": "agents",
+            "category": "webapps",
+            "elo": 1379,
+            "rank": 1,
+            "win_rate": 67.4
+          },
+          {
+            "arena": "models",
+            "category": "3d",
+            "elo": 1579,
+            "rank": 1,
+            "win_rate": 73.5
+          },
+          {
+            "arena": "models",
+            "category": "codecategories",
+            "elo": 1545,
+            "rank": 1,
+            "win_rate": 69.7
+          },
+          {
+            "arena": "models",
+            "category": "gamedev",
+            "elo": 1616,
+            "rank": 1,
+            "win_rate": 85.8
+          },
+          {
+            "arena": "models",
+            "category": "website",
+            "elo": 1442,
+            "rank": 1,
+            "win_rate": 61.2
+          }
+        ]
+      },
+      "canonical_slug": "openai/gpt-6.3-astra-20261211",
+      "context_length": 1050000,
+      "created": 1796996550,
+      "default_parameters": {},
+      "description": "GPT-6.3 Astra is the flagship model in the GPT-6.3 series from OpenAI, built for the hardest work. It is suited for agentic coding, frontend and physical engineering, and professional work,...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": null,
+      "id": "openai/gpt-6.3-astra:batch",
+      "is_open_weight": false,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/openai/gpt-6.3-astra-20261211/endpoints"
+      },
+      "name": "OpenAI: GPT-6.3 Astra (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "completion": "0.00002",
+        "input_cache_read": "0.0000002",
+        "input_cache_write": "0.000005",
+        "overrides": [
+          {
+            "completion": "0.00003",
+            "input_cache_read": "0.0000004",
+            "input_cache_write": "0.00001",
+            "min_prompt_tokens": 272000,
+            "prompt": "0.000008"
+          }
+        ],
+        "prompt": "0.000004",
+        "web_search": "0.01"
+      },
+      "reasoning": {
+        "default_effort": "medium",
+        "default_enabled": true,
+        "mandatory": true,
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "structured_outputs",
+        "tool_choice",
+        "tools",
+        "verbosity"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1050000,
+        "is_moderated": true,
+        "max_completion_tokens": 128000
+      }
+    },
+    {
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image",
+          "video"
+        ],
+        "instruct_type": null,
+        "modality": "text+image+video->text",
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Qwen"
+      },
+      "benchmarks": {
+        "artificial_analysis": {
+          "agentic_index": null,
+          "coding_agent_index": null,
+          "coding_index": null,
+          "cyber_index": null,
+          "decision_index": null,
+          "economics_index": 38,
+          "engineering_index": 31,
+          "finance_and_accounting_index": 40,
+          "healthcare_and_medical_index": 32,
+          "intelligence_index": 24,
+          "legal_index": 36,
+          "multilingual_index": null,
+          "openness_index": 39,
+          "strategy_and_ops_index": 41
+        },
+        "design_arena": []
+      },
+      "canonical_slug": "qwen/qwen4-35b-a3b-20261203",
+      "context_length": 1048576,
+      "created": 1796350868,
+      "default_parameters": {
+        "temperature": 1,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "description": "Qwen4-35B-A3B is an open-weight multimodal model from Alibaba's Qwen team, built on the same architecture as Qwen4 Max. It is suited for coding, tool-driven agents, and long-running knowledge work, and...",
+      "endpoints": [
+        "/api/v1/batches"
+      ],
+      "expiration_date": null,
+      "hugging_face_id": "Qwen/Qwen4-35B-A3B",
+      "id": "qwen/qwen4-35b-a3b:batch",
+      "is_open_weight": true,
+      "knowledge_cutoff": null,
+      "links": {
+        "details": "/api/v1/models/qwen/qwen4-35b-a3b-20261203/endpoints"
+      },
+      "name": "Qwen: Qwen4 35B A3B (batch)",
+      "per_request_limits": null,
+      "pricing": {
+        "completion": "0.00000018",
+        "input_cache_read": "0.000000002",
+        "prompt": "0.00000003"
+      },
+      "reasoning": {
+        "default_effort": "high",
+        "default_enabled": true,
+        "mandatory": false,
+        "supported_efforts": [
+          "xhigh",
+          "high",
+          "low",
+          "none"
+        ]
+      },
+      "supported_parameters": [
+        "frequency_penalty",
+        "include_reasoning",
+        "logit_bias",
+        "max_tokens",
+        "min_p",
+        "parallel_tool_calls",
+        "presence_penalty",
+        "reasoning",
+        "reasoning_effort",
+        "repetition_penalty",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_p"
+      ],
+      "supported_voices": null,
+      "top_provider": {
+        "context_length": 1048576,
+        "is_moderated": false,
+        "max_completion_tokens": 131072
+      }
+    }
+  ],
+  "fetch_utc_date": "2026-12-31",
+  "source": "https://openrouter.ai/api/v1/models",
+  "source_sha256": "89f76f3a6be20e8c78f7a800c3eb4f601843cdec72fb95b0ddea233ba9ec727b"
+}

@@ -1,0 +1,9 @@
+{
+  "format_error": "A move should go here.",
+  "extra_text": "{\"status\": \"answered\", \"move\": \"a1a2\"}\n\nAnalysis follows the answer.",
+  "explicit_refusal": "{\"status\": \"refused\"}",
+  "missing_field": "{\"status\": \"answered\"}",
+  "router_usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": "0.00025"},
+  "openai_usage": {"input_tokens": 100, "output_tokens": 20},
+  "google_signature": "synthetic-opaque-signature"
+}
