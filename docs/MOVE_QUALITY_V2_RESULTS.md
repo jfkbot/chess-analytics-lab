@@ -65,11 +65,21 @@ band, each source game contributes at most one position. Games can recur
 across bands. Neither synthetic continuations nor a depth-12 search support
 population or ground-truth claims.
 
+The OpenRouter catalog bytes hashed in ADR 0140 were unavailable for the
+freeze. The implementation used the operator-supplied December 31, 2026
+snapshot. All 13 Batch IDs and the three Google synchronous IDs matched the
+ADR's token rates and met its context limits. The manifest pins the filtered
+snapshot at SHA-256 `926b4266675e53ac0c36aafb0ad855141fa91cfbcaa69eca53bc5d96dbfd110b`.
+[Filtered catalog snapshot](../evals/move_quality_v2/openrouter_catalog.json)
+
 The [v1 50 cp rubric](adr/0134-offline-move-quality-eval.md#metrics) counts
 illegal moves and failed answers as misses. The scorer clips centipawn loss
 at 1,000 cp and computes loss gaps only where both answers are legal,
 non-mate best-move answers. Only pass one enters the main comparisons.
-Paired intervals use 2,000 source-game resamples with seed 20261018.
+The exact McNemar test and Wilson intervals assume independent positions.
+Positions from the same game can be correlated, so those measures can
+overstate precision. Paired intervals use 2,000 source-game resamples with
+seed 20261018 to account for clustering by game.
 The secondary family covers baseline within-arm pairs, engine lifts and
 Luna effort pairs, with Holm adjustment at 0.05. Missing comparisons retain
 their family slots.
@@ -147,6 +157,10 @@ receipt's model selection and scope. Select a new scope on the same ledger
 with `--holdout`, `--pilot` or `--pilot-fresh`. Keep the receipt, lock and
 successor files in their original location with
 `work/move-quality-v2-ledger.json`. The runner recovers
-confirmed Batch IDs with GET and retains unknown commitments against the
-provider cap. Earlier pilot, repeat and subset spend stays on the ledger.
+confirmed Batch IDs with GET. A submission rejected with HTTP 401, 402 or
+429 releases its reservation, records a zero-charge attempt and pauses the
+provider. Explicit resume checkpoints a new submission at the pending round
+with its saved history when replayable. Unknown billing retains the
+reservation and blocks new submissions for that provider. Earlier pilot,
+repeat and subset spend stays on the ledger.
 Use `--scope` with the scorer to inspect earlier scopes separately.

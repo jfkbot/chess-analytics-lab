@@ -130,6 +130,28 @@ def _save(path: Path, receipt: dict) -> None:
         os.close(directory)
 
 
+def _settle_rejected_post(row):
+    # Only errors from submission can release the reservation and leave the case pending.
+    if (
+        row.get("batch_id") is not None
+        or row.get("error_http_status") not in {401, 402, 429}
+        or (row["status"], row.get("error"))
+        not in {("submitting", "transport_or_result_failure"), ("failed", "request_failed")}
+    ):
+        return False
+    reason = "provider_rejected_request"
+    row.update(
+        status="rejected",
+        error=reason,
+        actual_usd=Decimal(0),
+        processed=True,
+        answers={},
+        next_inputs={},
+        failures=dict.fromkeys(row["case_ids"], reason),
+    )
+    return True
+
+
 def _load(resume, freeze, caps):
     if resume is None:
         return None
@@ -156,6 +178,8 @@ def _load(resume, freeze, caps):
             or digest(parent) != previous["sha256"]
         ):
             raise ValueError("receipt does not match its checkpointed ledger chain")
+    for row in source["entries"]:
+        _settle_rejected_post(row)
     return source
 
 
@@ -208,8 +232,8 @@ class Ledger:
             self.stops[provider] = "unknown_billing"
         elif self.spent[provider] > self.receipt["caps_usd"][provider]:
             self.stops[provider] = "cap_exceeded_by_reported_usage"
-        elif row["error_http_status"] in (401, 402, 429):
-            self.stops[provider] = "provider_rejected_request"
+        elif row["status"] == "rejected":
+            self.stops.setdefault(provider, "provider_rejected_request")
         self.save()
 
     def fit(self, model, requests, arm, limit):
@@ -261,6 +285,8 @@ def _safe_responses_history(items):
 
 
 def _finish(project, row, bodies, pending, cases, model, dispatch):
+    if _settle_rejected_post(row):
+        return {}
     answers = {}
     responses = model["provider"] == "openai"
     follow = {}
@@ -416,6 +442,8 @@ def _pending(entries, initial):
     pending = {cid: (1, 1, history) for cid, history in initial.items()}
     restart = set()
     for row in entries:
+        if row["status"] == "rejected":
+            continue
         for cid in row["case_ids"]:
             pending.pop(cid, None)
             if cid not in row["next_inputs"] or not row["processed"]:

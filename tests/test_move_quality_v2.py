@@ -15,6 +15,7 @@ import chess
 import pytest
 
 from chess_analytics.analyst import move_quality as v1
+from chess_analytics.analyst import move_quality_live as live_v1
 from chess_analytics.analyst import move_quality_v2 as mq
 from chess_analytics.analyst import move_quality_v2_charts as plot
 from chess_analytics.analyst import move_quality_v2_live as live
@@ -172,6 +173,7 @@ class Provider:
         self.lose_submit_ack = False
         self.sync_unknown = False
         self.sync_tools = False
+        self.reject = lambda url, payload: None
         self.router_usage = FIXTURE["router_usage"]
         self.openai_usage = FIXTURE["openai_usage"]
         self.questions = {
@@ -231,6 +233,8 @@ class Provider:
         else:
             payload = json.loads(data)
         self.posts.append((url, payload))
+        if status := self.reject(url, payload):
+            raise live_v1.BatchHttpError(status)
         if url.endswith("/chat/completions"):
             if self.sync_unknown:
                 raise TimeoutError("synthetic response loss")
@@ -371,6 +375,56 @@ def test_batch_recovery_polls_prior_id_without_resubmitting(tmp_path, monkeypatc
         run_fixture(tmp_path, monkeypatch, freeze, None, caps, provider, resume=first)
 
 
+@pytest.mark.parametrize(("status", "prior_receipt"), [(402, False), (429, False), (429, True)])
+@pytest.mark.parametrize("model", [ASTRA, OPUS])
+def test_rejected_batch_resumes_at_zero_charge(
+    tmp_path, monkeypatch, freeze, model, status, prior_receipt
+):
+    provider = Provider(freeze)
+    billing = "openai" if model == ASTRA else "openrouter"
+    caps = {billing: Decimal("2")}
+    provider.reject = lambda url, payload: status if url.endswith("/batches") else None
+    first, stopped = run_fixture(tmp_path, monkeypatch, freeze, [model], caps, provider)
+    (rejected,) = stopped["entries"]
+    assert rejected["error_http_status"] == status and rejected["actual_usd"] == 0
+    assert not rejected["answers"] and set(rejected["failures"]) == set(rejected["case_ids"])
+    assert stopped["providers"][billing]["incomplete_reason"] == "provider_rejected_request"
+    assert stopped["providers"][billing]["committed_usd"] == 0
+    assert not stopped["complete"]
+
+    if prior_receipt:
+        rejected.update(
+            status="submitting",
+            error="transport_or_result_failure",
+            actual_usd=None,
+            processed=False,
+        )
+        live._save(first, stopped)
+    provider.reject = lambda url, payload: None
+    second, resumed = run_fixture(tmp_path, monkeypatch, freeze, None, caps, provider, resume=first)
+    assert resumed["complete"] and len(resumed["entries"]) == 3
+    saved, retried, _engine = resumed["entries"]
+    assert saved["error_http_status"] == status and Decimal(saved["actual_usd"]) == 0
+    assert saved["status"] == "rejected" and saved["failures"]
+    assert retried["case_ids"] == saved["case_ids"]
+    assert retried["round"] == saved["round"] == 1
+    assert retried["attempts"] == saved["attempts"]
+    attempts = [payload for url, payload in provider.posts if url.endswith("/batches")]
+    assert len(attempts) == 3
+    requests = [payload for url, payload in provider.posts if url.endswith("/files")]
+    requests = requests or attempts
+    assert requests[0] == requests[1]
+    expected = Decimal("0.016") if model == ASTRA else Decimal("0.005")
+    assert resumed["providers"][billing]["committed_usd"] == expected
+    scored = scorer.score(freeze, resumed)["arms"][f"{model}/low"]["no_engine"][1]
+    assert scored["complete"] and scored["correct"] == 10
+
+    post_count = len(provider.posts)
+    _, final = run_fixture(tmp_path, monkeypatch, freeze, None, caps, provider, resume=second)
+    assert final["complete"] and len(provider.posts) == post_count
+    assert final["providers"] == resumed["providers"]
+
+
 def test_unconfirmed_post_blocks_shared_provider_across_scopes(tmp_path, monkeypatch, freeze):
     provider = Provider(freeze)
     provider.lose_submit_ack = True
@@ -452,6 +506,68 @@ def test_google_sync_timeout_retains_both_pending_reservations(tmp_path, monkeyp
     _, resumed = run_fixture(tmp_path, monkeypatch, freeze, [QWEN], caps, provider, resume=output)
     assert len(provider.posts) == 3
     assert resumed["providers"]["openrouter"] == receipt["providers"]["openrouter"]
+
+
+@pytest.mark.parametrize(("status", "prior_receipt"), [(402, False), (429, False), (429, True)])
+def test_google_sync_rejection_resumes_tool_history(
+    tmp_path, monkeypatch, freeze, status, prior_receipt
+):
+    provider = Provider(freeze)
+    provider.sync_tools = True
+    case = next(iter(freeze.cases["pilot"].values()))
+    caps = {"openrouter": Decimal("3")}
+    dispatched = []
+
+    def dispatch(_project, name, args):
+        dispatched.append((name, args))
+        return "fixture-snapshot", {"value": 17}
+
+    def is_follow_up(url, body):
+        return (
+            url.endswith("/chat/completions")
+            and len(body["messages"]) > 2
+            and body["messages"][1]["content"] == case["question"]
+        )
+
+    provider.reject = lambda url, body: status if is_follow_up(url, body) else None
+    first, stopped = run_fixture(
+        tmp_path, monkeypatch, freeze, [ARGON], caps, provider, dispatch=dispatch
+    )
+    assert not stopped["complete"]
+    (rejected,) = [row for row in stopped["entries"] if row["error_http_status"] == status]
+    assert rejected["round"] == 2 and rejected["actual_usd"] == 0
+    assert not rejected["answers"] and case["id"] in rejected["failures"]
+    assert stopped["providers"]["openrouter"]["incomplete_reason"] == "provider_rejected_request"
+    assert stopped["providers"]["openrouter"]["unknown_reservations_usd"] == 0
+
+    if prior_receipt:
+        rejected.update(
+            status="failed", error="request_failed", answers={case["id"]: {"status": "refused"}}
+        )
+        live._save(first, stopped)
+    provider.reject = lambda url, body: None
+    second, resumed = run_fixture(
+        tmp_path, monkeypatch, freeze, None, caps, provider, resume=first, dispatch=dispatch
+    )
+    assert resumed["complete"] and len(dispatched) == 10
+    attempts = [body for url, body in provider.posts if is_follow_up(url, body)]
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    (retried,) = [
+        row
+        for row in resumed["entries"][len(stopped["entries"]) :]
+        if row["round"] == 2 and row["case_ids"] == rejected["case_ids"]
+    ]
+    assert retried["attempts"] == rejected["attempts"]
+    assert len(provider.posts) == 22
+    assert resumed["providers"]["openrouter"]["committed_usd"] == Decimal("0.0075")
+    scored = scorer.score(freeze, resumed)["arms"][f"{ARGON}/low"]["with_engine"][1]
+    assert scored["complete"] and scored["correct"] == 10
+
+    _, final = run_fixture(
+        tmp_path, monkeypatch, freeze, None, caps, provider, resume=second, dispatch=dispatch
+    )
+    assert final["complete"] and len(provider.posts) == 22
+    assert final["providers"] == resumed["providers"]
 
 
 def test_repeat_passes_submit_without_response_reuse(tmp_path, monkeypatch, freeze):
