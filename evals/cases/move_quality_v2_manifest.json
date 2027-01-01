@@ -58,7 +58,7 @@
     "opening_medium": 44
   },
   "reference_file": "evals/references/move_quality_v2.json",
-  "reference_sha256": "cbe00b81c8b3dc7a775b12eb3ff6452206100b5b6d195935bb82935a38a65d24",
+  "reference_sha256": "dda46350e993fceecab7255480219af8fdf912478178ed5d89a700b909781c14",
   "repeat_case_ids": [
     "mq2_001",
     "mq2_002",

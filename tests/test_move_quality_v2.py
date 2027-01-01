@@ -71,6 +71,21 @@ def test_cases_reproduce_and_remain_disjoint(freeze, monkeypatch):
         ]
 
 
+def test_reference_writer_reproduces_tracked_file(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT))
+    script = importlib.import_module("scripts.reference_move_quality_v2")
+    for item in (mq.MANIFEST, mq.ADR, mq.FILES["run_plan"], mq.FILES["catalog"]):
+        path = tmp_path / item
+        path.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(ROOT / item, path)
+    tracked = ROOT / mq.FILES["reference"]
+    result = json.loads(tracked.read_text())
+    manifest = script.write_reference(tmp_path, result)
+    written = tmp_path / manifest["reference_file"]
+    assert written.read_bytes() == tracked.read_bytes()
+    assert manifest["reference_sha256"] == digest(written)
+
+
 @pytest.mark.parametrize(
     "name", ["fixture", "case", "pilot", "reference", "run_plan", "catalog", "adr"]
 )

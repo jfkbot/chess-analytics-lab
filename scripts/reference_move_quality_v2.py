@@ -137,10 +137,19 @@ def reference(project: Path, binary: Path | None) -> dict:
 def write_reference(project: Path, result: dict) -> dict:
     manifest_path = project / builder.MANIFEST
     manifest = json.loads(manifest_path.read_text())
-    write_json(project / REFERENCE, result)
+    reference_path = project / REFERENCE
+    reference_path.parent.mkdir(parents=True, exist_ok=True)
+    temp = reference_path.with_suffix(".json.tmp")
+    with temp.open("w", encoding="utf-8") as stream:
+        # One-space indentation keeps the reference below the tracked-file limit.
+        json.dump(result, stream, indent=1, sort_keys=True)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    temp.replace(reference_path)
     manifest.update(
         reference_file=REFERENCE,
-        reference_sha256=digest(project / REFERENCE),
+        reference_sha256=digest(reference_path),
         engine=result["engine"],
         run_plan_file=RUN_PLAN,
         run_plan_sha256=digest(project / RUN_PLAN),
