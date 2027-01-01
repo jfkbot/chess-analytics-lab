@@ -1,0 +1,85 @@
+{
+  "adr_sha256": "975b387b619e5b874f41f7ca7ab74fd362dcc2c66794040784c9fc47cd68102d",
+  "built_by": "scripts/build_move_quality_v2_cases.py",
+  "candidate_positions": 6869,
+  "canonicalization": "sha256 of json.dumps(cases sorted by id, sort_keys=True) utf-8",
+  "case_file": "evals/cases/move_quality_v2.json",
+  "case_file_sha256": "fac6eff2419919ac77e47c5d1661b0227ce254fab2a372e9caf3a9b6c3e1c407",
+  "case_set": "move_quality_v2",
+  "case_set_sha256": "d59bb43b0056736fad6546b5e0917c6dc417f187a1d78906469988b9d28902e3",
+  "cases": 396,
+  "catalog_file": "evals/move_quality_v2/openrouter_catalog.json",
+  "catalog_sha256": "926b4266675e53ac0c36aafb0ad855141fa91cfbcaa69eca53bc5d96dbfd110b",
+  "engine": {
+    "binary_bytes": 40418008,
+    "binary_path_recorded": false,
+    "binary_sha256": "00628bd9c9855c1b7ff93d7f8d51b413586cdc6336fe637f9a14a61531a05aca",
+    "name": "Stockfish 16",
+    "settings": {
+      "clear_hash_before_each_search": true,
+      "depth": 12,
+      "hash_mb": 16,
+      "multipv": "legal_move_count_capped_at_64",
+      "multipv_cap": 64,
+      "threads": 1
+    }
+  },
+  "excluded_v1_canonical_sha256": "58112ac33ebc78001180ae862d24e8280f23fc428bf42e302b24431365982ab1",
+  "fixtures": {
+    "tests/fixtures/live_eval_100.pgn": "53517262875dd4992b5b459408d8dc7749983ab89942b404edd9686a805544d9",
+    "tests/fixtures/maia/corpus.pgn": "8d89738ce71ac8d0d22d79f3be8a9d2d8ee9b4df4a851df3b2c64df993902f9b",
+    "tests/fixtures/portfolio_annotated.pgn": "5bea1a513d91186f33c510ec5ab9a102690ea0053494f3f3cd01f4bcedf5abd0",
+    "tests/fixtures/tiny.pgn": "130df65e85d18e78bbafd89daf6696c2596e03abf939adf47f2dcbdc4d33e75b"
+  },
+  "instructions": {
+    "no_engine": "6c0e63df643c9da3faa664e1b0d41735f53b03a8e77d2315071682f7f5f54714",
+    "with_engine": "62045e48057052623404a97322d99372ecb6891b23dd52d580a3019a22cc8a16"
+  },
+  "max_continuation_ply": 80,
+  "pilot_file": "evals/cases/move_quality_v2_pilots.json",
+  "pilot_file_sha256": "096976c38981603c24177d82ac04496d01ac0fa50013e9f7c1de868e81407a9d",
+  "pilot_set_sha256": {
+    "pilot": "ca33a15b268d3ac73d8f4ff5f50fe8519cea11e8c283424b533e2ad75727cffa",
+    "pilot_fresh": "f893efec9367955fb3c65af29bac0781429de6db80006deb2086950931a66b88"
+  },
+  "question_types": {
+    "best_move": 198,
+    "evaluate_candidate": 198
+  },
+  "quotas": {
+    "endgame_easy": 44,
+    "endgame_hard": 44,
+    "endgame_medium": 44,
+    "middlegame_easy": 44,
+    "middlegame_hard": 44,
+    "middlegame_medium": 44,
+    "opening_easy": 44,
+    "opening_hard": 44,
+    "opening_medium": 44
+  },
+  "reference_file": "evals/references/move_quality_v2.json",
+  "reference_sha256": "cbe00b81c8b3dc7a775b12eb3ff6452206100b5b6d195935bb82935a38a65d24",
+  "repeat_case_ids": [
+    "mq2_001",
+    "mq2_002",
+    "mq2_045",
+    "mq2_046",
+    "mq2_089",
+    "mq2_090",
+    "mq2_133",
+    "mq2_134",
+    "mq2_177",
+    "mq2_178",
+    "mq2_221",
+    "mq2_222",
+    "mq2_265",
+    "mq2_266",
+    "mq2_309",
+    "mq2_310",
+    "mq2_353",
+    "mq2_354"
+  ],
+  "run_plan_file": "evals/move_quality_v2/run_plan.json",
+  "run_plan_sha256": "59ce36e2e47311d35091a769171d36a55d262b49f91ef7a9b300e5081ad8e0ca",
+  "source_games": 128
+}
