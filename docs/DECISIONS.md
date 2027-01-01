@@ -167,3 +167,4 @@ unmerged after its timing improvement missed the keep gate.
 | 0137 | 2026-12-30 | [Opening position explorer](adr/0137-opening-position-explorer.md) |
 | 0138 | 2026-12-30 | [Move-quality pilot recovery](adr/0138-move-quality-pilot-recovery.md) |
 | 0139 | 2026-12-31 | [Google tool schema and output budget](adr/0139-google-tool-schema-and-output-budget.md) |
+| 0140 | 2026-12-31 | [Move-quality v2 live evaluation plan](adr/0140-move-quality-v2.md) |
