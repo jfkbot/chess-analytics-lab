@@ -12,11 +12,11 @@ Chess Analytics Lab turns chess game records into reproducible opening and clock
 
 **Run: December 31, 2026** · six models · 100 frozen cases · with and without Stockfish · $8.35 total
 
-**Top tier** · $4/$20 Batch for GPT-6.3-Astra · $2/$10 Batch for Claude Opus 5.6 and Gemini 4 Argon · $4/$20 Standard for Gemini 4 Argon
+**Top tier:** GPT-6.3-Astra, Claude Opus 5.6, Gemini 4 Argon.
 
-**Mid tier** · $1/$5 Batch for GPT-6.2-Sol and Claude Sonnet 5.6 · $1.5/$7.5 Batch for Gemini 4 Neon · $3/$15 Standard for Gemini 4 Neon
+**Mid tier:** GPT-6.2-Sol, Claude Sonnet 5.6, Gemini 4 Neon.
 
-Prices are USD per million input/output tokens. Tiers match prices within each provider's lineup and include models below flagship level.
+Tiers are price-matched within each provider's lineup. See [results and charts](https://jfkbot.github.io/chess-analytics-lab/move-quality.html#key-findings) for details.
 
 The grader uses Stockfish at depth 12 as its reference.
 
@@ -24,7 +24,9 @@ The grader uses Stockfish at depth 12 as its reference.
 - Mid-tier Sol has the lowest cost per correct answer without the engine ($0.002324 across all cases).
 - Most misses for top-tier Argon across both arms are answer-format errors or explicit refusals.
 
-[Results and charts](https://jfkbot.github.io/chess-analytics-lab/move-quality.html#key-findings) · [Run and receipt on GitHub](https://github.com/jfkbot/chess-analytics-lab/blob/main/docs/MOVE_QUALITY_RESULTS.md#run-and-receipt)
+[Run and receipt on GitHub](https://github.com/jfkbot/chess-analytics-lab/blob/main/docs/MOVE_QUALITY_RESULTS.md#run-and-receipt)
+
+**Analyst eval:** 50/50 on the frozen December 1 holdout in each of three live repetitions (150/150 evidence/access audits). This is a fixed-case result, not general model accuracy.
 
 ## Architecture
 

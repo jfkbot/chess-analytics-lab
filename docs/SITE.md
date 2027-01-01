@@ -214,9 +214,9 @@ files exist, otherwise from the synthetic fixtures in `tests/fixtures/traces/`.
 This checkout currently publishes the fixture traces. No live coach receipt
 is recorded.
 
-Portfolio shows the latest move-quality results beside the current project
+Portfolio shows move-quality and analyst live-eval results above the project
 overview. The architecture cards use the diagram in root `PORTFOLIO.md`.
-The model tiers and prices match the [full results](MOVE_QUALITY_RESULTS.md).
+The model tiers match the [full results](MOVE_QUALITY_RESULTS.md).
 
 ## Shared appearance
 

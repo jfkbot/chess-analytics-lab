@@ -657,28 +657,25 @@ def test_portfolio_move_quality_results_match_report(built_site):
     assert "top-tier Argon" in results
     for text in (report, results):
         assert "answer-format errors or explicit refusals" in text
-        assert "USD per million input/output tokens" in text
+    assert "USD per million input/output tokens" in report
+    assert "USD per million input/output tokens" not in portfolio
+    assert not re.search(r"\$[\d.]+\s*/\s*\$[\d.]+", portfolio)
 
-    # Compare each model's rates, including the Standard rate when present.
-    report_rows = re.findall(
-        r"^\| (.+?) \| (Top|Mid) \| [^|]+ \| [^|]+ \| ([^|]+?) \|", report, re.M
-    )
-    assert len(report_rows) == 6
-    report_rates = [
-        (tier, model, rate) for model, tier, rates in report_rows for rate in rates.split("<br>")
-    ]
-    tier_lines = re.findall(r"<p><strong>(Top|Mid) tier</strong> · (.*?)</p>", results)
+    report_tiers = re.findall(r"^\| ([^|]+?) \| (Top|Mid) \|", report, re.M)
+    assert len(report_tiers) == 6
+    tier_lines = re.findall(r"<p><strong>(Top|Mid) tier:</strong> (.*?)\.</p>", results)
     assert [tier for tier, _ in tier_lines] == ["Top", "Mid"]
-    portfolio_rates = []
-    for tier, line in tier_lines:
-        for group in line.split(" · "):
-            rate, models = group.split(" for ")
-            portfolio_rates.extend((tier, model, rate) for model in models.split(" and "))
-    assert sorted(portfolio_rates) == sorted(report_rates)
-    assert (
-        "match prices within each provider's lineup and include models below flagship level"
-        in results
+    portfolio_tiers = [(model, tier) for tier, line in tier_lines for model in line.split(", ")]
+    assert sorted(portfolio_tiers) == sorted(report_tiers)
+    assert "Tiers are price-matched within each provider's lineup." in results
+
+    analyst_result = (
+        "<p><strong>Analyst eval:</strong> 50/50 on the frozen December 1 holdout in each of "
+        "three live repetitions (150/150 evidence/access audits). This is a fixed-case result, "
+        "not general model accuracy.</p>"
     )
+    assert analyst_result in results
+    assert portfolio.count(analyst_result) == 1
 
 
 MQ_CHART_NAMES = ("move-quality-accuracy-by-model.svg", "move-quality-cost-vs-accuracy.svg")
