@@ -10,6 +10,7 @@ import runpy
 import shutil
 import struct
 import sys
+from decimal import Decimal
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
@@ -424,37 +425,31 @@ def test_site_publishes_guides(built_site):
     portfolio = (output / "portfolio.html").read_text()
     assert "Portfolio overview · Chess Analytics Lab" in portfolio
     assert '<article class="article">' in portfolio
-    assert f'href="{site.REPO_URL}src/chess_analytics/ingest/pipeline.py"' in portfolio
-    assert f'href="{site.REPO_URL}src/chess_analytics/ingest"' in portfolio
     assert 'href="architecture.html"' in portfolio
+    assert 'href="metrics.html"' in portfolio
     assert '<body class="page-portfolio">' in portfolio
     assert 'class="portfolio-intro"' in portfolio
     assert 'class="portfolio-lead"' in portfolio
-    assert portfolio.count('class="portfolio-live-pill"') == 5
-    assert "https://jfkbot.github.io/chess-analytics-lab/dashboard.html" in portfolio
-    assert "https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html" in portfolio
+    assert portfolio.count('class="portfolio-live-pill"') == 3
     assert "chess-analytics-lab.streamlit.app" not in portfolio
-    assert portfolio.count('class="portfolio-card') == 10
-    assert 'class="portfolio-card portfolio-card-wide portfolio-timeline"' in portfolio
-    assert 'class="portfolio-timeline-rail"' in portfolio
-    timeline = portfolio.split('class="portfolio-timeline-rail"', 1)[1].split("</ol>", 1)[0]
-    assert timeline.count("<li>") == 7
-    assert timeline.count('class="portfolio-timeline-stage"') == 7
+    assert portfolio.count('class="portfolio-card"') == 6
+    topic_cards = portfolio.split('class="portfolio-grid"', 1)[1].split("</div>", 1)[0]
+    assert re.findall(r'<section class="portfolio-card"><h2 id="([^"]+)">', topic_cards) == [
+        "data-engineering",
+        "metrics-and-dashboard",
+        "ai-agents-and-evals",
+        "local-demo",
+    ]
+    live_links = portfolio.split('<nav id="live"', 1)[1].split("</nav>", 1)[0]
     for href in (
-        "https://jfkbot.github.io/chess-analytics-lab/dashboard.html",
-        "https://jfkbot.github.io/chess-analytics-lab/transpositions.html",
-        "https://jfkbot.github.io/chess-analytics-lab/comparison.html",
-        "https://jfkbot.github.io/chess-analytics-lab/live-eval.html",
-        "https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html",
-        f"{site.REPO_URL}docs/adr/0130-coach-agent-and-trace-explorer.md",
-        f"{site.REPO_URL}docs/FEATURES.md",
+        "dashboard.html",
+        "live-eval.html",
+        "trace-explorer.html",
     ):
-        assert f'href="{href}"' in portfolio
-    assert "Foundation" in timeline and "Coach &amp; traces" in timeline
-    assert "ADR 0130 · Coach agent and Trace Explorer" in timeline
-    assert 'class="portfolio-sources"' in portfolio
-    assert 'class="portfolio-source"' in portfolio
-    assert 'class="portfolio-next"' in portfolio
+        assert f'href="{site.SITE_URL}{href}"' in live_links
+    assert f'href="{site.REPO_URL}README.md#five-minute-offline-demo"' in topic_cards
+    assert portfolio.count(f'<p><a href="{site.REPO_URL}docs/DECISIONS.md">Decisions log</a>') == 1
+    assert 'id="feature-timeline"' not in portfolio
     assert 'class="portfolio-arch"' in portfolio
     assert 'id="portfolio-stage-src"' in portfolio
     stages = portfolio.split('<ol class="portfolio-arch"', 1)[1].split("</ol>", 1)[0]
@@ -462,8 +457,8 @@ def test_site_publishes_guides(built_site):
     for title, description in site.PORTFOLIO_STAGES.values():
         assert f"<strong>{title}</strong>" in stages
         assert f"<small>{description}</small>" in stages
-    assert "Inputs: warehouse: immutable DuckDB / Parquet." in stages
-    assert "Inputs: dbt marts + MetricFlow, corpus: sampled moves, openings, clock." in stages
+    assert "Inputs: DuckDB / Parquet snapshots." in stages
+    assert "Inputs: dbt marts + MetricFlow, Analytical corpus." in stages
     assert stages.count("data-connect-next") == 5
     hero = portfolio.split('<div class="hero">', 1)[1].split("</div>", 2)[2]
     assert '<p class="lead">' not in hero
@@ -471,7 +466,10 @@ def test_site_publishes_guides(built_site):
     assert "Generated from maintained Markdown" in architecture
     assert portfolio.count("Chess Analytics Lab turns chess game records") == 1
     assert 'href="https://github.com/jfkbot">John (jfkbot)</a>' in portfolio
-    assert '<code class="language-sh">' in portfolio
+    assert (
+        "Offline replay checks" in topic_cards and "The coach has no live receipt." in topic_cards
+    )
+    assert f'href="{site.REPO_URL}docs/M7-DECEMBER.md"' not in portfolio
     for forbidden in ("```mermaid", "language-mermaid", "mermaid.initialize", "cdn.jsdelivr"):
         assert forbidden not in portfolio
     assert 'class="cards preview-cards"' in index
@@ -620,6 +618,67 @@ def test_move_quality_publishes_verified_tables_and_original_receipt(built_site)
     assert "Astra led" not in doc and "Astra led" not in page
     assert page.index('id="unexposed_90-headline"') < page.index('id="all_100"')
     assert page.index('id="all_100"') < page.index('id="exposed_10"')
+
+
+def test_portfolio_move_quality_results_match_report(built_site):
+    output, _ = built_site
+    portfolio = (output / "portfolio.html").read_text()
+    assert (
+        portfolio.index('id="live"')
+        < portfolio.index('id="move-quality-live-eval"')
+        < portfolio.index('class="portfolio-arch"')
+    )
+    results = portfolio.split('id="move-quality-live-eval"', 1)[1].split("</section>", 1)[0]
+    # The site build validates these links against the generated page and the repo.
+    assert f'href="{site.SITE_URL}move-quality.html#key-findings"' in results
+    assert f'href="{site.REPO_URL}docs/MOVE_QUALITY_RESULTS.md#run-and-receipt"' in results
+
+    report = (ROOT / "docs/MOVE_QUALITY_RESULTS.md").read_text()
+    run = re.search(
+        r"The (.+?) run completed both arms for (.+?) models on the frozen\s+(\d+)-case", report
+    )
+    spend = re.search(r"Spend was OpenAI \$([\d.]+) \(cap [^)]+\), OpenRouter \$([\d.]+)", report)
+    p_value = re.search(r"smallest unadjusted pairwise p = ([\d.]+)", report)
+    sol_cost = re.search(r"^- Mid-tier Sol .*without the engine \(\$([\d.]+)\)", report, re.M)
+    assert run and spend and p_value and sol_cost
+    date, models, cases = run.groups()
+    total = sum(map(Decimal, spend.groups()))
+    assert (
+        f"<strong>Run: {date}</strong> · {models} models · {cases} frozen cases"
+        f" · with and without Stockfish · ${total:.2f} total" in results
+    )
+    grader = re.search(r"grader uses Stockfish\s+\d+ at depth (\d+)", report)
+    assert grader and f"Stockfish at depth {grader[1]}" in results
+    assert f"smallest unadjusted McNemar p = {Decimal(p_value[1]):.2f}" in results
+    assert "5 highest-scoring models" in report
+    assert "five highest-scoring models show no significant pairwise differences" in results
+    assert "<code>unexposed_90</code>" in results
+    assert "Mid-tier Sol" in results and f"${sol_cost[1]}" in results
+    assert "top-tier Argon" in results
+    for text in (report, results):
+        assert "answer-format errors or explicit refusals" in text
+        assert "USD per million input/output tokens" in text
+
+    # Compare each model's rates, including the Standard rate when present.
+    report_rows = re.findall(
+        r"^\| (.+?) \| (Top|Mid) \| [^|]+ \| [^|]+ \| ([^|]+?) \|", report, re.M
+    )
+    assert len(report_rows) == 6
+    report_rates = [
+        (tier, model, rate) for model, tier, rates in report_rows for rate in rates.split("<br>")
+    ]
+    tier_lines = re.findall(r"<p><strong>(Top|Mid) tier</strong> · (.*?)</p>", results)
+    assert [tier for tier, _ in tier_lines] == ["Top", "Mid"]
+    portfolio_rates = []
+    for tier, line in tier_lines:
+        for group in line.split(" · "):
+            rate, models = group.split(" for ")
+            portfolio_rates.extend((tier, model, rate) for model in models.split(" and "))
+    assert sorted(portfolio_rates) == sorted(report_rates)
+    assert (
+        "match prices within each provider's lineup and include models below flagship level"
+        in results
+    )
 
 
 MQ_CHART_NAMES = ("move-quality-accuracy-by-model.svg", "move-quality-cost-vs-accuracy.svg")
@@ -872,6 +931,8 @@ def test_portfolio_reads_root_source_and_rewrites_links(tmp_path):
         "[HTTP](http://example.com/)\n"
         "[Section](#root-portfolio)\n\n"
         "```mermaid\nflowchart LR\n  source --> ingest\n```\n"
+        "\n## Local demo\n\n"
+        "```sh\nchesslab demo\n```\n"
     )
     content = site.md(tmp_path, "PORTFOLIO.md")
     assert "Root portfolio" in content and "Unmaintained duplicate" not in content
@@ -891,49 +952,7 @@ def test_portfolio_reads_root_source_and_rewrites_links(tmp_path):
     assert "Inputs: source." in content
     assert 'id="portfolio-stage-source" data-connect-next' in content
     assert 'href="#portfolio-stage-source"' not in content
-    assert 'class="portfolio-timeline"' not in content
-
-
-def test_portfolio_timeline_renders_maintained_table(tmp_path):
-    (tmp_path / "docs").mkdir()
-    (tmp_path / "docs/FEATURES.md").write_text("# Features")
-    (tmp_path / "PORTFOLIO.md").write_text(
-        "# Root portfolio\n\n"
-        "Lead sentence. Rest of the introduction.\n\n"
-        "## Feature timeline\n\n"
-        "| Stage | Milestone | Outcome |\n"
-        "| --- | --- | --- |\n"
-        "| Foundation | M0 · Bootstrap | Offline fixtures. |\n"
-        "| Coach & traces | Trace Explorer | Inspect spans. |\n\n"
-        "Where: [docs/FEATURES.md](docs/FEATURES.md)\n"
-    )
-    content = site.md(tmp_path, "PORTFOLIO.md")
-    assert 'class="portfolio-timeline-rail"' in content
-    assert content.count('class="portfolio-timeline-stage"') == 2
-    assert "M0 · Bootstrap" in content and "Trace Explorer" in content
-    timeline = content.split("portfolio-timeline", 1)[1]
-    assert "<table>" not in timeline
-    assert 'class="portfolio-timeline-rail"' in timeline
-    assert f'href="{site.REPO_URL}docs/FEATURES.md"' in content
-
-
-@pytest.mark.parametrize(
-    ("body", "match"),
-    [
-        ("<p>No table.</p>", "Feature timeline requires a Markdown table"),
-        (
-            "<table><tr><th>Stage</th><th>Milestone</th></tr></table>",
-            "Feature timeline rows must contain Stage, Milestone, and Outcome",
-        ),
-        (
-            "<table><tr><th>Stage</th><th>Milestone</th><th>Outcome</th></tr></table>",
-            "Feature timeline table has no milestone rows",
-        ),
-    ],
-)
-def test_portfolio_timeline_rejects_invalid_tables(body, match):
-    with pytest.raises(ValueError, match=match):
-        site.portfolio_timeline("<h2>Feature timeline</h2>", body)
+    assert '<code class="language-sh">' in content
 
 
 @pytest.mark.parametrize("target", ["missing.md", "missing/", "../outside.md"])
@@ -1348,34 +1367,26 @@ def test_retrieval_publishes_frozen_benchmark(built_site):
     ]
 
 
-def test_portfolio_timeline_build_is_deterministic(built_site, tmp_path):
+def test_portfolio_build_is_deterministic(built_site, tmp_path):
     first, _ = built_site
     second = tmp_path / "second-portfolio"
     site.build(ROOT, second)
     for name in ("portfolio.html", "assets/site.css", "site-build.json"):
         assert (first / name).read_bytes() == (second / name).read_bytes()
-    css = (first / "assets/site.css").read_text()
-    rail = css[
-        css.index(".portfolio-timeline-rail li {") : css.index(
-            "}", css.index(".portfolio-timeline-rail li {")
+
+
+def test_portfolio_grids_use_fixed_equal_columns():
+    css = (ROOT / "site/assets/site.css").read_text().split("body.page-portfolio {", 1)[1]
+    desktop = _media_block(css, r"@media\s*\(\s*min-width:\s*961px\s*\)\s*\{")
+    phone = _media_block(css, r"@media\s*\(\s*max-width:\s*600px\s*\)\s*\{")
+    assert "auto-fit" not in css and "auto-fill" not in css
+    assert "overflow-wrap: anywhere;" in _media_block(css, r"\.portfolio\s*\{")
+    for selector, columns in (("portfolio-grid", 2), ("portfolio-arch", 4)):
+        rule = rf"\.{selector}\s*\{{"
+        assert f"grid-template-columns: repeat({columns}, minmax(0, 1fr));" in _media_block(
+            desktop, rule
         )
-    ]
-    assert "min-width: 0;" in rail
-    stage = css[
-        css.index(".portfolio-timeline-stage {") : css.index(
-            "}", css.index(".portfolio-timeline-stage {")
-        )
-    ]
-    assert "white-space: nowrap;" in stage
-    rail_desktop = css[
-        css.index(".portfolio-timeline-rail::before {") : css.index(
-            "}", css.index(".portfolio-timeline-rail::before {")
-        )
-    ]
-    assert "left: 32px;" in rail_desktop
-    mobile = css[css.index("/* Mobile: separate single-column design") :]
-    phone = _media_block(mobile, r"@media\s*\(\s*max-width:\s*600px\s*\)\s*\{")
-    assert ".portfolio-timeline-rail::before {\n    left: 28px;" in phone
+        assert "grid-template-columns: minmax(0, 1fr);" in _media_block(phone, rule)
 
 
 def test_trace_explorer_empty_sources(tmp_path):

@@ -15,7 +15,7 @@ for the denominator? Which calculation produced the result?
 
 ## Constraints
 
-- The pipeline runs locally with a [recurring infrastructure target of $0](../PORTFOLIO.md#architecture).
+- The pipeline runs locally with a [recurring infrastructure target of $0](../README.md#engineering-highlights--measured-results).
   After installation, the [offline demo](DEMO.md) uses synthetic games and
   saved analyst plans. It needs no API keys, archive downloads or dbt build.
 - [Download limits](../src/chess_analytics/corpus/source.py) bound the bytes

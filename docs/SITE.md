@@ -21,7 +21,7 @@ The site is static: it cannot run the analyst, contact a model or download games
 | [Live eval](https://jfkbot.github.io/chess-analytics-lab/live-eval.html) | Committed `reports/live-eval-receipt-*.json` files and [analyst_live_v1.json](../evals/cases/analyst_live_v1.json) | Scorecard, intervals, hard-fail panel, and per-case chart. Generated in the Pages build. |
 | [Live move quality](https://jfkbot.github.io/chess-analytics-lab/move-quality.html) | [Full results](MOVE_QUALITY_RESULTS.md) and the [compressed runner receipt](../reports/move-quality-full-v1.json.gz) | Headline scorecards, full results tables and a byte-identical JSON download |
 | [Trace explorer](https://jfkbot.github.io/chess-analytics-lab/trace-explorer.html) | Committed JSONL in `reports/coach/traces/`, falling back to [synthetic fixtures](../tests/fixtures/traces/) | Per-trace totals, a span waterfall, status and kind filters, and expandable span details |
-| [Portfolio](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) | Root [PORTFOLIO.md](../PORTFOLIO.md) | Live-link pills, architecture stages, feature timeline rail, and topic cards |
+| [Portfolio](https://jfkbot.github.io/chess-analytics-lab/portfolio.html) | Root [PORTFOLIO.md](../PORTFOLIO.md) | Live links, move-quality results, architecture stages, and topic cards |
 | [Analyze games](https://jfkbot.github.io/chess-analytics-lab/import-games.html) | [Local PGN guide](GAME_IMPORT.md), [import contract](../contracts/imported_games.json), authored fixtures | Local worker replay, explicit provider/player selection, bounded reference coverage and summary download |
 
 The capability map and dated timeline are maintained in [FEATURES.md](FEATURES.md).
@@ -214,8 +214,9 @@ files exist, otherwise from the synthetic fixtures in `tests/fixtures/traces/`.
 This checkout currently publishes the fixture traces. No live coach receipt
 is recorded.
 
-On Portfolio, the feature timeline is rendered from the Feature timeline
-table in root `PORTFOLIO.md`. Dates and links stay in that Markdown source.
+Portfolio shows the latest move-quality results beside the current project
+overview. The architecture cards use the diagram in root `PORTFOLIO.md`.
+The model tiers and prices match the [full results](MOVE_QUALITY_RESULTS.md).
 
 ## Shared appearance
 
